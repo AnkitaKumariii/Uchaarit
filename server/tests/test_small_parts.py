@@ -1,3 +1,8 @@
+import logging
+
+import pytest
+
+from server import chatlog
 from server.delivery import Word, clip, measure
 from server.fixes import Change, Fix, changes, tidy, used
 from server.session import after_second_take
@@ -86,3 +91,26 @@ def test_wav_header_is_removed():
     header = b"RIFF" + bytes(32) + b"data" + bytes(4)
     assert _without_wav_header(header + b"ab") == b"ab"
     assert _without_wav_header(b"ab") == b"ab"
+
+
+@pytest.fixture
+def log_file(tmp_path):
+    yield chatlog.turn_on(tmp_path)
+    logger = logging.getLogger("server")
+    for handler in logger.handlers[:]:
+        logger.removeHandler(handler)
+        handler.close()
+    logger.setLevel(logging.NOTSET)
+    logger.propagate = True
+
+
+def test_the_log_is_saved_line_by_line(log_file):
+    chatlog.note("HEARD", "two\nlines")
+    logging.getLogger("server.session").warning("Sarvam is busy")
+    first, second = log_file.read_text().splitlines()
+    assert first.endswith("HEARD   two lines")
+    assert second.endswith("PROBLEM Sarvam is busy")
+
+
+def test_nothing_is_logged_unless_asked():
+    assert not chatlog.is_on()

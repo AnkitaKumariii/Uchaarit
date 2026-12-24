@@ -34,6 +34,10 @@ Open http://localhost:8000. The first start takes longer, because it installs wh
 
 `bash start.sh check` tries each Sarvam service once, using a few credits, and tells you what works.
 
+`bash start.sh logs` starts the app and prints every step of each chat as it happens: what was heard, how long the coach
+waited and why, and how the fix was chosen. It also saves the log, including what you said, in `results/` on your
+computer. Git ignores that folder.
+
 ## How it works
 
 ```
@@ -69,6 +73,7 @@ conversation. The API key stays on the server.
 | `server/fixes.py` | Compares an answer with its corrected version |
 | `server/delivery.py` | Counts pauses and fillers |
 | `server/voice.py` | Text to speech |
+| `server/chatlog.py` | The live log for `bash start.sh logs` |
 | `web/src/` | The React screen |
 
 ## Work on it

@@ -2,6 +2,7 @@
 
 import logging
 import os
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -11,6 +12,7 @@ from fastapi import FastAPI, WebSocket
 from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
+from . import chatlog
 from .coach import OPENINGS
 from .config import Settings
 from .session import Session
@@ -49,9 +51,16 @@ def load_client() -> AsyncSarvamAI:
     return AsyncSarvamAI(api_subscription_key=key)
 
 
+@cache  # uvicorn asks for the app more than once.
+def _app() -> FastAPI:
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    if os.getenv("CHAT_LOG"):
+        print(f"Saving this log in {chatlog.turn_on().relative_to(ROOT)}")
+    return create_app(load_client())
+
+
 def __getattr__(name: str):
     """Build the app only when uvicorn asks for it, so tests need no key."""
     if name == "app":
-        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-        return create_app(load_client())
+        return _app()
     raise AttributeError(name)

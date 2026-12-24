@@ -9,6 +9,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
+from .chatlog import note
 from .config import Patience
 from .delivery import Word
 
@@ -94,6 +95,7 @@ class TurnTaker:
         except Exception as error:
             log.warning("Finished-check failed (%s). Using the unsure wait.", type(error).__name__)
             chance = (p.finished + p.unfinished) / 2
+        note("WAIT", f"chance you finished: {chance:.2f}. {self._plan(chance)}")
 
         if chance < p.unfinished:
             await asyncio.sleep(p.hint_mid_answer)
@@ -103,6 +105,12 @@ class TurnTaker:
             await asyncio.sleep(p.wait_if_unsure)
         self._reply()
 
+    def _plan(self, chance: float) -> str:
+        p = self._patience
+        if chance < p.unfinished:
+            return f"Waiting up to {p.wait_if_unfinished}s more"
+        return f"Waiting {p.wait_if_unsure}s more" if chance < p.finished else "Replying now"
+
     async def _hint_if_silent(self) -> None:
         await asyncio.sleep(self._patience.hint_before_answer)
         self._hint()
@@ -110,6 +118,7 @@ class TurnTaker:
     async def _give_up_on_transcript(self) -> None:
         await asyncio.sleep(self._patience.wait_for_transcript)
         self._transcript_due = False
+        note("WAIT", f"no words came within {self._patience.wait_for_transcript}s of you stopping")
         if self.text:
             self._reply()
         else:

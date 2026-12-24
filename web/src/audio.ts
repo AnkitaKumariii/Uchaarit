@@ -49,6 +49,13 @@ export class Mic {
     }
   }
 
+  /** For the live log. A Bluetooth headset's microphone often sounds poor, for one. */
+  describe(): string {
+    const track = this.stream.getAudioTracks()[0]
+    const { echoCancellation, noiseSuppression, sampleRate } = track.getSettings()
+    return `microphone: ${track.label}, ${sampleRate} Hz, echo cancelling ${echoCancellation}, noise removal ${noiseSuppression}`
+  }
+
   close() {
     this.stream.getTracks().forEach((track) => track.stop())
     void this.context.close()

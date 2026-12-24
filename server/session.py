@@ -24,6 +24,7 @@ from sarvamai import (
 )
 from sarvamai.core.api_error import ApiError
 
+from .chatlog import MicMeter, note
 from .coach import Coach
 from .config import Settings
 from .delivery import Word, clip, measure
@@ -64,9 +65,12 @@ class Session:
         self._playback_ended = asyncio.Event()
         self._background: set[asyncio.Task] = set()
         self._sending = asyncio.Lock()
+        self._mic = MicMeter()
+        self._mode = mode
 
     async def run(self) -> None:
         s = self._settings
+        note("CHAT", f"started: {self._mode}")
         try:
             async with self._client.speech_to_text_realtime_streaming.connect(
                 language_code="en-IN",
@@ -78,6 +82,7 @@ class Session:
                 sample_rate=str(s.mic_rate),
                 silence_duration_ms=str(s.silence_ms),
             ) as ears:
+                note("CHAT", "connected to Sarvam listening")
                 self._speech = asyncio.create_task(self._open_conversation())
                 await self._until_first_ends(
                     self._read_browser(ears), self._read_transcripts(ears), self._time_limit()
@@ -98,6 +103,7 @@ class Session:
             if message["type"] == "websocket.disconnect":
                 return
             if audio := message.get("bytes"):
+                self._mic.add(audio)
                 # While the coach talks we send silence, so it never hears itself
                 # and Sarvam's clock keeps running for word times.
                 if self._state == SPEAKING:
@@ -109,6 +115,7 @@ class Session:
                 await self._obey(command)
 
     async def _obey(self, command: str) -> None:
+        note("PAGE", command[:200])
         if command == "playback_ended":
             self._playback_ended.set()
         elif command == "done" and self._state == LISTENING:
@@ -131,9 +138,11 @@ class Session:
                 log.warning("Sarvam listening error %s: %s", event.code, event.message)
                 if event.is_fatal:
                     raise ListeningError(event.code)
-            elif self._state == SPEAKING:
                 continue
-            elif isinstance(event, RealtimeVadSpeechStart):
+            note("HEARD", describe_event(event) + (", ignored: coach is talking" if self._state == SPEAKING else ""))
+            if self._state == SPEAKING:
+                continue
+            if isinstance(event, RealtimeVadSpeechStart):
                 await self._learner_carried_on()
                 self._turns.speech_started()
             elif isinstance(event, RealtimeVadSpeechEnd):
@@ -150,6 +159,7 @@ class Session:
     async def _learner_carried_on(self) -> None:
         """They spoke again before the coach did, so the coach gives way."""
         if self._state == THINKING:
+            note("COACH", "gave way, because you spoke again")
             await cancel(self._speech)
             await self._set_state(LISTENING)
 
@@ -213,6 +223,7 @@ class Session:
             )
 
         async def verdict() -> AsyncIterator[str]:
+            note("FIX", f"second take used the fix: {fixed}")
             yield after_second_take(answer.fix, fixed, self._coach.last_question)
 
         await self._say(verdict(), before_first_sound=take_is_over, remember=False)
@@ -222,18 +233,22 @@ class Session:
     async def _say(self, pieces: AsyncIterator[str], before_first_sound, remember: bool = True) -> None:
         spoken: list[str] = []
         shown = 0
+        asked = time.monotonic()
 
         async def keep_text() -> AsyncIterator[str]:
             async for piece in pieces:
+                if not spoken:
+                    note("COACH", f"first words ready after {time.monotonic() - asked:.1f}s")
                 spoken.append(piece)
                 yield piece
 
-        audio_bytes, started = 0, 0.0
+        audio_bytes, started, plays_until = 0, 0.0, 0.0
         try:
             async with aclosing(speak(self._client, self._settings, keep_text())) as audio:
                 async for chunk in audio:
                     if not started:
-                        started = time.monotonic()
+                        started = plays_until = time.monotonic()
+                        note("COACH", f"first sound after {started - asked:.1f}s")
                         self._state = SPEAKING
                         self._playback_ended.clear()
                         if before_first_sound:
@@ -242,6 +257,10 @@ class Session:
                     if len(spoken) > shown:
                         shown = len(spoken)
                         await self._send(type="coach", text="".join(spoken).strip())
+                    now = time.monotonic()
+                    if now - plays_until > 0.1:
+                        note("COACH", f"voice stopped for {now - plays_until:.1f}s, waiting for more sound")
+                    plays_until = max(plays_until, now) + len(chunk) / 2 / self._settings.voice_rate
                     audio_bytes += len(chunk)
                     await self._deliver(self._browser.send_bytes, chunk)
         except Exception as error:
@@ -252,6 +271,7 @@ class Session:
                 return
         finally:
             # Also when "Say it again" cuts the coach short.
+            note("COACH", f'said: "{"".join(spoken).strip()}"')
             if started and remember:
                 self._coach.remember("assistant", "".join(spoken).strip())
 
@@ -273,6 +293,7 @@ class Session:
 
     async def _send_fix(self, answer: Answer) -> None:
         answer.fix = await self._coach.one_fix(answer.question, answer.text)
+        note("FIX", f"shown: {answer.fix.as_dict()}" if answer.fix else "nothing shown")
         await self._send(type="fix", number=answer.number, fix=answer.fix.as_dict() if answer.fix else None)
 
     def _start_hint(self) -> None:
@@ -281,6 +302,7 @@ class Session:
     async def _send_hint(self) -> None:
         answer = self._turns.text
         starter = await self._coach.starter(self._question, answer)
+        note("HINT", starter)
         if starter and self._state == LISTENING and self._turns.text == answer:
             await self._send(type="hint", text=starter)
 
@@ -306,6 +328,7 @@ class Session:
 
     async def _set_state(self, state: str) -> None:
         self._state = state
+        note("TURN", state)
         await self._send(type="state", state=state)
 
     async def _send(self, **message) -> None:
@@ -329,6 +352,7 @@ class Session:
                 await cancel(task)
 
     async def _close(self) -> None:
+        note("CHAT", "ended")
         self._turns.close()
         await cancel(self._speech)
         for task in list(self._background):
@@ -337,6 +361,21 @@ class Session:
 
 class ListeningError(Exception):
     pass
+
+
+def describe_event(event) -> str:
+    """For the log."""
+    if isinstance(event, RealtimeVadSpeechStart):
+        return "you started talking"
+    if isinstance(event, RealtimeVadSpeechEnd):
+        return "you went quiet"
+    if isinstance(event, RealtimeTranscriptPartial):
+        return f'so far: "{event.text}"'
+    if isinstance(event, RealtimeTranscriptFinal):
+        words = event.words or []
+        times = f", {words[0].start:.1f}s to {words[-1].end:.1f}s" if words else ", no word times"
+        return f'final: "{event.text}"{times}'
+    return type(event).__name__
 
 
 def describe_take(text: str, words: list[Word]) -> dict:

@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 
 from sarvamai import AsyncSarvamAI
 
+from .chatlog import note
 from .config import Settings
 from .fixes import Change, Fix, changes, tidy
 
@@ -143,10 +144,14 @@ class Coach:
         return Fix(change.said, change.better, await self._explain(answer, change)) if change else None
 
     async def _surest_change(self, question: str, answer: str) -> Change | None:
-        found = changes(answer, await self._correct(question, answer))
+        corrected = await self._correct(question, answer)
+        note("FIX", f'corrected answer: "{corrected}"')
+        found = changes(answer, corrected)
         if not found:
             return None
         chances = await self._chances_right(answer, found)
+        for chance, change in zip(chances, found):
+            note("FIX", f'"{change.said}" to "{change.better}", chance it is right: {chance:.2f}')
         chance, change = max(zip(chances, found), key=lambda pair: pair[0])
         return change if chance >= self._settings.sure_of_fix else None
 

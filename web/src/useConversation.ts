@@ -160,6 +160,7 @@ export function useConversation() {
       const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}`)
       session.socket = socket
       socket.binaryType = 'arraybuffer'
+      socket.onopen = () => session.mic && send(session.mic.describe())
       socket.onclose = () => stop('The coach is not reachable. Check that the server is still running.')
       socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
         if (typeof data !== 'string') return speaker.play(data)
