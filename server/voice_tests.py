@@ -14,9 +14,8 @@ import sys
 import time
 from dataclasses import dataclass, replace
 
-from .coach import Coach
 from .config import Settings
-from .fixes import Fix, tidy
+from .fixes import Fix, contains
 from .main import ROOT, load_client
 from .report import Report
 from .session import LISTENING, Session, describe
@@ -29,6 +28,7 @@ AT_ONCE = 6  # Conversations. Many more could hit Sarvam's rate limits.
 INTERVIEW = re.compile(r"yourself|strength|weakness|job|apply|project|internship|challenge|team|conflict|work", re.I)
 LONGEST_CASE = 90  # Seconds.
 
+VOICE_RATE = Settings().voice_rate
 BLOCK_SECONDS = 0.1
 BLOCK = 3200  # Bytes of 16 kHz, 16-bit sound in one block.
 
@@ -78,6 +78,7 @@ class Learner:
         self._commands: list[str] = []
         self._last_word_at = 0.0
         self._waiting = False  # For the coach to reply.
+        self._voice_bytes = 0
         self._leave_at = float("inf")
         self._tick = time.monotonic()
 
@@ -94,9 +95,10 @@ class Learner:
         return {"type": "websocket.receive", "bytes": block.ljust(BLOCK, b"\0")}
 
     async def send_bytes(self, audio: bytes) -> None:
+        self._voice_bytes += len(audio)
         if not self._waiting:
             return
-        self._waiting = False
+        self._waiting, self._voice_bytes = False, len(audio)
         if self._sound:
             self.turns[-1].cut_off = True
         else:
@@ -107,7 +109,11 @@ class Learner:
         if kind == "state" and message["state"] == LISTENING:
             self._my_turn()
         elif kind == "audio_end":
-            self._commands.append("playback_ended")
+            # The coach's voice is not waited for, unless the learner is talking over it.
+            length = self._voice_bytes / 2 / VOICE_RATE if self._sound else 0
+            asyncio.get_running_loop().call_later(length, self._commands.append, "playback_ended")
+        elif kind == "interrupted":
+            self._waiting = True
         elif kind == "coach" and self.turns and not self._waiting:
             self.turns[-1].reply = message["text"]
         elif kind in ("notice", "ended"):
@@ -176,7 +182,7 @@ async def run(client, settings: Settings, case: Case, voice: str) -> list[Turn]:
     return turns
 
 
-async def broken_rules(coach: Coach, case: Case, turns: list[Turn]) -> list[str]:
+async def broken_rules(client, settings: Settings, case: Case, turns: list[Turn]) -> list[str]:
     """"waits" covers every answer. The other rules are about the last one."""
     last, broken = turns[-1], []
     for rule in case.rules:
@@ -188,12 +194,14 @@ async def broken_rules(coach: Coach, case: Case, turns: list[Turn]) -> list[str]
         elif name == "no fix":
             ok = last.fix is None
         elif name == "fix":
-            ok = bool(last.fix and last.fix.said) and contains(last.fix.spoken(), wanted)
+            ok = bool(last.fix and last.fix.said) and has_one_of(last.fix.spoken(), wanted)
         elif name == "fuller":
-            ok = last.fix is not None and contains(last.fix.better, wanted)
+            ok = last.fix is not None and has_one_of(last.fix.better, wanted)
         elif name == "reply":
             chat = [line for turn in turns for line in (f"Learner: {turn.heard}", f"Coach: {turn.aloud}")]
-            ok = await coach.judge_reply(case.question, chat, wanted) >= 0.5
+            verdict = await judge(client, settings, [f"Coach: {case.question}", *chat], wanted)
+            ok = verdict.upper().startswith("YES")
+            rule = f"{rule} ({verdict})"
         else:
             raise ValueError(f"This test does not know the rule: {rule}")
         if not ok:
@@ -201,8 +209,30 @@ async def broken_rules(coach: Coach, case: Case, turns: list[Turn]) -> list[str]
     return broken
 
 
-def contains(text: str, wanted: str) -> bool:
-    return any(f" {tidy(words).lower()} " in f" {tidy(text).lower()} " for words in wanted.split("|"))
+def has_one_of(text: str, wanted: str) -> bool:
+    return any(contains(text, words) for words in wanted.split("|"))
+
+
+async def judge(client, settings: Settings, chat: list[str], wanted: str) -> str:
+    """Ask 105B, with thinking on, because these need more judgement than Prism's quick yes or no."""
+    response = await client.chat.completions(
+        model=settings.think_model,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You check one thing about the coach's last message in a chat with an English learner. "
+                    "Read the description. If it fits the coach's last message, answer YES. If it does not, "
+                    "answer NO. Then give the reason in one short sentence."
+                ),
+            },
+            {"role": "user", "content": "\n".join([*chat, "", f"Description: the coach's last message {wanted}"])},
+        ],
+        reasoning_effort="medium",
+        temperature=0,
+        max_tokens=2000,
+    )
+    return " ".join((response.choices[0].message.content or "NO. The judge said nothing.").split())
 
 
 async def main(only: list[str]) -> int:
@@ -211,14 +241,14 @@ async def main(only: list[str]) -> int:
     client, settings, report = load_client(), Settings(), Report("test")
     cases = [c for c in read_cases(CASES.read_text(encoding="utf-8")) if not only or c.id.startswith(tuple(only))]
     print(f"Running {len(cases)} cases by voice, {AT_ONCE} at a time. This takes a few minutes.\n")
-    coach, free, failed = Coach(client, settings, "everyday"), asyncio.Semaphore(AT_ONCE), []
+    free, failed = asyncio.Semaphore(AT_ONCE), []
 
     async def one(number: int, case: Case) -> None:
         async with free:
             turns: list[Turn] = []
             try:
                 turns = await run(client, settings, case, VOICES[number % len(VOICES)])
-                broken = await broken_rules(coach, case, turns)
+                broken = await broken_rules(client, settings, case, turns)
             except Exception as error:
                 broken = [describe(error)]
         if broken:

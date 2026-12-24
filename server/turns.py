@@ -103,27 +103,29 @@ class TurnTaker:
 
     async def _reply_when_finished(self) -> None:
         p = self._patience
+        broken_off = breaks_off(self.text)
+        wait = p.wait_if_broken_off if broken_off else p.wait_if_unfinished
         try:
-            chance = 0.0 if breaks_off(self.text) else await self._chance_finished(self.text)
+            chance = 0.0 if broken_off else await self._chance_finished(self.text)
         except Exception as error:
             log.warning("Finished-check failed (%s). Using the unsure wait.", type(error).__name__)
             chance = (p.finished + p.unfinished) / 2
-        note("WAIT", f"chance you finished: {chance:.2f}. {self._plan(chance)}")
+        note("WAIT", f"chance you finished: {chance:.2f}. {self._plan(chance, wait)}")
 
         if chance < p.unfinished:
             # Saaras ends every piece with a full stop, even mid-sentence.
             self._texts[-1] = self._texts[-1].rstrip(".")
             await asyncio.sleep(p.hint_mid_answer)
             self._hint()
-            await asyncio.sleep(p.wait_if_unfinished - p.hint_mid_answer)
+            await asyncio.sleep(wait - p.hint_mid_answer)
         elif chance < p.finished:
             await asyncio.sleep(p.wait_if_unsure)
         self._reply()
 
-    def _plan(self, chance: float) -> str:
+    def _plan(self, chance: float, wait: float) -> str:
         p = self._patience
         if chance < p.unfinished:
-            return f"Waiting up to {p.wait_if_unfinished}s more"
+            return f"Waiting up to {wait}s more"
         return f"Waiting {p.wait_if_unsure}s more" if chance < p.finished else "Replying now"
 
     async def _hint_if_silent(self) -> None:

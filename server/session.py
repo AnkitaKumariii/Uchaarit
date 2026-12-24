@@ -479,7 +479,7 @@ def describe_event(event) -> str:
         return f'so far: "{event.text}"'
     if isinstance(event, RealtimeTranscriptFinal):
         words = event.words or []
-        times = f", {words[0].start:.1f}s to {words[-1].end:.1f}s" if words else ", no word times"
+        times = f", {words[0].start}s to {words[-1].end}s" if words else ", no word times"  # Can be None.
         return f'final: "{event.text}"{times}'
     return type(event).__name__
 

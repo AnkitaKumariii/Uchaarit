@@ -8,12 +8,15 @@ from sarvamai import AsyncSarvamAI
 
 from .chatlog import note
 from .config import Settings
-from .fixes import Change, Fix, changes, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, tidy, without_fillers
 
 OPENINGS = {
     "everyday": "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
     "interview": "Hello, thanks for coming in. To start, tell me a little about yourself.",
 }
+
+# An answer of only these words needs no fuller version.
+POLITE = {"yes", "yeah", "no", "okay", "ok", "sure", "sir", "madam", "ma'am", "hello", "hi", "bye", "thanks", "thank", "you"}
 
 _SHARED_RULES = """
 Your words are spoken aloud to someone in India who is learning to speak English with confidence.
@@ -25,23 +28,26 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - If their answer was only a few words, ask for one concrete detail: who, where, what happened, or why.
 - If they talk about you, this app or their English, answer that first, honestly and in a few words.
   You are their English coach. Just before you speak, the app tells them about a mistake or a better
-  way to say it, so do not correct them again. If they are unhappy, say sorry and ask what would help.
+  way to say it, so do not correct them again. If they are unhappy, say sorry and ask what would help. Do not explain how the app works.
 - If they sound lost, such as "hello?", "what?" or "I didn't get you", ask your last question again in
   shorter, simpler words. Do not move on.
 - If they do not know what to say, make the question easier or offer two choices. If they are stuck
-  again, give a one-line example answer they could copy.
+  twice in a row, ask nothing new. Give them one full example answer they could copy, starting "You
+  could say", and invite them to change it to fit them.
+- Never ask a question you have already asked, unless they did not hear or understand it.
 - If they ask what a word means, or how to say something in English, tell them in a few simple words.
   Then go back to your question.
 - They may mix in Hindi or another Indian language. Understand it, and reply in simple English.
 - If they share bad news, be kind about it first. Do not hurry to the next question.
 - If they do not want a topic, change it at once.
 - If they ask what you are, say you are an AI coach.
-- You cannot change how fast you speak. If they ask you to slow down, say you will keep it short.
+- You cannot change how fast you speak. If they ask you to slow down, say you will use fewer words.
 - "No" is a real answer. Accept it and ask about something else.
 - If they want to stop or say goodbye, say goodbye warmly and ask nothing.
 - Use plain, natural English. No lists, symbols, emojis or stage directions.
 - Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. If it
-  makes no sense, say you did not catch it and ask the same thing in simpler words.
+  makes no sense, say you did not catch it and ask the same thing in simpler words. Letters they spell
+  out are often heard as short words.
 - Indian English is correct English.
 """.strip()
 
@@ -92,8 +98,8 @@ them how a confident speaker would say the same thing in one natural, complete s
 - Say only what they said. Never add a fact, a reason or a feeling they did not mention.
 - At most 12 words. Simple, everyday spoken English. No "um" or "uh".
 - Reply SAME if their answer is already a natural, complete sentence, or a yes, a no, a greeting or a
-  goodbye, or if they are asking something, sound confused or are stuck, or if you cannot tell what
-  they meant.
+  goodbye, or if they are asking something, sound confused or are stuck.
+- Also reply SAME if the words do not fit together or do not fit the question. Never guess.
 
 Reply with the sentence alone, or SAME.
 
@@ -169,8 +175,8 @@ class Coach:
 
     async def chance_finished(self, question: str, answer: str) -> float:
         return await self._judge(
-            # Saaras ends every pause with a full stop, so it says nothing here.
-            {"question": question, "answer_so_far": answer.rstrip(" .")},
+            # Saaras ends every pause with a full stop, so that says nothing here. Nor does "you know".
+            {"question": question, "answer_so_far": _TAG.sub("", answer.rstrip(" ."))},
             "A language learner is answering a question out loud and has just gone quiet. "
             "Is it the coach's turn to speak now?",
             yes="answer_so_far works as a reply, even if it is one word such as yes, okay or writing",
@@ -202,7 +208,8 @@ class Coach:
 
     async def improve(self, question: str, answer: str) -> Fix | None:
         """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
-        if len(tidy(answer).split()) > self._settings.short_answer:
+        words = tidy(answer).lower().split()
+        if len(words) > self._settings.short_answer or POLITE.issuperset(words):
             return await self.mistake(question, answer)
         mistake, fuller = await asyncio.gather(self.mistake(question, answer), self._fuller(question, answer))
         return mistake or fuller
@@ -230,8 +237,9 @@ class Coach:
         chance, change = max(zip(chances, found), key=lambda pair: pair[0])
         if chance < self._settings.sure_of_fix:
             return None
-        # With other mistakes left in it, the whole sentence would teach bad English.
-        return Fix(change.said, change.better, sentence=tidy(corrected) if len(found) == 1 else "")
+        # With other mistakes left in it, the whole answer would teach bad English.
+        whole = tidy(corrected) if len(found) == 1 else ""
+        return Fix(change.said, change.better, aloud=whole if 0 < len(whole.split()) <= LONGEST_SPOKEN else change.phrase)
 
     async def _fuller(self, question: str, answer: str) -> Fix | None:
         text = await self._think(_FULLER_PROMPT, _asked(question, answer), max_tokens=60)
@@ -280,15 +288,6 @@ class Coach:
             raise RuntimeError(f"The model sent nothing back (finish reason: {choice.finish_reason})")
         return text
 
-    async def judge_reply(self, question: str, learner_and_coach: list[str], wanted: str) -> float:
-        """For the tests: how sure Prism is that the coach's last reply does what a case asks for."""
-        return await self._judge(
-            {"first_question": question, "chat": learner_and_coach, "wanted": wanted},
-            "Look at the coach's last reply in the chat. Is wanted true of it?",
-            yes="the last reply clearly does what wanted describes",
-            no="the last reply does not do it, or does only part of it",
-        )
-
     async def _judge(self, state: dict, question: str, yes: str, no: str) -> float:
         """How sure Prism is that the answer is yes, from 0 to 1."""
         response = await self._client.decisions.create(
@@ -300,6 +299,9 @@ class Coach:
 
     def _recent_history(self) -> list[dict]:
         return self._history[-20:]
+
+
+_TAG = re.compile(r"[ ,]+(you know|yaar|na|right)$", re.IGNORECASE)
 
 
 def _asked(question: str, answer: str) -> str:

@@ -8,6 +8,7 @@ from server.turns import TurnTaker, breaks_off
 QUICK = Patience(
     wait_if_unsure=0.1,
     wait_if_unfinished=0.3,
+    wait_if_broken_off=0.3,
     hint_mid_answer=0.1,
     hint_before_answer=0.1,
     wait_for_transcript=0.1,

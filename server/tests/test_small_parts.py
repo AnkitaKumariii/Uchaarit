@@ -1,12 +1,13 @@
 import logging
 
 import pytest
+from sarvamai import RealtimeTranscriptFinal
 
 from server import chatlog
 from server.care import needs_care
 from server.delivery import Word, clip, measure
 from server.fixes import Change, Fix, changes, tidy, used
-from server.session import after_second_take, interrupts
+from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
 
 
@@ -102,9 +103,24 @@ def test_a_fuller_sentence_counts_when_most_of_it_is_said():
     assert after_second_take(fuller, True, "Tell me more.") == "Yes, that sounds natural. Let's carry on. Tell me more."
 
 
-def test_a_whole_sentence_is_said_only_when_all_of_it_is_right():
-    assert Fix("I have went", "I went", sentence="I went home").spoken() == "Small fix: I went home."
-    assert Fix("I have went", "I went").spoken() == "Small fix: I went, not I have went."
+def test_a_missing_word_time_does_not_break_the_log():
+    event = RealtimeTranscriptFinal(
+        event="transcript.final", utterance_idx=0, text="hello", words=[{"text": "hello", "start": None, "end": None}]
+    )
+    assert "hello" in describe_event(event)
+
+
+def test_short_forms_count_as_the_long_ones():
+    assert used(Fix("didn't got", "didn't get"), "I did not get the bus") is True
+
+
+def test_the_part_said_aloud_leaves_out_other_mistakes():
+    answer = "my father have a shop and my mother do not work outside"
+    corrected = "my father has a shop and my mother does not work outside"
+    assert [c.phrase for c in changes(answer, corrected)] == [
+        "my father has a shop",
+        "my mother does not work outside",
+    ]
 
 
 def test_what_counts_as_cutting_in():

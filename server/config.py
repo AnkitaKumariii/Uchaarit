@@ -14,11 +14,12 @@ class Patience:
     # The coach's voice never starts sooner than this after the learner goes quiet, because a gap
     # of a second and a half between two sentences is normal. Very short answers don't need it.
     breath: float = 1.4
-    breath_after_words: int = 4
+    breath_after_words: int = 3
 
     # Extra wait when we can't tell, and when the learner is clearly mid-thought.
     wait_if_unsure: float = 1.2
-    wait_if_unfinished: float = 6.0
+    wait_if_unfinished: float = 3.5
+    wait_if_broken_off: float = 6.0  # They stopped on "and" or "um", so there is surely more.
 
     # When to offer a sentence starter.
     hint_mid_answer: float = 2.5
@@ -46,8 +47,9 @@ class Settings:
     # The same, for a fuller way to say a short answer. Lower, because it is only a suggestion.
     sure_of_fuller: float = 0.6
 
-    # An answer of this many words or fewer also gets a fuller way to say it.
-    short_answer: int = 8
+    # An answer of this many words or fewer also gets a fuller way to say it. Longer ones are
+    # usually whole sentences already.
+    short_answer: int = 3
 
     # How long the coach's reply waits for the correction, in seconds. It is usually ready first.
     wait_for_fix: float = 1.0
