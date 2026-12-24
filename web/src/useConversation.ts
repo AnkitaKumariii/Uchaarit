@@ -37,6 +37,7 @@ type Message<T> =
   | { type: 'fix'; number: number; fix: Fix | null }
   | { type: 'again'; question: string | null }
   | { type: 'second_take'; number: number; take: T; fixed: boolean | null }
+  | { type: 'interrupted'; number: number | null } // The answer with this number goes on.
   | { type: 'ended'; message: string }
   | { type: 'audio_end' }
 
@@ -84,6 +85,10 @@ function update(view: View, message: Message<Take>): View {
         hint: '',
         answers: change(message.number, { second: message.take, fixed: message.fixed }),
       }
+    case 'interrupted': {
+      const goesOn = view.answers.find((a) => a.number === message.number)
+      return { ...view, you: goesOn?.first.text ?? '', answers: view.answers.filter((a) => a !== goesOn) }
+    }
     case 'hint':
       return { ...view, hint: message.text }
     case 'notice':
@@ -169,6 +174,7 @@ export function useConversation() {
         if (message.type === 'ended') stop(message.message)
         else if (message.type === 'audio_end') speaker.whenFinished(() => send('playback_ended'))
         else {
+          if (message.type === 'interrupted' || message.type === 'again') speaker.stop()
           // Cut the tape here and not in update, which React may run twice.
           const ready = 'take' in message ? { ...message, take: keep(message.take) } : message
           setView((now) => update(now, ready))

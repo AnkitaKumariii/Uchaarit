@@ -17,6 +17,7 @@ from .main import load_client
 from .report import Report
 from .samples import ABOUT_THE_COACH, NEW, SEEN, SHORT, TURNS
 from .session import describe
+from .sound import to_16k
 from .voice import speak
 
 SENTENCE = "Um, yesterday I have went to, uh, my college. Then I was meeting my friends."
@@ -137,17 +138,6 @@ async def transcribe(client, settings: Settings, audio: bytes) -> tuple[str, lis
                 break
         sender.cancel()
     return " ".join(texts), words
-
-
-def to_16k(audio: bytes) -> bytes:
-    """24 kHz to 16 kHz by averaging. Good enough for a check."""
-    samples = memoryview(audio).cast("h")
-    out = bytearray()
-    for i in range(0, len(samples) - 2, 3):
-        a, b, c = samples[i], samples[i + 1], samples[i + 2]
-        out += ((2 * a + b) // 3).to_bytes(2, "little", signed=True)
-        out += ((b + 2 * c) // 3).to_bytes(2, "little", signed=True)
-    return bytes(out)
 
 
 if __name__ == "__main__":

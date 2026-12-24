@@ -1,0 +1,244 @@
+"""Runs realistic answers through the real coach, by voice. Run: bash start.sh test
+
+One of Sarvam's voices speaks each case, pauses included. It is heard, judged and answered exactly as
+in a real chat. Add the start of some case IDs to run only those: bash start.sh test PAUSE FIX-01
+
+The cases are table rows in notes/real_world_test_list.md: ID | question | answer | rules. In an answer,
+[1.5s] is silence and " / " separates turns. The rules are listed in broken_rules().
+"""
+
+import asyncio
+import hashlib
+import re
+import sys
+import time
+from dataclasses import dataclass, replace
+
+from .coach import Coach
+from .config import Settings
+from .fixes import Fix, tidy
+from .main import ROOT, load_client
+from .report import Report
+from .session import LISTENING, Session, describe
+from .sound import to_16k
+from .voice import speak
+
+CASES = ROOT / "notes" / "real_world_test_list.md"
+VOICES = ("rohan_en_recovery", "ishita_en_social", "dev_en_conversational", "neha_en_customer")
+AT_ONCE = 6  # Conversations. Many more could hit Sarvam's rate limits.
+INTERVIEW = re.compile(r"yourself|strength|weakness|job|apply|project|internship|challenge|team|conflict|work", re.I)
+LONGEST_CASE = 90  # Seconds.
+
+BLOCK_SECONDS = 0.1
+BLOCK = 3200  # Bytes of 16 kHz, 16-bit sound in one block.
+
+
+@dataclass
+class Case:
+    id: str
+    question: str
+    answers: list[str]
+    rules: list[str]
+
+
+def read_cases(text: str) -> list[Case]:
+    """Read every table row that has an ID such as PAUSE-03."""
+    cases = []
+    for line in text.splitlines():
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        if len(cells) >= 4 and re.fullmatch(r"[A-Z]+-\d+", cells[0]):
+            rules = [rule.strip().replace("\\|", "|") for rule in cells[3].split(";")]
+            cases.append(Case(cells[0], cells[1], cells[2].split(" / "), [r for r in rules if r]))
+    return cases
+
+
+@dataclass
+class Turn:
+    """What happened to one answer."""
+
+    heard: str = ""
+    fix: Fix | None = None
+    reply: str = ""
+    waited: float = 0.0  # Seconds from the last word to the coach's voice.
+    cut_off: bool = False  # The coach spoke before the last word.
+
+    @property
+    def aloud(self) -> str:
+        return f"{self.fix.spoken()} {self.reply}" if self.fix else self.reply
+
+
+class Learner:
+    """Stands in for the browser: plays the answers in real time and notes what comes back."""
+
+    def __init__(self, recordings: list[bytes]):
+        self.turns: list[Turn] = []
+        self.problem = ""
+        self._recordings = recordings
+        self._sound = b""
+        self._commands: list[str] = []
+        self._last_word_at = 0.0
+        self._waiting = False  # For the coach to reply.
+        self._leave_at = float("inf")
+        self._tick = time.monotonic()
+
+    async def receive(self) -> dict:
+        if self._commands:
+            return {"type": "websocket.receive", "text": self._commands.pop(0)}
+        if time.monotonic() > self._leave_at:
+            return {"type": "websocket.disconnect"}
+        self._tick += BLOCK_SECONDS
+        await asyncio.sleep(max(0.0, self._tick - time.monotonic()))
+        block, self._sound = self._sound[:BLOCK], self._sound[BLOCK:]
+        if block and not self._sound:
+            self._last_word_at = time.monotonic()
+        return {"type": "websocket.receive", "bytes": block.ljust(BLOCK, b"\0")}
+
+    async def send_bytes(self, audio: bytes) -> None:
+        if not self._waiting:
+            return
+        self._waiting = False
+        if self._sound:
+            self.turns[-1].cut_off = True
+        else:
+            self.turns[-1].waited = time.monotonic() - self._last_word_at
+
+    async def send_json(self, message: dict) -> None:
+        kind = message["type"]
+        if kind == "state" and message["state"] == LISTENING:
+            self._my_turn()
+        elif kind == "audio_end":
+            self._commands.append("playback_ended")
+        elif kind == "coach" and self.turns and not self._waiting:
+            self.turns[-1].reply = message["text"]
+        elif kind in ("notice", "ended"):
+            self.problem = message.get("text") or message["message"]
+            self._leave_at = 0.0
+
+    def _my_turn(self) -> None:
+        if self._waiting:  # The coach gave way, and the same answer goes on.
+            return
+        self._waiting = bool(self._sound)  # Cut off, but still talking.
+        if self._sound:
+            return
+        if len(self.turns) == len(self._recordings):
+            self._leave_at = time.monotonic() + 1  # A slow correction still counts.
+            return
+        self._sound = bytes(BLOCK * 5) + self._recordings[len(self.turns)]
+        self._waiting = True
+        self.turns.append(Turn())
+
+
+async def record(client, settings: Settings, answer: str, voice: str) -> bytes:
+    """Speak an answer such as "I went to [1.5s] um, my college". Kept, so a re-run costs less."""
+    sound = b""
+    for part in re.split(r"(\[[\d.]+s\])", answer):
+        if pause := re.fullmatch(r"\[([\d.]+)s\]", part):
+            sound += bytes(int(float(pause[1]) * 16_000) * 2)
+        elif re.search(r"\w", part):
+            sound += await _speech(client, replace(settings, voice=voice), part.strip())
+    return sound
+
+
+async def _speech(client, settings: Settings, text: str) -> bytes:
+    name = hashlib.sha256(f"{settings.voice_model} {settings.voice} {text}".encode()).hexdigest()[:16]
+    saved = ROOT / "results" / "voices" / f"{name}.raw"
+    if saved.exists():
+        return saved.read_bytes()
+
+    async def words():
+        yield text
+
+    sound = to_16k(b"".join([chunk async for chunk in speak(client, settings, words())]))
+    sound = _trim(sound)
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    saved.write_bytes(sound)
+    return sound
+
+
+def _trim(sound: bytes, quiet: int = 300) -> bytes:
+    """Cut the silence at both ends, so a pause lasts as long as the case says."""
+    samples = memoryview(sound).cast("h")
+    loud = [i for i, sample in enumerate(samples) if abs(sample) > quiet]
+    return sound[loud[0] * 2 : (loud[-1] + 1) * 2] if loud else sound
+
+
+async def run(client, settings: Settings, case: Case, voice: str) -> list[Turn]:
+    learner = Learner([await record(client, settings, answer, voice) for answer in case.answers])
+    mode = "interview" if INTERVIEW.search(case.question) else "everyday"
+    session = Session(learner, client, settings, mode, opening=case.question)
+    await asyncio.wait_for(session.run(), LONGEST_CASE)
+    turns = learner.turns
+    # An answer that was cut off becomes two answers. The fix and the words are those of the last one.
+    for turn, answer in zip(reversed(turns), reversed(session.answers)):
+        turn.heard, turn.fix = answer.text, answer.fix
+    if learner.problem or len(turns) < len(case.answers) or not turns[-1].reply:
+        raise RuntimeError(learner.problem or "The chat stopped before every answer got a reply")
+    return turns
+
+
+async def broken_rules(coach: Coach, case: Case, turns: list[Turn]) -> list[str]:
+    """"waits" covers every answer. The other rules are about the last one."""
+    last, broken = turns[-1], []
+    for rule in case.rules:
+        name, _, wanted = (part.strip() for part in rule.partition(":"))
+        if name == "waits":
+            ok = not any(turn.cut_off for turn in turns)
+        elif limit := re.fullmatch(r"replies within ([\d.]+)s", name):
+            ok = last.waited <= float(limit[1])
+        elif name == "no fix":
+            ok = last.fix is None
+        elif name == "fix":
+            ok = bool(last.fix and last.fix.said) and contains(last.fix.spoken(), wanted)
+        elif name == "fuller":
+            ok = last.fix is not None and contains(last.fix.better, wanted)
+        elif name == "reply":
+            chat = [line for turn in turns for line in (f"Learner: {turn.heard}", f"Coach: {turn.aloud}")]
+            ok = await coach.judge_reply(case.question, chat, wanted) >= 0.5
+        else:
+            raise ValueError(f"This test does not know the rule: {rule}")
+        if not ok:
+            broken.append(rule)
+    return broken
+
+
+def contains(text: str, wanted: str) -> bool:
+    return any(f" {tidy(words).lower()} " in f" {tidy(text).lower()} " for words in wanted.split("|"))
+
+
+async def main(only: list[str]) -> int:
+    if not CASES.exists():
+        sys.exit(f"Put the list of cases in {CASES.relative_to(ROOT)} and run this again.")
+    client, settings, report = load_client(), Settings(), Report("test")
+    cases = [c for c in read_cases(CASES.read_text(encoding="utf-8")) if not only or c.id.startswith(tuple(only))]
+    print(f"Running {len(cases)} cases by voice, {AT_ONCE} at a time. This takes a few minutes.\n")
+    coach, free, failed = Coach(client, settings, "everyday"), asyncio.Semaphore(AT_ONCE), []
+
+    async def one(number: int, case: Case) -> None:
+        async with free:
+            turns: list[Turn] = []
+            try:
+                turns = await run(client, settings, case, VOICES[number % len(VOICES)])
+                broken = await broken_rules(coach, case, turns)
+            except Exception as error:
+                broken = [describe(error)]
+        if broken:
+            failed.append(case.id)
+        report.add(f"{'FAIL' if broken else 'pass'}  {case.id}  {'; '.join(broken)}")
+        report.add(details(case, turns), quiet=not broken)
+
+    await asyncio.gather(*(one(i, case) for i, case in enumerate(cases)))
+    report.add(f"\n{len(cases) - len(failed)} of {len(cases)} passed. {' '.join(sorted(failed))}")
+    report.saved()
+    return bool(failed)
+
+
+def details(case: Case, turns: list[Turn]) -> str:
+    lines = [f"      asked:  {case.question}"]
+    for answer, turn in zip(case.answers, turns):
+        speed = "cut in" if turn.cut_off else f"{turn.waited:.1f}s after the last word"
+        lines += [f"      said:   {answer}", f"      heard:  {turn.heard}", f"      coach:  {turn.aloud}  ({speed})"]
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main(sys.argv[1:])))

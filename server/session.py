@@ -24,17 +24,21 @@ from sarvamai import (
 )
 from sarvamai.core.api_error import ApiError
 
+from .care import MESSAGE, needs_care
 from .chatlog import MicMeter, note
 from .coach import Coach
 from .config import Settings
 from .delivery import Word, clip, measure
-from .fixes import Fix, used
+from .fixes import Fix, tidy, used
 from .turns import TurnTaker
 from .voice import ahead, speak
 
 log = logging.getLogger(__name__)
 
 LISTENING, THINKING, SPEAKING = "listening", "thinking", "speaking"
+
+STOPPING = {"stop", "wait", "hello", "sorry"}
+NODDING = {"okay", "ok", "yeah", "yes", "ya", "yep", "oh", "right", "good", "nice", "sure", "sir", "haan", "achha", "accha"}
 
 
 @dataclass
@@ -46,11 +50,11 @@ class Answer:
 
 
 class Session:
-    def __init__(self, browser: WebSocket, client: AsyncSarvamAI, settings: Settings, mode: str):
+    def __init__(self, browser: WebSocket, client: AsyncSarvamAI, settings: Settings, mode: str, opening: str = ""):
         self._browser = browser
         self._client = client
         self._settings = settings
-        self._coach = Coach(client, settings, mode)
+        self._coach = Coach(client, settings, mode, opening)
         self._turns = TurnTaker(
             settings.patience,
             chance_finished=lambda text: self._coach.chance_finished(self._question, text),
@@ -67,6 +71,15 @@ class Session:
         self._sending = asyncio.Lock()
         self._mic = MicMeter()
         self._mode = mode
+        self._hurry = False  # They pressed "I'm done".
+        self._speech_started_at: float | None = None  # None while they are quiet.
+        self._voice_started_at = 0.0
+        self._coach_words = ""  # What the coach is saying now.
+        self._replying_to: tuple[Answer, list[Word]] | None = None
+
+    @property
+    def answers(self) -> list[Answer]:
+        return self._answers
 
     async def run(self) -> None:
         s = self._settings
@@ -104,10 +117,6 @@ class Session:
                 return
             if audio := message.get("bytes"):
                 self._mic.add(audio)
-                # While the coach talks we send silence, so it never hears itself
-                # and Sarvam's clock keeps running for word times.
-                if self._state == SPEAKING:
-                    audio = bytes(len(audio))
                 await ears.send_realtime_audio_input(
                     RealtimeAudioInput(audio=base64.b64encode(audio).decode())
                 )
@@ -116,6 +125,8 @@ class Session:
 
     async def _obey(self, command: str) -> None:
         note("PAGE", command[:200])
+        if command == "done":
+            self._hurry = True
         if command == "playback_ended":
             self._playback_ended.set()
         elif command == "done" and self._state == LISTENING:
@@ -139,9 +150,16 @@ class Session:
                 if event.is_fatal:
                     raise ListeningError(event.code)
                 continue
-            note("HEARD", describe_event(event) + (", ignored: coach is talking" if self._state == SPEAKING else ""))
+            note("HEARD", describe_event(event))
+            if isinstance(event, RealtimeVadSpeechStart):
+                self._speech_started_at = time.monotonic()
+            elif isinstance(event, RealtimeVadSpeechEnd):
+                self._speech_started_at = None
             if self._state == SPEAKING:
-                continue
+                text = getattr(event, "text", None)
+                if not text or not interrupts(text, self._coach_words):
+                    continue
+                await self._interrupt()
             if isinstance(event, RealtimeVadSpeechStart):
                 await self._learner_carried_on()
                 self._turns.speech_started()
@@ -155,6 +173,23 @@ class Session:
                 self._turns.heard(event.text, words)
                 await self._send(type="you", text=self._turns.text)
         raise ListeningError("closed")
+
+    async def _interrupt(self) -> None:
+        """They talk over the coach. Either they were still answering, or they want to say something."""
+        started = self._speech_started_at or time.monotonic()
+        answer, words = self._replying_to or (None, [])
+        still_answering = answer and started - self._voice_started_at < self._settings.still_answering
+        note("COACH", "stopped: you were still answering" if still_answering else "stopped: you interrupted")
+        await cancel(self._speech)
+        self._turns.clear()
+        if still_answering:
+            self._answers.remove(answer)
+            self._coach.forget_last_exchange()
+            self._turns.take_back(answer.text, words)
+        await self._send(type="interrupted", number=answer.number if still_answering else None)
+        await self._set_state(LISTENING)
+        if self._speech_started_at:
+            self._turns.speech_started()
 
     async def _learner_carried_on(self) -> None:
         """They spoke again before the coach did, so the coach gives way."""
@@ -184,6 +219,9 @@ class Session:
         await self._set_state(THINKING)
         words = list(self._turns.words)
         answer = Answer(len(self._answers) + 1, self._question, self._turns.text)
+        if needs_care(answer.text):
+            await self._care(answer, words)
+            return
         fixing = self._in_background(self._find_fix(answer))
 
         async def correction() -> str:
@@ -200,14 +238,40 @@ class Session:
                 take=describe_take(answer.text, words),
                 reply_seconds=self._seconds_since_speech(),
             )
+            self._replying_to = (answer, words)
             self._in_background(self._show_fix(answer, fixing))
 
         try:
             async with ahead(self._coach.reply(answer.text)) as reply:
-                await self._say(reply, before_first_sound=answer_is_over, say_first=correction)
+                await self._say(
+                    reply, before_first_sound=answer_is_over, say_first=correction, not_before=self._take_a_breath(answer)
+                )
         finally:
             if answer not in self._answers:  # They carried on, so this was not their whole answer.
                 fixing.cancel()
+
+    async def _care(self, answer: Answer, words: list[Word]) -> None:
+        """No correction and no next question. See care.py."""
+
+        async def message() -> AsyncIterator[str]:
+            yield MESSAGE
+
+        async def answer_is_over() -> None:
+            self._turns.clear()
+            self._answers.append(answer)
+            self._coach.remember("user", answer.text)
+            take = describe_take(answer.text, words)
+            await self._send(type="answer", number=answer.number, take=take, reply_seconds=None)
+
+        await self._say(message(), before_first_sound=answer_is_over)
+
+    def _take_a_breath(self, answer: Answer) -> float:
+        """The soonest the coach may speak, on the monotonic clock."""
+        hurry, self._hurry = self._hurry, False
+        patience = self._settings.patience
+        if hurry or not self._last_speech_end or len(answer.text.split()) < patience.breath_after_words:
+            return 0.0
+        return self._last_speech_end + patience.breath
 
     # --- The second take ---------------------------------------------------
 
@@ -234,7 +298,11 @@ class Session:
 
         async def verdict() -> AsyncIterator[str]:
             note("FIX", f"second take used the fix: {fixed}")
-            yield after_second_take(answer.fix, fixed, self._coach.last_question)
+            fix, right = answer.fix, fixed
+            if fix and fix.said and right is None:  # Perhaps one mistake was swapped for another.
+                if other := await self._coach.mistake(answer.question, text):
+                    fix, right = other, False
+            yield after_second_take(fix, right, self._coach.last_question)
 
         await self._say(verdict(), before_first_sound=take_is_over, remember=False)
 
@@ -246,20 +314,25 @@ class Session:
         before_first_sound: Callable[[], Awaitable[None]] | None,
         say_first: Callable[[], Awaitable[str]] | None = None,
         remember: bool = True,
+        not_before: float = 0.0,
     ) -> None:
         """Speak and show the pieces. What say_first returns is spoken, but not shown or remembered."""
         spoken: list[str] = []
         shown = 0
         asked = time.monotonic()
+        self._coach_words = ""
+        self._replying_to = None
 
         async def keep_text() -> AsyncIterator[str]:
             if say_first and (line := await say_first()):
                 note("COACH", f'says first: "{line}"')
+                self._coach_words = line
                 yield line + " "
             async for piece in pieces:
                 if not spoken:
                     note("COACH", f"first words ready after {time.monotonic() - asked:.1f}s")
                 spoken.append(piece)
+                self._coach_words += piece
                 yield piece
 
         audio_bytes, started, plays_until = 0, 0.0, 0.0
@@ -267,7 +340,8 @@ class Session:
             async with aclosing(speak(self._client, self._settings, keep_text())) as audio:
                 async for chunk in audio:
                     if not started:
-                        started = plays_until = time.monotonic()
+                        await asyncio.sleep(max(0.0, not_before - time.monotonic()))
+                        started = plays_until = self._voice_started_at = time.monotonic()
                         note("COACH", f"first sound after {started - asked:.1f}s")
                         self._state = SPEAKING
                         self._playback_ended.clear()
@@ -299,7 +373,10 @@ class Session:
         await self._send(type="audio_end")
         await self._wait_for_playback(started, audio_bytes)
         await self._set_state(LISTENING)
-        self._turns.invite()
+        if self._speech_started_at:
+            self._turns.speech_started()
+        else:
+            self._turns.invite()
 
     async def _wait_for_playback(self, started: float, audio_bytes: int) -> None:
         length = audio_bytes / 2 / self._settings.voice_rate
@@ -316,6 +393,8 @@ class Session:
 
     async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
         await asyncio.wait([fixing])
+        if answer not in self._answers:  # It was not over, so it was taken back.
+            return
         fix = answer.fix
         if fix and fix.said:
             fix = answer.fix = replace(fix, why=await self._coach.explain(answer.text, fix))
@@ -422,6 +501,17 @@ def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> s
     questions = [s for s in sentences if s.endswith("?")]
     waiting = (questions or sentences or [""])[-1].strip()
     return f"{reaction} Let's carry on. {waiting}".strip()
+
+
+def interrupts(text: str, coach_words: str) -> bool:
+    """Is this someone cutting in? Not if it is "okay", or the coach's own words coming back."""
+    words = [w for w in tidy(text).lower().split() if w not in NODDING]
+    if not words:
+        return False
+    if not STOPPING.isdisjoint(words):
+        return True
+    said_by_coach = set(tidy(coach_words).lower().split())
+    return len(words) >= 2 and sum(w in said_by_coach for w in words) / len(words) < 0.7
 
 
 def join(*parts: str) -> str:

@@ -10,7 +10,8 @@ Skill" track.
 
 - **Everyday chat or a job interview**, by voice, in the browser.
 - **It waits.** If you stop partway through a thought, it holds back and offers a few words to carry on with. If you
-  start again before it replies, it gives way.
+  start again as it replies, it stops and adds your new words to the same answer.
+- **You can interrupt it.** Say "wait", or just start talking. "Okay" and "hmm" don't stop it.
 - **One thing to say better after each answer.** The coach says it aloud and shows it: a mistake put right, such as
   "I have went" → "I went", or a fuller way to say a very short answer. Good sentences are left alone, and so is Indian
   English.
@@ -34,6 +35,9 @@ bash start.sh
 Open http://localhost:8000. The first start takes longer, because it installs what the app needs.
 
 `bash start.sh check` tries each Sarvam service once, using a few credits, and tells you what works.
+
+`bash start.sh test` speaks a list of realistic answers to the coach, with their pauses, fillers and mistakes, and checks
+what it does. Write your own cases in `notes/real_world_test_list.md`. `server/voice_tests.py` explains the format.
 
 `bash start.sh logs` starts the app and prints every step of each chat as it happens: what was heard, how long the coach
 waited and why, and how the fix was chosen. It also saves the log, including what you said, in `results/` on your
@@ -74,6 +78,8 @@ conversation. The API key stays on the server.
 | `server/fixes.py` | Compares an answer with its corrected version |
 | `server/delivery.py` | Counts pauses and fillers |
 | `server/voice.py` | Text to speech |
+| `server/care.py` | What the coach says to someone in distress |
+| `server/voice_tests.py` | The spoken tests for `bash start.sh test` |
 | `server/chatlog.py` | The live log for `bash start.sh logs` |
 | `web/src/` | The React screen |
 

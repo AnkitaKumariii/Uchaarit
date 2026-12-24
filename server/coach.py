@@ -1,13 +1,14 @@
 """What the coach says and how it picks the one thing to fix."""
 
 import asyncio
+import re
 from collections.abc import AsyncIterator
 
 from sarvamai import AsyncSarvamAI
 
 from .chatlog import note
 from .config import Settings
-from .fixes import Change, Fix, changes, tidy
+from .fixes import Change, Fix, changes, tidy, without_fillers
 
 OPENINGS = {
     "everyday": "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
@@ -16,14 +17,27 @@ OPENINGS = {
 
 _SHARED_RULES = """
 Your words are spoken aloud to someone in India who is learning to speak English with confidence.
-- Reply in one or two short sentences, under 35 words in total.
-- React to what they actually said, then ask one follow-up question that gets them talking.
+- Be brief, because they should do most of the talking: a reaction of a few words, then one short question.
+  Under 20 words in total. Never ask two things at once.
+- React to what they actually said, and ask about that.
 - Ask questions that start with what, how, why or "tell me about". Never ask one that can be answered
   with yes or no. Good: "What do you usually write about?" Bad: "Do you like writing?"
 - If their answer was only a few words, ask for one concrete detail: who, where, what happened, or why.
 - If they talk about you, this app or their English, answer that first, honestly and in a few words.
   You are their English coach. Just before you speak, the app tells them about a mistake or a better
   way to say it, so do not correct them again. If they are unhappy, say sorry and ask what would help.
+- If they sound lost, such as "hello?", "what?" or "I didn't get you", ask your last question again in
+  shorter, simpler words. Do not move on.
+- If they do not know what to say, make the question easier or offer two choices. If they are stuck
+  again, give a one-line example answer they could copy.
+- If they ask what a word means, or how to say something in English, tell them in a few simple words.
+  Then go back to your question.
+- They may mix in Hindi or another Indian language. Understand it, and reply in simple English.
+- If they share bad news, be kind about it first. Do not hurry to the next question.
+- If they do not want a topic, change it at once.
+- If they ask what you are, say you are an AI coach.
+- You cannot change how fast you speak. If they ask you to slow down, say you will keep it short.
+- "No" is a real answer. Accept it and ask about something else.
 - If they want to stop or say goodbye, say goodbye warmly and ask nothing.
 - Use plain, natural English. No lists, symbols, emojis or stage directions.
 - Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. If it
@@ -44,12 +58,15 @@ You correct the grammar of someone in India who is learning to speak English. Yo
 their spoken answer, transcribed word for word.
 
 Write the whole answer again with every grammar mistake fixed, and nothing else changed.
+- "Can't able to", "couldn't able to" and "am agree" are always wrong. Use "can't", "couldn't" and "agree".
 - Check each verb: its tense, its form, and whether it agrees with its subject.
 - With a finished time such as yesterday, last week or in 2020, use the simple past: "I went", not
   "I have gone".
 - Then check articles, prepositions and plurals.
 - Keep their words, their meaning and their order. Do not make it more formal or more polished.
-- Keep Indian words and phrases such as "cousin brother", "passed out in 2025" and "doing my
+- "Myself" followed by a name becomes "I am" and the name.
+- If they repeated a word, started again or corrected themselves, leave that as it is.
+- Keep Hindi words, and Indian words and phrases such as "cousin brother", "passed out in 2025" and "doing my
   graduation". They are correct.
 - If there is no mistake, repeat the answer exactly as it is.
 
@@ -73,9 +90,10 @@ You help someone in India who is learning to speak English. They gave a very sho
 them how a confident speaker would say the same thing in one natural, complete sentence.
 
 - Say only what they said. Never add a fact, a reason or a feeling they did not mention.
-- At most 14 words. Simple, everyday spoken English.
-- Reply SAME if their answer is already a natural, complete sentence, if it is a greeting or a goodbye,
-  or if you cannot tell what they meant.
+- At most 12 words. Simple, everyday spoken English. No "um" or "uh".
+- Reply SAME if their answer is already a natural, complete sentence, or a yes, a no, a greeting or a
+  goodbye, or if they are asking something, sound confused or are stuck, or if you cannot tell what
+  they meant.
 
 Reply with the sentence alone, or SAME.
 
@@ -88,7 +106,7 @@ Answer: I slept
 Sentence: I mostly just slept today.
 Question: Did you enjoy the film?
 Answer: no
-Sentence: No, I didn't really enjoy it.
+Sentence: SAME
 Question: What are you thinking about?
 Answer: writing
 Sentence: I'm thinking about writing.
@@ -97,6 +115,9 @@ Answer: I love making dal and rice.
 Sentence: SAME
 Question: What happened next?
 Answer: yeno good nothing
+Sentence: SAME
+Question: What did your project do?
+Answer: hello what
 Sentence: SAME
 Question: What will you do now?
 Answer: okay bye
@@ -111,16 +132,21 @@ only the change you are given. Reply with the sentence alone.
 
 
 class Coach:
-    def __init__(self, client: AsyncSarvamAI, settings: Settings, mode: str):
+    def __init__(self, client: AsyncSarvamAI, settings: Settings, mode: str, opening: str = ""):
         self._client = client
         self._settings = settings
         self._system = f"{_ROLES[mode]}\n\n{_SHARED_RULES}"
         self._history: list[dict] = []
-        self.opening = OPENINGS[mode]
+        self.opening = opening or OPENINGS[mode]
 
     @property
     def last_question(self) -> str:
         return next((m["content"] for m in reversed(self._history) if m["role"] == "assistant"), "")
+
+    def forget_last_exchange(self) -> None:
+        """The last answer was not over, so it and the reply to it never happened."""
+        while self._history and self._history.pop()["role"] != "user":
+            pass
 
     def remember(self, role: str, text: str) -> None:
         self._history.append({"role": role, "content": text})
@@ -142,29 +168,15 @@ class Coach:
                 yield chunk.choices[0].delta.content
 
     async def chance_finished(self, question: str, answer: str) -> float:
-        response = await self._client.decisions.create(
-            model=self._settings.judge_model,
-            state={"question": question, "answer_so_far": answer.rstrip(" .")},  # Saaras ends every pause with a full stop.
-            questions={
-                "finished": {
-                    "type": "noul",
-                    "instructions": (
-                        "A language learner is answering a question out loud and has just gone quiet. "
-                        "Is it the coach's turn to speak now?"
-                    ),
-                    "criteria": {
-                        "true": (
-                            "answer_so_far works as a reply, even if it is one word such as yes, okay or writing"
-                        ),
-                        "false": (
-                            "answer_so_far breaks off partway through a sentence, for example after and, "
-                            "because, to, the or about"
-                        ),
-                    },
-                }
-            },
+        return await self._judge(
+            # Saaras ends every pause with a full stop, so it says nothing here.
+            {"question": question, "answer_so_far": answer.rstrip(" .")},
+            "A language learner is answering a question out loud and has just gone quiet. "
+            "Is it the coach's turn to speak now?",
+            yes="answer_so_far works as a reply, even if it is one word such as yes, okay or writing",
+            no="answer_so_far breaks off partway through a sentence, for example after and, because, to, the or "
+            "about, or it only asks for time to think",
         )
-        return response.answers["finished"].noul
 
     async def starter(self, question: str, answer: str) -> str:
         """A few words to help a stuck learner carry on."""
@@ -191,8 +203,8 @@ class Coach:
     async def improve(self, question: str, answer: str) -> Fix | None:
         """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
         if len(tidy(answer).split()) > self._settings.short_answer:
-            return await self._mistake(question, answer)
-        mistake, fuller = await asyncio.gather(self._mistake(question, answer), self._fuller(question, answer))
+            return await self.mistake(question, answer)
+        mistake, fuller = await asyncio.gather(self.mistake(question, answer), self._fuller(question, answer))
         return mistake or fuller
 
     async def explain(self, answer: str, fix: Fix) -> str:
@@ -201,57 +213,54 @@ class Coach:
             _WHY_PROMPT, f'They said: {answer}\nChange "{fix.said}" to "{fix.better}".', max_tokens=80
         )
 
-    async def _mistake(self, question: str, answer: str) -> Fix | None:
+    async def mistake(self, question: str, answer: str) -> Fix | None:
         """Correct the answer, compare the two in code, keep the surest change."""
-        change = await self._surest_change(question, answer)
-        return Fix(change.said, change.better) if change else None
-
-    async def _fuller(self, question: str, answer: str) -> Fix | None:
-        text = await self._think(_FULLER_PROMPT, f"Question: {question}\nAnswer: {answer}", max_tokens=60)
-        text = text.removeprefix("Sentence:").strip()
-        note("FIX", f'fuller answer: "{text}"')
-        if not text or text.upper().startswith("SAME") or tidy(text).lower() == tidy(answer).lower():
-            return None
-        return Fix(None, text)
-
-    async def _surest_change(self, question: str, answer: str) -> Change | None:
         corrected = await self._correct(question, answer)
+        if changes(answer, corrected):
+            # A second look catches a correction that is itself still wrong.
+            corrected = await self._correct(question, corrected)
         note("FIX", f'corrected answer: "{corrected}"')
         found = changes(answer, corrected)
         if not found:
             return None
+
         chances = await self._chances_right(answer, found)
         for chance, change in zip(chances, found):
             note("FIX", f'"{change.said}" to "{change.better}", chance it is right: {chance:.2f}')
         chance, change = max(zip(chances, found), key=lambda pair: pair[0])
-        return change if chance >= self._settings.sure_of_fix else None
+        if chance < self._settings.sure_of_fix:
+            return None
+        # With other mistakes left in it, the whole sentence would teach bad English.
+        return Fix(change.said, change.better, sentence=tidy(corrected) if len(found) == 1 else "")
+
+    async def _fuller(self, question: str, answer: str) -> Fix | None:
+        text = await self._think(_FULLER_PROMPT, _asked(question, answer), max_tokens=60)
+        if text.upper().startswith("SAME") or tidy(text).lower() == tidy(answer).lower():
+            return None
+        chance = await self._judge(
+            {"question": question, "answer": answer, "fuller": text},
+            "A teacher put a learner's short answer into a full sentence. Is fuller a fair version of it?",
+            yes="fuller says what the learner clearly meant, using only the question and the answer",
+            no="fuller adds something they did not say, or the answer was unclear, a greeting or a question",
+        )
+        note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}')
+        return Fix(None, text) if chance >= self._settings.sure_of_fuller else None
 
     async def _correct(self, question: str, answer: str) -> str:
-        text = await self._think(_CORRECT_PROMPT, f"Question: {question}\nAnswer: {answer}", max_tokens=600)
-        return text.removeprefix("Corrected:").strip()
+        return await self._think(_CORRECT_PROMPT, _asked(question, answer), max_tokens=600)
 
     async def _chances_right(self, answer: str, found: list[Change]) -> list[float]:
         """A second opinion on each change, so we don't correct good English."""
         before = tidy(answer)
 
         async def ask(change: Change) -> float:
-            response = await self._client.decisions.create(
-                model=self._settings.judge_model,
-                state={"before": before, "after": before.replace(change.said, change.better, 1)},
-                questions={
-                    "right": {
-                        "type": "noul",
-                        "instructions": (
-                            "A teacher changed the grammar of a spoken sentence. Was the change needed and right?"
-                        ),
-                        "criteria": {
-                            "true": "before has a grammar mistake, and after puts it right",
-                            "false": "before was already acceptable in Indian English, or after is still wrong",
-                        },
-                    }
-                },
+            return await self._judge(
+                {"before": before, "after": before.replace(change.said, change.better, 1)},
+                "A teacher changed the grammar of a spoken sentence. Was the change needed and right?",
+                yes="before has a grammar mistake, and after puts it right",
+                no="before was already acceptable in Indian English, or the speaker had only repeated or "
+                "corrected themselves, or after is still wrong",
             )
-            return response.answers["right"].noul
 
         return await asyncio.gather(*(ask(change) for change in found))
 
@@ -266,11 +275,32 @@ class Coach:
             max_tokens=max_tokens,
         )
         choice = response.choices[0]
-        text = (choice.message.content or "").strip().strip('"')
+        text = re.sub(r"^(Corrected|Answer|Sentence):", "", (choice.message.content or "").strip()).strip(' "')
         if not text:
             raise RuntimeError(f"The model sent nothing back (finish reason: {choice.finish_reason})")
         return text
 
+    async def judge_reply(self, question: str, learner_and_coach: list[str], wanted: str) -> float:
+        """For the tests: how sure Prism is that the coach's last reply does what a case asks for."""
+        return await self._judge(
+            {"first_question": question, "chat": learner_and_coach, "wanted": wanted},
+            "Look at the coach's last reply in the chat. Is wanted true of it?",
+            yes="the last reply clearly does what wanted describes",
+            no="the last reply does not do it, or does only part of it",
+        )
+
+    async def _judge(self, state: dict, question: str, yes: str, no: str) -> float:
+        """How sure Prism is that the answer is yes, from 0 to 1."""
+        response = await self._client.decisions.create(
+            model=self._settings.judge_model,
+            state=state,
+            questions={"it": {"type": "noul", "instructions": question, "criteria": {"true": yes, "false": no}}},
+        )
+        return response.answers["it"].noul
+
     def _recent_history(self) -> list[dict]:
         return self._history[-20:]
 
+
+def _asked(question: str, answer: str) -> str:
+    return f"Question: {question}\nAnswer: {without_fillers(answer)}"

@@ -11,6 +11,11 @@ class Patience:
     finished: float = 0.7
     unfinished: float = 0.35
 
+    # The coach's voice never starts sooner than this after the learner goes quiet, because a gap
+    # of a second and a half between two sentences is normal. Very short answers don't need it.
+    breath: float = 1.4
+    breath_after_words: int = 4
+
     # Extra wait when we can't tell, and when the learner is clearly mid-thought.
     wait_if_unsure: float = 1.2
     wait_if_unfinished: float = 6.0
@@ -38,6 +43,9 @@ class Settings:
     # In our tests, right fixes scored 0.85 or more.
     sure_of_fix: float = 0.8
 
+    # The same, for a fuller way to say a short answer. Lower, because it is only a suggestion.
+    sure_of_fuller: float = 0.6
+
     # An answer of this many words or fewer also gets a fuller way to say it.
     short_answer: int = 8
 
@@ -50,6 +58,9 @@ class Settings:
 
     mic_rate: int = 16_000
     voice_rate: int = 24_000
+
+    # Someone who talks this soon after the coach's voice starts was still answering, in seconds.
+    still_answering: float = 2.0
 
     # Stops a forgotten tab from spending your credits.
     max_session_seconds: int = 10 * 60

@@ -5,12 +5,13 @@ sometimes quoted a mistake that was not there.
 """
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from .delivery import is_filler
 
 CLOSE_ENOUGH = 0.7  # How much of a fuller sentence they must repeat, from 0 to 1.
+LONGEST_SPOKEN = 12  # Words. In a longer answer, the coach says only the part that changed.
 LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
 
 
@@ -25,13 +26,17 @@ class Fix:
     said: str | None  # None when nothing was wrong, and better is a fuller way to say it all.
     better: str
     why: str = ""
+    sentence: str = ""  # The whole answer put right, if this was its only mistake.
 
     def spoken(self) -> str:
-        better = self.better.rstrip(" .")
-        return f"Small fix: {better}, not {self.said}." if self.said else f"You could say: {better}."
+        if self.said is None:
+            return f"You could say: {self.better.rstrip(' .')}."
+        if self.sentence and len(self.sentence.split()) <= LONGEST_SPOKEN:
+            return f"Small fix: {self.sentence}."
+        return f"Small fix: {self.better}, not {self.said}."
 
     def as_dict(self) -> dict:
-        return asdict(self)
+        return {"said": self.said, "better": self.better, "why": self.why}
 
 
 def changes(answer: str, corrected: str) -> list[Change]:
@@ -73,7 +78,12 @@ def tidy(text: str) -> str:
     return " ".join(_words(text))
 
 
+def without_fillers(text: str) -> str:
+    """Take out "um" and "uh", and leave the rest as it was heard."""
+    return " ".join(w for w in text.split() if not is_filler(w))
+
+
 def _words(text: str) -> list[str]:
     """The words alone, without punctuation, fillers or stutters."""
     words = [w for w in re.findall(r"[\w']+", text.replace("’", "'")) if not is_filler(w)]
-    return [w for i, w in enumerate(words) if i == 0 or w.lower() != words[i - 1].lower()]
+    return [w for i, w in enumerate(words) if i == 0 or w.lower() != words[i - 1].lower() or w.lower() in {"very", "really"}]

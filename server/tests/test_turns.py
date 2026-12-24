@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from server.config import Patience
-from server.turns import TurnTaker
+from server.turns import TurnTaker, breaks_off
 
 QUICK = Patience(
     wait_if_unsure=0.1,
@@ -121,3 +121,8 @@ async def test_still_replies_if_the_judge_is_down(scene):
     scene.say("Hello there")
     await asyncio.sleep(0.15)
     assert scene.replies == ["Hello there"]
+
+
+def test_some_endings_always_mean_there_is_more():
+    assert all(map(breaks_off, ["Keyboard and uh", "I went to college and.", "because", "It is the"]))
+    assert not any(map(breaks_off, ["I think so.", "Yes, I want to.", "Yes, it is.", "Writing"]))

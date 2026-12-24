@@ -3,9 +3,10 @@ import logging
 import pytest
 
 from server import chatlog
+from server.care import needs_care
 from server.delivery import Word, clip, measure
 from server.fixes import Change, Fix, changes, tidy, used
-from server.session import after_second_take
+from server.session import after_second_take, interrupts
 from server.voice import _without_wav_header, sentences
 
 
@@ -99,6 +100,23 @@ def test_a_fuller_sentence_counts_when_most_of_it_is_said():
     assert used(fuller, "um I mostly slept today") is True
     assert used(fuller, "I went to college") is None
     assert after_second_take(fuller, True, "Tell me more.") == "Yes, that sounds natural. Let's carry on. Tell me more."
+
+
+def test_a_whole_sentence_is_said_only_when_all_of_it_is_right():
+    assert Fix("I have went", "I went", sentence="I went home").spoken() == "Small fix: I went home."
+    assert Fix("I have went", "I went").spoken() == "Small fix: I went, not I have went."
+
+
+def test_what_counts_as_cutting_in():
+    assert interrupts("wait", "What did you study?")
+    assert interrupts("actually it was Monday", "What did you study?")
+    assert not interrupts("okay yeah", "What did you study?")
+    assert not interrupts("what did you study", "What did you study?")  # An echo of the coach.
+
+
+def test_care_is_for_people_and_not_for_figures_of_speech():
+    assert all(map(needs_care, ["I want to die", "I don't want to live anymore", "I feel like killing myself"]))
+    assert not any(map(needs_care, ["I am dying to see that film", "I live in Pune", "There is no point in waiting"]))
 
 
 @pytest.fixture

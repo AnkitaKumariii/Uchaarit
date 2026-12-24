@@ -3,6 +3,7 @@
 #   bash start.sh        start the app
 #   bash start.sh logs   start it and show every step of each chat, also saved in results/
 #   bash start.sh check  try each Sarvam service once
+#   bash start.sh test   run every case in notes/real_world_test_list.md by voice
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -33,6 +34,10 @@ echo "Getting things ready..."
 
 if [ "${1:-}" = "check" ]; then
   exec .venv/bin/python -m server.check
+fi
+
+if [ "${1:-}" = "test" ]; then
+  exec .venv/bin/python -m server.voice_tests "${@:2}"
 fi
 
 if [ "${1:-}" = "logs" ]; then

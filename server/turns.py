@@ -11,9 +11,17 @@ from collections.abc import Awaitable, Callable
 
 from .chatlog import note
 from .config import Patience
-from .delivery import Word
+from .delivery import Word, is_filler
 
 log = logging.getLogger(__name__)
+
+# Nobody ends an answer on these. "To", "is" and "so" are missing because of "I want to" and "I think so".
+UNFINISHED_ENDINGS = {"and", "but", "because", "or", "the", "an", "of", "my", "your", "our", "their", "if", "than"}
+
+
+def breaks_off(text: str) -> bool:
+    last = (text.lower().split() or [""])[-1]
+    return last.strip(".,?!") in UNFINISHED_ENDINGS or is_filler(last)
 
 
 class TurnTaker:
@@ -74,6 +82,11 @@ class TurnTaker:
         elif self.text:
             self._finish()
 
+    def take_back(self, text: str, words: list[Word]) -> None:
+        """The answer was not over after all. What comes next is added to it."""
+        self._texts = [text]
+        self.words = list(words)
+
     def clear(self) -> None:
         self._stop_timer()
         self._texts.clear()
@@ -91,7 +104,7 @@ class TurnTaker:
     async def _reply_when_finished(self) -> None:
         p = self._patience
         try:
-            chance = await self._chance_finished(self.text)
+            chance = 0.0 if breaks_off(self.text) else await self._chance_finished(self.text)
         except Exception as error:
             log.warning("Finished-check failed (%s). Using the unsure wait.", type(error).__name__)
             chance = (p.finished + p.unfinished) / 2

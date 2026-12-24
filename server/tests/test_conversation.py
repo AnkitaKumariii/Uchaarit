@@ -17,7 +17,7 @@ from server.tests.fake_sarvam import create_fake
 
 SETTINGS = Settings(
     silence_ms=200,
-    patience=Patience(wait_if_unsure=0.3, wait_if_unfinished=2.0, hint_mid_answer=0.3, hint_before_answer=5),
+    patience=Patience(breath=0.1, wait_if_unsure=0.3, wait_if_unfinished=2.0, hint_mid_answer=0.3, hint_before_answer=5),
 )
 QUIET = bytes(3200)
 LOUD = (b"\x00\x20" * 1600)
@@ -45,6 +45,7 @@ class Browser:
         self.log: list[dict] = []
         self.audio = 0
         self.loud = False
+        self.playback = 0.0  # Seconds the coach takes to say something.
         self._new = asyncio.Event()
 
     async def mic(self):
@@ -60,8 +61,11 @@ class Browser:
             data = json.loads(message)
             self.log.append(data)
             if data["type"] == "audio_end":
-                await self.socket.send("playback_ended")
+                asyncio.get_running_loop().call_later(self.playback, self._played)
             self._new.set()
+
+    def _played(self):
+        self._sending = asyncio.create_task(self.socket.send("playback_ended"))
 
     async def speak(self, seconds=0.1):
         self.loud = True
@@ -231,7 +235,7 @@ async def test_the_coach_says_the_correction_before_it_replies():
         await browser.until(type="fix")
         shown = await browser.until(type="coach", text="That sounds fun. What did you do there?")
         assert "Small fix" not in browser.log[shown]["text"]
-        assert sarvam.speech[-1].startswith("Small fix: I went, not I have went.")
+        assert sarvam.speech[-1].startswith("Small fix: Yesterday I went to college.")
 
 
 async def test_a_short_answer_gets_a_fuller_one():
@@ -242,3 +246,39 @@ async def test_a_short_answer_gets_a_fuller_one():
         assert fix == {"said": None, "better": "I mostly slept today.", "why": ""}
         await browser.until(type="audio_end", after=await browser.until(type="fix"))
         assert sarvam.speech[-1].startswith("You could say: I mostly slept today.")
+
+
+async def test_talking_on_as_the_coach_starts_loses_no_words():
+    async with conversation(["It was good fun.", "We went to the beach."]) as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        browser.playback = 1.0
+        await browser.speak()
+        first = await browser.until(type="answer")
+        await browser.speak()
+        stopped = await browser.until(after=first, type="interrupted")
+        assert browser.log[stopped]["number"] == 1
+        again = await browser.until(after=stopped, type="answer")
+        assert browser.log[again]["number"] == 1
+        assert browser.log[again]["take"]["text"] == "It was good fun. We went to the beach."
+        last = [chat for chat in sarvam.chats if chat.get("stream")][-1]
+        assert [m["role"] for m in last["messages"]] == ["system", "assistant", "user"]
+
+
+async def test_nodding_along_does_not_stop_the_coach():
+    async with conversation(["It was good fun.", "Yeah okay."]) as (browser, _):
+        await browser.until(type="state", state="listening")
+        browser.playback = 0.5
+        await browser.speak()
+        first = await browser.until(type="answer")
+        await browser.speak()
+        await browser.until(after=first, type="state", state="listening")
+        assert not [m for m in browser.log if m["type"] == "interrupted"]
+
+
+async def test_someone_in_distress_gets_help_and_no_correction():
+    async with conversation(["There is no point in living."]) as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        shown = await browser.until(type="audio_end", after=await browser.until(type="answer"))
+        assert "Tele MANAS" in sarvam.speech[-1]
+        assert not [m for m in browser.log[:shown] if m["type"] == "fix"]
