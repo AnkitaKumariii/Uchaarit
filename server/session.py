@@ -6,9 +6,11 @@ Messages to the browser are JSON, except the coach's voice, which is raw audio.
 import asyncio
 import base64
 import logging
+import re
 import time
 from collections.abc import AsyncIterator
 from contextlib import aclosing
+from dataclasses import dataclass
 
 from fastapi import WebSocket, WebSocketDisconnect
 from sarvamai import (
@@ -24,13 +26,22 @@ from sarvamai.core.api_error import ApiError
 
 from .coach import Coach
 from .config import Settings
-from .delivery import Word, measure
+from .delivery import Word, clip, measure
+from .fixes import Fix, used
 from .turns import TurnTaker
 from .voice import speak
 
 log = logging.getLogger(__name__)
 
 LISTENING, THINKING, SPEAKING = "listening", "thinking", "speaking"
+
+
+@dataclass
+class Answer:
+    number: int
+    question: str
+    text: str
+    fix: Fix | None = None
 
 
 class Session:
@@ -41,12 +52,13 @@ class Session:
         self._coach = Coach(client, settings, mode)
         self._turns = TurnTaker(
             settings.patience,
-            chance_finished=self._coach.chance_finished,
+            chance_finished=lambda text: self._coach.chance_finished(self._question, text),
             reply=self._start_reply,
             hint=self._start_hint,
         )
         self._state = SPEAKING  # The coach talks first.
-        self._answer_number = 0
+        self._answers: list[Answer] = []
+        self._again: Answer | None = None  # The answer being said a second time.
         self._last_speech_end: float | None = None
         self._speech: asyncio.Task | None = None
         self._playback_ended = asyncio.Event()
@@ -93,10 +105,18 @@ class Session:
                 await ears.send_realtime_audio_input(
                     RealtimeAudioInput(audio=base64.b64encode(audio).decode())
                 )
-            elif message.get("text") == "done" and self._state == LISTENING:
-                self._turns.done()
-            elif message.get("text") == "playback_ended":
-                self._playback_ended.set()
+            elif command := message.get("text"):
+                await self._obey(command)
+
+    async def _obey(self, command: str) -> None:
+        if command == "playback_ended":
+            self._playback_ended.set()
+        elif command == "done" and self._state == LISTENING:
+            self._turns.done()
+        elif command == "again" and self._answers and self._state != THINKING:
+            await self._start_again(self._answers[-1])
+        elif command == "skip" and self._again and self._state == LISTENING:
+            await self._start_again(None)
 
     async def _time_limit(self) -> None:
         await asyncio.sleep(self._settings.max_session_seconds)
@@ -120,11 +140,11 @@ class Session:
                 self._last_speech_end = time.monotonic()
                 self._turns.speech_ended()
             elif isinstance(event, RealtimeTranscriptPartial):
-                await self._send(type="you", text=join(self._turns.text, event.text), final=False)
+                await self._send(type="you", text=join(self._turns.text, event.text))
             elif isinstance(event, RealtimeTranscriptFinal):
                 words = [Word(w.text or "", w.start, w.end) for w in event.words or []]
                 self._turns.heard(event.text, words)
-                await self._send(type="you", text=self._turns.text, final=False)
+                await self._send(type="you", text=self._turns.text)
         raise ListeningError("closed")
 
     async def _learner_carried_on(self) -> None:
@@ -143,31 +163,63 @@ class Session:
 
     def _start_reply(self) -> None:
         if self._state == LISTENING:
-            self._speech = asyncio.create_task(self._reply())
+            self._speech = asyncio.create_task(self._compare_takes() if self._again else self._reply())
+
+    @property
+    def _question(self) -> str:
+        """What the learner is answering now."""
+        return self._again.question if self._again else self._coach.last_question
 
     async def _reply(self) -> None:
         await self._set_state(THINKING)
-        answer, words = self._turns.text, list(self._turns.words)
-        question = self._coach.last_question
+        words = list(self._turns.words)
+        answer = Answer(len(self._answers) + 1, self._question, self._turns.text)
 
         async def answer_is_over() -> None:
             self._turns.clear()
-            self._coach.remember("user", answer)
-            self._answer_number += 1
-            delivery = measure(words)
+            self._answers.append(answer)
+            self._coach.remember("user", answer.text)
             await self._send(
-                type="you",
-                text=answer,
-                final=True,
-                answer=self._answer_number,
-                delivery=delivery.as_dict() if delivery else None,
+                type="answer",
+                number=answer.number,
+                take=describe_take(answer.text, words),
                 reply_seconds=self._seconds_since_speech(),
             )
-            self._in_background(self._send_fix(self._answer_number, question, answer))
+            self._in_background(self._send_fix(answer))
 
-        await self._say(self._coach.reply(answer), before_first_sound=answer_is_over)
+        await self._say(self._coach.reply(answer.text), before_first_sound=answer_is_over)
 
-    async def _say(self, pieces: AsyncIterator[str], before_first_sound) -> None:
+    # --- The second take ---------------------------------------------------
+
+    async def _start_again(self, answer: Answer | None) -> None:
+        """Say this answer again, or with None, go back to the conversation."""
+        await cancel(self._speech)
+        self._turns.clear()
+        self._again = answer
+        await self._send(type="again", question=answer.question if answer else None)
+        await self._set_state(LISTENING)
+        self._turns.invite()
+
+    async def _compare_takes(self) -> None:
+        await self._set_state(THINKING)
+        answer, text, words = self._again, self._turns.text, list(self._turns.words)
+        fixed = used(answer.fix, text) if answer.fix else None
+
+        async def take_is_over() -> None:
+            self._turns.clear()
+            self._again = None
+            await self._send(
+                type="second_take", number=answer.number, take=describe_take(text, words), fixed=fixed
+            )
+
+        async def verdict() -> AsyncIterator[str]:
+            yield after_second_take(answer.fix, fixed, self._coach.last_question)
+
+        await self._say(verdict(), before_first_sound=take_is_over, remember=False)
+
+    # --- Speaking ----------------------------------------------------------
+
+    async def _say(self, pieces: AsyncIterator[str], before_first_sound, remember: bool = True) -> None:
         spoken: list[str] = []
         shown = 0
 
@@ -198,10 +250,12 @@ class Session:
                 await self._send(type="notice", text=friendly(error))
                 await self._set_state(LISTENING)
                 return
+        finally:
+            # Also when "Say it again" cuts the coach short.
+            if started and remember:
+                self._coach.remember("assistant", "".join(spoken).strip())
 
-        text = "".join(spoken).strip()
-        self._coach.remember("assistant", text)
-        await self._send(type="coach", text=text)
+        await self._send(type="coach", text="".join(spoken).strip())
         await self._send(type="audio_end")
         await self._wait_for_playback(started, audio_bytes)
         await self._set_state(LISTENING)
@@ -217,16 +271,16 @@ class Session:
 
     # --- Quiet help --------------------------------------------------------
 
-    async def _send_fix(self, answer_number: int, question: str, answer: str) -> None:
-        fix = await self._coach.one_fix(question, answer)
-        await self._send(type="fix", answer=answer_number, fix=fix.as_dict() if fix else None)
+    async def _send_fix(self, answer: Answer) -> None:
+        answer.fix = await self._coach.one_fix(answer.question, answer.text)
+        await self._send(type="fix", number=answer.number, fix=answer.fix.as_dict() if answer.fix else None)
 
     def _start_hint(self) -> None:
         self._in_background(self._send_hint())
 
     async def _send_hint(self) -> None:
         answer = self._turns.text
-        starter = await self._coach.starter(answer)
+        starter = await self._coach.starter(self._question, answer)
         if starter and self._state == LISTENING and self._turns.text == answer:
             await self._send(type="hint", text=starter)
 
@@ -283,6 +337,23 @@ class Session:
 
 class ListeningError(Exception):
     pass
+
+
+def describe_take(text: str, words: list[Word]) -> dict:
+    delivery = measure(words)
+    return {"text": text, "delivery": delivery.as_dict() if delivery else None, "clip": clip(words)}
+
+
+def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> str:
+    """A short, true reaction, then back to the question that was waiting."""
+    if fix and fixed:
+        reaction = f"That's it: {fix.better}."
+    elif fix and fixed is False:
+        reaction = f"Nearly. Listen to this part: {fix.better}."
+    else:
+        reaction = "Thank you. Now you can compare both takes."
+    questions = re.findall(r"[^.!?]+\?", last_words)
+    return f"{reaction} Let's carry on. {questions[-1].strip()}" if questions else f"{reaction} Let's carry on."
 
 
 def join(*parts: str) -> str:

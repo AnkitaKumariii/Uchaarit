@@ -116,7 +116,7 @@ nav button:first-child {
 .talk {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 1.5rem;
 }
 
 header {
@@ -150,6 +150,7 @@ header {
 
 .voice-line {
   width: 100%;
+  max-height: 5rem;
   overflow: visible;
 }
 
@@ -171,7 +172,7 @@ header {
 }
 
 .you {
-  min-height: 4.5em;
+  min-height: 3em;
   text-wrap: pretty;
 }
 
@@ -188,10 +189,18 @@ header {
   visibility: hidden;
 }
 
-.fix {
+.last {
   border-top: 1px solid var(--rule);
   padding-top: 1.25rem;
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
   text-align: center;
+}
+
+.last button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .fix s {
@@ -202,6 +211,31 @@ header {
 .fix strong {
   color: var(--pen);
   font-weight: 600;
+}
+
+table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+table :is(th, td) {
+  padding: 0.3rem 0.5rem;
+  font-weight: 400;
+}
+
+tbody th {
+  text-align: left;
+  color: var(--soft);
+}
+
+tbody td:last-child {
+  color: var(--pen);
+  font-weight: 600;
+}
+
+.play {
+  padding: 0.35rem 0.7rem;
+  white-space: nowrap;
 }
 
 footer {

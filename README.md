@@ -13,9 +13,10 @@ Skill" track.
   start again before it replies, it gives way.
 - **One fix after each answer**, such as "I have went" → "I went", with a short reason. Good sentences are left alone,
   and so is Indian English.
-- **It measures delivery**: long pauses, words between pauses and fillers.
+- **A second take.** Say the same answer again, then play both takes and compare your pauses. The coach tells you
+  whether you used the fix, and the conversation carries on.
 
-We are still building it. Saying your answer a second time and hearing both takes comes next.
+We are still building it.
 
 ## Run it
 
@@ -54,7 +55,8 @@ Browser ── your voice ──► Python server ──► Saaras: words, fille
 The fix is found by comparing your answer with its corrected version in code. The model does not get to describe your
 mistake, so it cannot quote one you did not make.
 
-Your voice goes to Sarvam to be understood. Uchaarit does not save it. The API key stays on the server.
+Your voice goes to Sarvam to be understood. Your takes stay in your browser tab and are gone when you end the
+conversation. The API key stays on the server.
 
 ## Find your way around
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Level, Mic, Speaker } from './audio'
+import { Tape } from './tape'
 
 export type Mode = 'everyday' | 'interview'
 export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking'
@@ -15,28 +16,26 @@ export type Delivery = {
   fillers: number
 }
 
+export type Take = { text: string; delivery: Delivery | null; audio: string | null }
+
 export type Answer = {
-  id: number
-  text: string
-  delivery: Delivery | null
+  number: number
   replySeconds: number | null
-  fix?: Fix | null // undefined while we wait, null when there is nothing to fix
+  first: Take
+  second?: Take
+  fixed?: boolean | null // Did the second take use the fix? null when they said something else.
+  fix?: Fix | null // undefined while we wait, null when there is nothing to fix.
 }
 
-type ServerMessage =
+type ServerTake = Omit<Take, 'audio'> & { clip: { start: number; end: number } | null }
+
+type Message<T> =
   | { type: 'state'; state: Turn }
-  | { type: 'coach'; text: string }
-  | { type: 'you'; text: string; final: false }
-  | {
-      type: 'you'
-      text: string
-      final: true
-      answer: number
-      delivery: Delivery | null
-      reply_seconds: number | null
-    }
-  | { type: 'fix'; answer: number; fix: Fix | null }
-  | { type: 'hint' | 'notice'; text: string }
+  | { type: 'coach' | 'you' | 'hint' | 'notice'; text: string }
+  | { type: 'answer'; number: number; take: T; reply_seconds: number | null }
+  | { type: 'fix'; number: number; fix: Fix | null }
+  | { type: 'again'; question: string | null }
+  | { type: 'second_take'; number: number; take: T; fixed: boolean | null }
   | { type: 'ended'; message: string }
   | { type: 'audio_end' }
 
@@ -46,26 +45,43 @@ type View = {
   you: string
   hint: string
   notice: string
+  again: string | null // The question being answered a second time.
   answers: Answer[]
 }
 
-const START: View = { turn: 'connecting', coach: '', you: '', hint: '', notice: '', answers: [] }
+const START: View = { turn: 'connecting', coach: '', you: '', hint: '', notice: '', again: null, answers: [] }
 
-function update(view: View, message: ServerMessage): View {
+function update(view: View, message: Message<Take>): View {
+  const change = (number: number, changes: Partial<Answer>) =>
+    view.answers.map((a) => (a.number === number ? { ...a, ...changes } : a))
+
   switch (message.type) {
     case 'state':
       return { ...view, turn: message.state, hint: message.state === 'listening' ? view.hint : '' }
     case 'coach':
       return { ...view, coach: message.text, notice: '' }
-    case 'you': {
-      if (!message.final) return { ...view, you: message.text, hint: '', notice: '' }
-      const { answer: id, text, delivery, reply_seconds: replySeconds } = message
-      return { ...view, you: '', hint: '', answers: [...view.answers, { id, text, delivery, replySeconds }] }
-    }
-    case 'fix':
+    case 'you':
+      return { ...view, you: message.text, hint: '', notice: '' }
+    case 'answer': {
+      const { number, reply_seconds: replySeconds } = message
       return {
         ...view,
-        answers: view.answers.map((a) => (a.id === message.answer ? { ...a, fix: message.fix } : a)),
+        you: '',
+        hint: '',
+        answers: [...view.answers, { number, replySeconds, first: message.take }],
+      }
+    }
+    case 'fix':
+      return { ...view, answers: change(message.number, { fix: message.fix }) }
+    case 'again':
+      return { ...view, again: message.question, you: '', hint: '', notice: '' }
+    case 'second_take':
+      return {
+        ...view,
+        again: null,
+        you: '',
+        hint: '',
+        answers: change(message.number, { second: message.take, fixed: message.fixed }),
       }
     case 'hint':
       return { ...view, hint: message.text }
@@ -84,14 +100,16 @@ function explain(error: unknown): string {
   return 'The microphone could not start. Try again in Chrome.'
 }
 
+type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean }
+
 export function useConversation() {
   const [mode, setMode] = useState<Mode | null>(null)
   const [view, setView] = useState(START)
   const [ending, setEnding] = useState('')
-  const live = useRef<{ socket?: WebSocket; mic?: Mic; speaker?: Speaker }>({})
+  const live = useRef<Live>({})
 
   const stop = useCallback((message = '') => {
-    const { socket, mic, speaker } = live.current
+    const { socket, mic, speaker, tape } = live.current
     live.current = {}
     if (socket) {
       socket.onclose = socket.onmessage = null
@@ -99,13 +117,16 @@ export function useConversation() {
     }
     mic?.close()
     speaker?.close()
+    tape?.erase()
     setMode(null)
     setEnding(message)
   }, [])
 
   const start = useCallback(
     async (chosen: Mode) => {
-      const session: typeof live.current = { speaker: new Speaker() }
+      const speaker = new Speaker()
+      const tape = new Tape()
+      const session: Live = { speaker, tape }
       live.current = session
       setView(START)
       setEnding('')
@@ -115,8 +136,17 @@ export function useConversation() {
         if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(data)
       }
 
+      const hear = (block: ArrayBuffer) => {
+        if (session.socket?.readyState !== WebSocket.OPEN) return
+        // While they listen to a take, send silence so the coach doesn't hear it as speech.
+        const heard = session.deaf ? new ArrayBuffer(block.byteLength) : block
+        tape.add(heard)
+        send(heard)
+      }
+      const keep = ({ clip, ...take }: ServerTake): Take => ({ ...take, audio: clip && tape.cut(clip) })
+
       try {
-        session.mic = await Mic.open(send)
+        session.mic = await Mic.open(hear)
       } catch (error) {
         if (live.current === session) stop(explain(error))
         return
@@ -132,17 +162,29 @@ export function useConversation() {
       socket.binaryType = 'arraybuffer'
       socket.onclose = () => stop('The coach is not reachable. Check that the server is still running.')
       socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
-        if (typeof data !== 'string') return session.speaker?.play(data)
-        const message = JSON.parse(data) as ServerMessage
+        if (typeof data !== 'string') return speaker.play(data)
+        const message = JSON.parse(data) as Message<ServerTake>
         if (message.type === 'ended') stop(message.message)
-        else if (message.type === 'audio_end') session.speaker?.whenFinished(() => send('playback_ended'))
-        else setView((now) => update(now, message))
+        else if (message.type === 'audio_end') speaker.whenFinished(() => send('playback_ended'))
+        else {
+          // Cut the tape here and not in update, which React may run twice.
+          const ready = 'take' in message ? { ...message, take: keep(message.take) } : message
+          setView((now) => update(now, ready))
+        }
       }
     },
     [stop],
   )
 
   const done = useCallback(() => live.current.socket?.send('done'), [])
+  const skip = useCallback(() => live.current.socket?.send('skip'), [])
+  const again = useCallback(() => {
+    live.current.speaker?.stop()
+    live.current.socket?.send('again')
+  }, [])
+  const setDeaf = useCallback((deaf: boolean) => {
+    live.current.deaf = deaf
+  }, [])
   const level: Level = useCallback(() => {
     const { mic, speaker } = live.current
     return Math.max(mic?.level() ?? 0, speaker?.level() ?? 0)
@@ -150,5 +192,5 @@ export function useConversation() {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, view, ending, start, stop, done, level }
+  return { mode, view, ending, start, stop, done, again, skip, setDeaf, level }
 }

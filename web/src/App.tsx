@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { type Answer, type Fix, type Mode, type Turn, useConversation } from './useConversation'
+import { LastAnswer } from './LastAnswer'
+import { type Answer, type Mode, type Turn, useConversation } from './useConversation'
 import { VoiceLine } from './VoiceLine'
 
 const STATUS: Record<Turn, string> = {
@@ -15,12 +16,13 @@ export default function App() {
 
   const { view } = talk
   const latest = view.answers.at(-1)
+  const idle = view.turn === 'listening' && !view.you
 
   return (
     <main className="talk" data-turn={view.turn}>
       <header>
         <p className="status" role="status">
-          {STATUS[view.turn]}
+          {view.again && view.turn === 'listening' ? 'Say it again. Take your time.' : STATUS[view.turn]}
         </p>
         <button className="quiet" onClick={() => talk.stop()}>
           End
@@ -28,15 +30,21 @@ export default function App() {
       </header>
 
       <section className="stage">
-        <p className="coach">{view.coach}</p>
+        <p className="coach">{view.again ?? view.coach}</p>
         <VoiceLine level={talk.level} />
         <div className="you">
           <p>{view.you}</p>
           {view.hint && <Hint text={view.hint} carryOn={!!view.you} />}
         </div>
-        <button className="done" onClick={talk.done} disabled={view.turn !== 'listening' || !view.you}>
-          I'm done
-        </button>
+        {view.again && idle ? (
+          <button className="quiet" onClick={talk.skip}>
+            Skip this
+          </button>
+        ) : (
+          <button className="done" onClick={talk.done} disabled={view.turn !== 'listening' || !view.you}>
+            I'm done
+          </button>
+        )}
         {view.notice && (
           <p className="notice" role="alert">
             {view.notice} {view.you && `Your answer is still here, so press "I'm done" to retry.`}
@@ -44,7 +52,17 @@ export default function App() {
         )}
       </section>
 
-      {latest?.fix && <OneFix fix={latest.fix} />}
+      {latest && (
+        <LastAnswer
+          key={latest.number}
+          answer={latest}
+          again={view.again !== null}
+          canAct={idle || view.turn === 'speaking'}
+          canPlay={idle}
+          onAgain={talk.again}
+          onPlaying={talk.setDeaf}
+        />
+      )}
       <Details answers={view.answers} />
     </main>
   )
@@ -65,8 +83,8 @@ function Start({ message, onStart }: { message: string; onStart: (mode: Mode) =>
         <button onClick={() => onStart('interview')}>Job interview</button>
       </nav>
       <p className="small">
-        Your browser will ask to use the microphone. Your voice is sent to Sarvam to be understood, and this app does
-        not save it.
+        Your browser will ask to use the microphone. Your voice is sent to Sarvam to be understood. Your takes stay in
+        this tab and are gone when you end the conversation.
       </p>
     </main>
   )
@@ -77,17 +95,6 @@ function Hint({ text, carryOn }: { text: string; carryOn: boolean }) {
     <p className="hint">
       {carryOn ? 'You could go on with' : 'You could start with'}: <em>{text}</em>
     </p>
-  )
-}
-
-function OneFix({ fix }: { fix: Fix }) {
-  return (
-    <aside className="fix" aria-label="One thing to fix">
-      <p>
-        <s>{fix.said}</s> <strong>{fix.better}</strong>
-      </p>
-      <p className="small">{fix.why}</p>
-    </aside>
   )
 }
 
@@ -103,8 +110,8 @@ function Details({ answers }: { answers: Answer[] }) {
       </button>
       {open && (
         <ol className="details">
-          {answers.toReversed().map(({ id, text, delivery, replySeconds, fix }) => (
-            <li key={id}>
+          {answers.toReversed().map(({ number, first: { text, delivery }, replySeconds, fix }) => (
+            <li key={number}>
               <p>{text}</p>
               <p className="small">
                 {delivery

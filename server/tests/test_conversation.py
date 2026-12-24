@@ -115,13 +115,13 @@ async def test_a_full_turn():
 
         await browser.speak()
         await browser.until(after=ready, type="state", state="listening", timeout=5)
-        said = browser.log[await browser.until(type="you", final=True)]
+        said = browser.log[await browser.until(type="answer")]["take"]
         assert said["text"] == "Yesterday I have went to college."
         assert said["delivery"]["words"] == 6
-        assert said["reply_seconds"] > 0
+        assert browser.log[await browser.until(type="answer")]["reply_seconds"] > 0
 
         fix = browser.log[await browser.until(type="fix")]
-        assert (fix["answer"], fix["fix"]["better"]) == (1, "I went")
+        assert (fix["number"], fix["fix"]["better"]) == (1, "I went")
         assert browser.log[await browser.until(type="coach", text="That sounds fun. What did you do there?")]
 
         assert sarvam.listen_options["mode"] == "verbatim"
@@ -136,7 +136,7 @@ async def test_coach_waits_through_a_thinking_pause():
         await browser.until(type="hint")
         assert not any(m.get("state") == "thinking" for m in browser.log)
         await browser.speak()
-        said = browser.log[await browser.until(type="you", final=True)]
+        said = browser.log[await browser.until(type="answer")]["take"]
         assert said["text"] == "I went to college and I met my friends."
 
 
@@ -149,9 +149,9 @@ async def test_coach_gives_way_if_they_carry_on():
         await browser.speak()
         await browser.until(after=thinking, type="state", state="listening")
         sarvam.reply_delay = 0.0
-        said = [await browser.until(type="you", final=True)]
-        assert browser.log[said[0]]["text"] == "I like cricket. And also chess."
-        assert len([m for m in browser.log if m.get("final")]) == 1
+        said = browser.log[await browser.until(type="answer")]["take"]
+        assert said["text"] == "I like cricket. And also chess."
+        assert len([m for m in browser.log if m["type"] == "answer"]) == 1
 
 
 async def test_failed_reply_can_be_tried_again():
@@ -163,8 +163,54 @@ async def test_failed_reply_can_be_tried_again():
         await browser.until(after=notice, type="state", state="listening")
         sarvam.fail_chat = False
         await browser.socket.send("done")
-        said = browser.log[await browser.until(type="you", final=True)]
+        said = browser.log[await browser.until(type="answer")]["take"]
         assert said["text"] == "I like cricket."
+
+
+async def test_second_take_is_compared_and_the_conversation_goes_on():
+    script = ["Yesterday I have went to college.", "Yesterday I went to college.", "I met my friends."]
+    async with conversation(script) as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        await browser.until(type="fix")
+        await browser.socket.send("again")  # The coach is still talking, and must stop.
+        again = await browser.until(type="again")
+        assert browser.log[again]["question"].startswith("Hi, good to talk")
+        await browser.until(after=again, type="state", state="listening")
+
+        await browser.speak()
+        second = await browser.until(type="second_take")
+        assert browser.log[second]["number"] == 1
+        assert browser.log[second]["fixed"] is True
+        assert browser.log[second]["take"]["clip"]["end"] > browser.log[second]["take"]["clip"]["start"]
+        verdict = "That's it: I went. Let's carry on. What did you do there?"
+        await browser.until(after=second, type="coach", text=verdict)
+
+        ready = await browser.until(after=second, type="state", state="listening")
+        await browser.speak()
+        await browser.until(after=ready, type="answer", number=2)
+        talk = [c for c in sarvam.chats if c.get("stream")][-1]["messages"]
+        assert [m["content"] for m in talk[1:]] == [
+            "Hi, good to talk to you. How has your day been so far?",
+            "Yesterday I have went to college.",
+            "That sounds fun. What did you do there?",
+            "I met my friends.",
+        ]
+
+
+async def test_second_take_can_be_skipped():
+    async with conversation(["I have went home.", "I like tea."]) as (browser, _):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        await browser.until(type="fix")
+        await browser.socket.send("again")
+        again = await browser.until(type="again")
+        await browser.until(after=again, type="state", state="listening")
+        await browser.socket.send("skip")
+        skipped = await browser.until(after=again + 1, type="again", question=None)
+        await browser.until(after=skipped, type="state", state="listening")
+        await browser.speak()
+        await browser.until(type="answer", number=2)
 
 
 async def test_session_ends_at_the_time_limit():

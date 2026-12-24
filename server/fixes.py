@@ -52,6 +52,14 @@ def changes(answer: str, corrected: str) -> list[Change]:
     return found
 
 
+def used(fix: Fix, answer: str) -> bool | None:
+    """Did they say it the better way this time? None if they said something else."""
+    answer = f" {tidy(answer).lower()} "
+    if f" {fix.better.lower()} " in answer:
+        return True
+    return False if f" {fix.said.lower()} " in answer else None
+
+
 def tidy(text: str) -> str:
     """The answer as the changes see it, so that a change can be put back into it."""
     return " ".join(_words(text))

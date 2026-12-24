@@ -1,5 +1,6 @@
-from server.delivery import Word, measure
-from server.fixes import Change, changes, tidy
+from server.delivery import Word, clip, measure
+from server.fixes import Change, Fix, changes, tidy, used
+from server.session import after_second_take
 from server.voice import _without_wav_header, sentences
 
 
@@ -22,6 +23,26 @@ def test_delivery_copes_with_missing_times():
     assert measure([]) is None
     assert measure(words(("hello", None, None))) is None
     assert measure(words(("a", 0.0, 0.1), ("b", None, None), ("c", 0.2, 0.3))).words == 3
+
+
+def test_clip_covers_the_answer():
+    assert clip(words(("I", 2.0, 2.2), ("agree", None, None), ("fully", 3.0, 3.5))) == {"start": 1.7, "end": 3.8}
+    assert clip(words(("I", 0.1, 0.2)))["start"] == 0.0
+    assert clip(words(("I", None, None))) is None
+
+
+def test_knows_if_the_fix_was_used():
+    fix = Fix("I have went", "I went", "")
+    assert used(fix, "Um, yesterday I, uh, went home") is True
+    assert used(fix, "yesterday I have went home") is False
+    assert used(fix, "yesterday was fun") is None
+
+
+def test_only_praises_what_happened():
+    fix = Fix("I have went", "I went", "")
+    assert after_second_take(fix, True, "Nice. Where? Who came?") == "That's it: I went. Let's carry on. Who came?"
+    assert after_second_take(fix, False, "Okay.").startswith("Nearly.")
+    assert after_second_take(None, None, "Okay.").startswith("Thank you.")
 
 
 def test_finds_the_words_that_changed():

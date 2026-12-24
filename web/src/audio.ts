@@ -1,4 +1,4 @@
-const MIC_RATE = 16_000
+export const MIC_RATE = 16_000
 const VOICE_RATE = 24_000
 
 export type Level = () => number
@@ -32,7 +32,11 @@ export class Mic {
     try {
       await context.audioWorklet.addModule('/mic-worklet.js')
       const source = context.createMediaStreamSource(stream)
-      const worklet = new AudioWorkletNode(context, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
+      const worklet = new AudioWorkletNode(context, 'mic', {
+        numberOfOutputs: 0,
+        channelCount: 1,
+        channelCountMode: 'explicit',
+      })
       const analyser = context.createAnalyser()
       worklet.port.onmessage = (event: MessageEvent<ArrayBuffer>) => onAudio(event.data)
       source.connect(worklet)
@@ -55,6 +59,7 @@ export class Mic {
 export class Speaker {
   private context = new AudioContext()
   private analyser = this.context.createAnalyser()
+  private playing = new Set<AudioBufferSourceNode>()
   private endsAt = 0
   private timer = 0
   readonly level = levelOf(this.analyser)
@@ -74,6 +79,8 @@ export class Speaker {
     source.connect(this.analyser)
     // A small head start hides uneven arrival over the network.
     this.endsAt = Math.max(this.endsAt, this.context.currentTime + 0.08)
+    source.onended = () => this.playing.delete(source)
+    this.playing.add(source)
     source.start(this.endsAt)
     this.endsAt += buffer.duration
   }
@@ -83,8 +90,15 @@ export class Speaker {
     this.timer = window.setTimeout(done, left * 1000)
   }
 
-  close() {
+  stop() {
     window.clearTimeout(this.timer)
+    this.playing.forEach((source) => source.stop())
+    this.playing.clear()
+    this.endsAt = 0
+  }
+
+  close() {
+    this.stop()
     void this.context.close()
   }
 }

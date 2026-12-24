@@ -27,6 +27,14 @@ class Delivery:
         return asdict(self)
 
 
+def clip(words: list[Word], padding: float = 0.3) -> dict | None:
+    """Where the answer sits in the microphone stream, in seconds."""
+    timed = [w for w in words if w.start is not None and w.end is not None]
+    if not timed:
+        return None
+    return {"start": round(max(0.0, timed[0].start - padding), 2), "end": round(timed[-1].end + padding, 2)}
+
+
 def is_filler(text: str) -> bool:
     return re.sub(r"[^a-z]", "", text.lower()) in FILLERS
 

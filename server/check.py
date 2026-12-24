@@ -53,8 +53,8 @@ async def main() -> None:
         return f"first word after {first:.2f}s: {reply}"
 
     async def judging() -> str:
-        whole = await coach.chance_finished("I went to college and met my friends.")
-        part = await coach.chance_finished("I went to college and then")
+        whole = await coach.chance_finished(coach.opening, "I went to college and met my friends.")
+        part = await coach.chance_finished(coach.opening, "I went to college and then")
         return f"finished answer {whole:.2f}, unfinished answer {part:.2f} (first should be higher)"
 
     async def fixing() -> str:

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { Level } from './audio'
 
 const WIDTH = 480
-const MIDDLE = 48
+const MIDDLE = 40
 const POINTS = 49
 
 /** A line that moves with whoever is talking and rests flat while it waits. */
@@ -21,7 +21,7 @@ export function VoiceLine({ level }: { level: Level }) {
         const taper = Math.sin(Math.PI * across) ** 2
         const phase = slow ? 0 : time / 160
         const wave = Math.sin(across * 26 - phase) * 0.7 + Math.sin(across * 41 + phase * 0.6) * 0.3
-        return `${(across * WIDTH).toFixed(1)} ${(MIDDLE + wave * taper * loudness * 44).toFixed(1)}`
+        return `${(across * WIDTH).toFixed(1)} ${(MIDDLE + wave * taper * loudness * 36).toFixed(1)}`
       })
       path.current?.setAttribute('d', `M${points.join('L')}`)
       frame = requestAnimationFrame(draw)

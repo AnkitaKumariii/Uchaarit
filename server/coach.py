@@ -99,10 +99,10 @@ class Coach:
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
 
-    async def chance_finished(self, answer: str) -> float:
+    async def chance_finished(self, question: str, answer: str) -> float:
         response = await self._client.decisions.create(
             model=self._settings.judge_model,
-            state={"question": self.last_question, "answer_so_far": answer},
+            state={"question": question, "answer_so_far": answer},
             questions={
                 "finished": {
                     "type": "noul",
@@ -115,7 +115,7 @@ class Coach:
         )
         return response.answers["finished"].noul
 
-    async def starter(self, answer: str) -> str:
+    async def starter(self, question: str, answer: str) -> str:
         """A few words to help a stuck learner carry on."""
         response = await self._client.chat.completions(
             model=self._settings.talk_model,
@@ -130,7 +130,7 @@ class Coach:
                 },
                 {
                     "role": "user",
-                    "content": f"Question: {self.last_question}\nSo far: {answer or '(nothing yet)'}",
+                    "content": f"Question: {question}\nSo far: {answer or '(nothing yet)'}",
                 },
             ],
             max_tokens=30,
