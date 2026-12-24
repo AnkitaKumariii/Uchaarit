@@ -3,7 +3,7 @@
 Speak English with a coach who lets you finish.
 
 Uchaarit is a live voice coach for college students and job seekers in India. You talk, it waits while you think, it
-replies out loud, and it shows you one thing to fix. Built for the Sarvam Year-End Hackathon, in the "Learn a New
+replies out loud, and it gives you one thing to say better. Built for the Sarvam Year-End Hackathon, in the "Learn a New
 Skill" track.
 
 ## What it does today
@@ -11,8 +11,9 @@ Skill" track.
 - **Everyday chat or a job interview**, by voice, in the browser.
 - **It waits.** If you stop partway through a thought, it holds back and offers a few words to carry on with. If you
   start again before it replies, it gives way.
-- **One fix after each answer**, such as "I have went" → "I went", with a short reason. Good sentences are left alone,
-  and so is Indian English.
+- **One thing to say better after each answer.** The coach says it aloud and shows it: a mistake put right, such as
+  "I have went" → "I went", or a fuller way to say a very short answer. Good sentences are left alone, and so is Indian
+  English.
 - **A second take.** Say the same answer again, then play both takes and compare your pauses. The coach tells you
   whether you used the fix, and the conversation carries on.
 

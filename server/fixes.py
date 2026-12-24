@@ -10,6 +10,7 @@ from difflib import SequenceMatcher
 
 from .delivery import is_filler
 
+CLOSE_ENOUGH = 0.7  # How much of a fuller sentence they must repeat, from 0 to 1.
 LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
 
 
@@ -21,9 +22,13 @@ class Change:
 
 @dataclass(frozen=True)
 class Fix:
-    said: str
+    said: str | None  # None when nothing was wrong, and better is a fuller way to say it all.
     better: str
-    why: str
+    why: str = ""
+
+    def spoken(self) -> str:
+        better = self.better.rstrip(" .")
+        return f"Small fix: {better}, not {self.said}." if self.said else f"You could say: {better}."
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -54,6 +59,9 @@ def changes(answer: str, corrected: str) -> list[Change]:
 
 def used(fix: Fix, answer: str) -> bool | None:
     """Did they say it the better way this time? None if they said something else."""
+    if fix.said is None:
+        close = SequenceMatcher(None, tidy(fix.better).lower().split(), tidy(answer).lower().split()).ratio()
+        return True if close >= CLOSE_ENOUGH else None
     answer = f" {tidy(answer).lower()} "
     if f" {fix.better.lower()} " in answer:
         return True

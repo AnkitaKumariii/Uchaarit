@@ -15,7 +15,7 @@ from .config import Settings
 from .delivery import Word, measure
 from .main import load_client
 from .report import Report
-from .samples import NEW, SEEN
+from .samples import ABOUT_THE_COACH, NEW, SEEN, SHORT, TURNS
 from .session import describe
 from .voice import speak
 
@@ -52,35 +52,39 @@ async def main() -> None:
             reply += piece
         return f"first word after {first:.2f}s: {reply}"
 
-    async def judging() -> str:
-        whole = await coach.chance_finished(coach.opening, "I went to college and met my friends.")
-        part = await coach.chance_finished(coach.opening, "I went to college and then")
-        return f"finished answer {whole:.2f}, unfinished answer {part:.2f} (first should be higher)"
+    async def replying() -> str:
+        async def reply(answer: str) -> str:
+            return "".join([piece async for piece in coach.reply(answer)])
 
-    async def fixing() -> str:
-        samples = SEEN + NEW
-        started = time.monotonic()
-        fixes = await asyncio.gather(*(coach.one_fix(coach.opening, answer) for answer, _ in samples))
-        lines, wrong = [f"{len(samples)} answers in {time.monotonic() - started:.1f}s"], 0
-        for (answer, wanted), fix in zip(samples, fixes):
-            if fix and wanted:
-                right = bool(re.search(wanted, fix.better, re.IGNORECASE))
-            else:
-                right = not fix and not wanted
-            wrong += not right
-            result = f"{fix.said} -> {fix.better} ({fix.why})" if fix else "nothing to fix"
-            lines.append(f"{'good ' if right else 'WRONG'} {answer}\n            {result}")
-        report = "\n      ".join(lines)
-        if wrong:
-            raise RuntimeError(f"{wrong} of {len(samples)} were wrong.\n      {report}")
-        return report
+        replies = await asyncio.gather(*(reply(answer) for answer in ABOUT_THE_COACH))
+        return "\n      ".join(f"{answer}\n            {said}" for answer, said in zip(ABOUT_THE_COACH, replies))
+
+    async def judging() -> str:
+        chances = await asyncio.gather(*(coach.chance_finished(asked, answer) for asked, answer, _ in TURNS))
+        patience = settings.patience
+        results = []
+        for (_, answer, finished), chance in zip(TURNS, chances):
+            right = chance >= patience.finished if finished else chance < patience.unfinished
+            results.append((right, answer, f"{chance:.2f}, should be {'finished' if finished else 'unfinished'}"))
+        return score(results)
+
+    async def improving() -> str:
+        samples = [(coach.opening, answer, wanted) for answer, wanted in SEEN + NEW] + SHORT
+        fixes = await asyncio.gather(*(coach.improve(asked, answer) for asked, answer, _ in samples))
+        results = []
+        for (_, answer, wanted), fix in zip(samples, fixes):
+            said = fix.better if fix else "SAME"
+            right = bool(re.search(wanted, said, re.IGNORECASE)) if wanted else not fix
+            results.append((right, answer, fix.spoken() if fix else "nothing to say"))
+        return score(results)
 
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
         "Talking (105B Conversations)": talking,
+        "Talking about the coach": replying,
         "Is it finished? (Prism)": judging,
-        "One fix (105B)": fixing,
+        "Something better to say (105B)": improving,
     }
     report = Report("check")
     for name, check in checks.items():
@@ -89,6 +93,15 @@ async def main() -> None:
         except Exception as error:
             report.add(f"FAIL  {name}\n      {describe(error)}")
     report.saved()
+
+
+def score(results: list[tuple[bool, str, str]]) -> str:
+    lines = [f"{'good ' if right else 'WRONG'} {asked}\n            {got}" for right, asked, got in results]
+    wrong = sum(not right for right, _, _ in results)
+    text = "\n      ".join([f"{len(results) - wrong} of {len(results)} right", *lines])
+    if wrong:
+        raise RuntimeError(text)
+    return text
 
 
 async def transcribe(client, settings: Settings, audio: bytes) -> tuple[str, list[Word]]:

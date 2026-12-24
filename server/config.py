@@ -12,11 +12,11 @@ class Patience:
     unfinished: float = 0.35
 
     # Extra wait when we can't tell, and when the learner is clearly mid-thought.
-    wait_if_unsure: float = 2.0
-    wait_if_unfinished: float = 9.0
+    wait_if_unsure: float = 1.2
+    wait_if_unfinished: float = 6.0
 
     # When to offer a sentence starter.
-    hint_mid_answer: float = 3.5
+    hint_mid_answer: float = 2.5
     hint_before_answer: float = 6.0
 
     # Give up waiting for the last piece of transcript after this long.
@@ -37,6 +37,12 @@ class Settings:
     # How sure Prism must be that a fix is needed and right before we show it (0 to 1).
     # In our tests, right fixes scored 0.85 or more.
     sure_of_fix: float = 0.8
+
+    # An answer of this many words or fewer also gets a fuller way to say it.
+    short_answer: int = 8
+
+    # How long the coach's reply waits for the correction, in seconds. It is usually ready first.
+    wait_for_fix: float = 1.0
 
     # Silence that closes one piece of speech. This is not the end of the
     # answer: turns.py decides that.

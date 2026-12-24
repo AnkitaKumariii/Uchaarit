@@ -28,3 +28,32 @@ NEW = [  # Kept apart from the instructions, to show how it does on unfamiliar E
     ("yesterday I woke up late so I missed the bus", None),
     ("my hometown is Indore and it is famous for poha", None),
 ]
+
+# From a real chat on 25 Dec. Short answers, and what a fuller answer must keep.
+CHAT = "Hi, I'm your English coach. What is one thing you did today, big or small?"
+SHORT = [
+    (CHAT, "I slept.", r"slept"),
+    ("How has your day been so far?", "uh okay uh good.", r"good"),
+    ("What are you thinking about now?", "Writing", r"writing"),
+    ("What made you start writing?", "You are not correcting mistakes.", r"SAME|mistakes"),
+    ("What do you like about it?", "Okay, bye.", None),
+    ("Did you dream about anything interesting?", "Yeno yeah", None),
+    ("What do you usually cook?", "I love making dal and rice.", None),
+]
+
+# Is it the coach's turn now?
+TURNS = [
+    ("What are you thinking about now?", "I am thinking about Writing", True),
+    ("What are you thinking about now?", "Writing.", True),
+    (CHAT, "I slept.", True),
+    ("What would you like to talk about?", "Yeah.", True),
+    ("What made you start writing?", "You are not correcting mistakes.", True),
+    ("What did you do there?", "I went to college and met my friends.", True),
+    ("What are you thinking about now?", "I am thinking about.", False),
+    ("What did you do there?", "I went to college and then.", False),
+    ("Tell me about yourself.", "My name is Ravi and I am from.", False),
+    ("Why do you want this job?", "I want this job because.", False),
+]
+
+# What a learner might say about the coach itself. Read the replies: no rule can score them.
+ABOUT_THE_COACH = ["You are not correcting my mistakes.", "Can you speak slowly?", "I don't know what to say.", "No."]

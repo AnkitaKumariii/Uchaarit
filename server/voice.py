@@ -4,6 +4,7 @@ import asyncio
 import base64
 import re
 from collections.abc import AsyncIterator, Awaitable
+from contextlib import asynccontextmanager
 
 from sarvamai import AsyncSarvamAI, AudioOutput, ErrorResponse, EventResponse
 
@@ -12,6 +13,32 @@ from .config import Settings
 
 class VoiceError(Exception):
     pass
+
+
+@asynccontextmanager
+async def ahead(pieces: AsyncIterator[str]) -> AsyncIterator[AsyncIterator[str]]:
+    """Start fetching text now, so it is ready once something else has been said."""
+    ready: asyncio.Queue[str | Exception | None] = asyncio.Queue()
+
+    async def fetch() -> None:
+        try:
+            async for piece in pieces:
+                ready.put_nowait(piece)
+            ready.put_nowait(None)
+        except Exception as error:
+            ready.put_nowait(error)
+
+    async def fetched() -> AsyncIterator[str]:
+        while (item := await ready.get()) is not None:
+            if isinstance(item, Exception):
+                raise item
+            yield item
+
+    task = asyncio.create_task(fetch())
+    try:
+        yield fetched()
+    finally:
+        task.cancel()
 
 
 async def sentences(pieces: AsyncIterator[str]) -> AsyncIterator[str]:

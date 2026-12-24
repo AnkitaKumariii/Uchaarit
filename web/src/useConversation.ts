@@ -5,7 +5,8 @@ import { Tape } from './tape'
 export type Mode = 'everyday' | 'interview'
 export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking'
 
-export type Fix = { said: string; better: string; why: string }
+// said is null when nothing was wrong, and better is a fuller way to say the whole answer.
+export type Fix = { said: string | null; better: string; why: string }
 
 export type Delivery = {
   words: number

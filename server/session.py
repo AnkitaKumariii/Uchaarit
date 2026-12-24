@@ -8,9 +8,9 @@ import base64
 import logging
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from fastapi import WebSocket, WebSocketDisconnect
 from sarvamai import (
@@ -30,7 +30,7 @@ from .config import Settings
 from .delivery import Word, clip, measure
 from .fixes import Fix, used
 from .turns import TurnTaker
-from .voice import speak
+from .voice import ahead, speak
 
 log = logging.getLogger(__name__)
 
@@ -184,6 +184,11 @@ class Session:
         await self._set_state(THINKING)
         words = list(self._turns.words)
         answer = Answer(len(self._answers) + 1, self._question, self._turns.text)
+        fixing = self._in_background(self._find_fix(answer))
+
+        async def correction() -> str:
+            await asyncio.wait([fixing], timeout=self._settings.wait_for_fix)
+            return answer.fix.spoken() if answer.fix else ""
 
         async def answer_is_over() -> None:
             self._turns.clear()
@@ -195,9 +200,14 @@ class Session:
                 take=describe_take(answer.text, words),
                 reply_seconds=self._seconds_since_speech(),
             )
-            self._in_background(self._send_fix(answer))
+            self._in_background(self._show_fix(answer, fixing))
 
-        await self._say(self._coach.reply(answer.text), before_first_sound=answer_is_over)
+        try:
+            async with ahead(self._coach.reply(answer.text)) as reply:
+                await self._say(reply, before_first_sound=answer_is_over, say_first=correction)
+        finally:
+            if answer not in self._answers:  # They carried on, so this was not their whole answer.
+                fixing.cancel()
 
     # --- The second take ---------------------------------------------------
 
@@ -230,12 +240,22 @@ class Session:
 
     # --- Speaking ----------------------------------------------------------
 
-    async def _say(self, pieces: AsyncIterator[str], before_first_sound, remember: bool = True) -> None:
+    async def _say(
+        self,
+        pieces: AsyncIterator[str],
+        before_first_sound: Callable[[], Awaitable[None]] | None,
+        say_first: Callable[[], Awaitable[str]] | None = None,
+        remember: bool = True,
+    ) -> None:
+        """Speak and show the pieces. What say_first returns is spoken, but not shown or remembered."""
         spoken: list[str] = []
         shown = 0
         asked = time.monotonic()
 
         async def keep_text() -> AsyncIterator[str]:
+            if say_first and (line := await say_first()):
+                note("COACH", f'says first: "{line}"')
+                yield line + " "
             async for piece in pieces:
                 if not spoken:
                     note("COACH", f"first words ready after {time.monotonic() - asked:.1f}s")
@@ -272,7 +292,7 @@ class Session:
         finally:
             # Also when "Say it again" cuts the coach short.
             note("COACH", f'said: "{"".join(spoken).strip()}"')
-            if started and remember:
+            if spoken and started and remember:
                 self._coach.remember("assistant", "".join(spoken).strip())
 
         await self._send(type="coach", text="".join(spoken).strip())
@@ -291,10 +311,16 @@ class Session:
 
     # --- Quiet help --------------------------------------------------------
 
-    async def _send_fix(self, answer: Answer) -> None:
-        answer.fix = await self._coach.one_fix(answer.question, answer.text)
-        note("FIX", f"shown: {answer.fix.as_dict()}" if answer.fix else "nothing shown")
-        await self._send(type="fix", number=answer.number, fix=answer.fix.as_dict() if answer.fix else None)
+    async def _find_fix(self, answer: Answer) -> None:
+        answer.fix = await self._coach.improve(answer.question, answer.text)
+
+    async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
+        await asyncio.wait([fixing])
+        fix = answer.fix
+        if fix and fix.said:
+            fix = answer.fix = replace(fix, why=await self._coach.explain(answer.text, fix))
+        note("FIX", f"shown: {fix.as_dict()}" if fix else "nothing shown")
+        await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None)
 
     def _start_hint(self) -> None:
         self._in_background(self._send_hint())
@@ -315,7 +341,7 @@ class Session:
         waited = time.monotonic() - self._last_speech_end + self._settings.silence_ms / 1000
         return round(waited, 1)
 
-    def _in_background(self, work) -> None:
+    def _in_background(self, work) -> asyncio.Task:
         async def quietly() -> None:
             try:
                 await work
@@ -325,6 +351,7 @@ class Session:
         task = asyncio.create_task(quietly())
         self._background.add(task)
         task.add_done_callback(self._background.discard)
+        return task
 
     async def _set_state(self, state: str) -> None:
         self._state = state
@@ -386,13 +413,15 @@ def describe_take(text: str, words: list[Word]) -> dict:
 def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> str:
     """A short, true reaction, then back to the question that was waiting."""
     if fix and fixed:
-        reaction = f"That's it: {fix.better}."
+        reaction = f"That's it: {fix.better}." if fix.said else "Yes, that sounds natural."
     elif fix and fixed is False:
         reaction = f"Nearly. Listen to this part: {fix.better}."
     else:
         reaction = "Thank you. Now you can compare both takes."
-    questions = re.findall(r"[^.!?]+\?", last_words)
-    return f"{reaction} Let's carry on. {questions[-1].strip()}" if questions else f"{reaction} Let's carry on."
+    sentences = re.findall(r"[^.!?]+[.!?]", last_words)
+    questions = [s for s in sentences if s.endswith("?")]
+    waiting = (questions or sentences or [""])[-1].strip()
+    return f"{reaction} Let's carry on. {waiting}".strip()
 
 
 def join(*parts: str) -> str:

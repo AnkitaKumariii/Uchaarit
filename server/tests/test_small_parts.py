@@ -93,6 +93,14 @@ def test_wav_header_is_removed():
     assert _without_wav_header(b"ab") == b"ab"
 
 
+def test_a_fuller_sentence_counts_when_most_of_it_is_said():
+    fuller = Fix(None, "I mostly just slept today.")
+    assert fuller.spoken() == "You could say: I mostly just slept today."
+    assert used(fuller, "um I mostly slept today") is True
+    assert used(fuller, "I went to college") is None
+    assert after_second_take(fuller, True, "Tell me more.") == "Yes, that sounds natural. Let's carry on. Tell me more."
+
+
 @pytest.fixture
 def log_file(tmp_path):
     yield chatlog.turn_on(tmp_path)

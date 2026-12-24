@@ -98,6 +98,8 @@ class TurnTaker:
         note("WAIT", f"chance you finished: {chance:.2f}. {self._plan(chance)}")
 
         if chance < p.unfinished:
+            # Saaras ends every piece with a full stop, even mid-sentence.
+            self._texts[-1] = self._texts[-1].rstrip(".")
             await asyncio.sleep(p.hint_mid_answer)
             self._hint()
             await asyncio.sleep(p.wait_if_unfinished - p.hint_mid_answer)

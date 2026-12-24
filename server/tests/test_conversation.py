@@ -110,7 +110,7 @@ async def conversation(script, settings=SETTINGS):
 async def test_a_full_turn():
     async with conversation(["Yesterday I have went to college."]) as (browser, sarvam):
         ready = await browser.until(type="state", state="listening")
-        assert browser.log[await browser.until(type="coach")]["text"].startswith("Hi, good to talk")
+        assert browser.log[await browser.until(type="coach")]["text"].startswith("Hi, I'm your English coach")
         assert browser.audio == 24_000 * 2 * 0.5
 
         await browser.speak()
@@ -175,7 +175,7 @@ async def test_second_take_is_compared_and_the_conversation_goes_on():
         await browser.until(type="fix")
         await browser.socket.send("again")  # The coach is still talking, and must stop.
         again = await browser.until(type="again")
-        assert browser.log[again]["question"].startswith("Hi, good to talk")
+        assert browser.log[again]["question"].startswith("Hi, I'm your English coach")
         await browser.until(after=again, type="state", state="listening")
 
         await browser.speak()
@@ -191,7 +191,7 @@ async def test_second_take_is_compared_and_the_conversation_goes_on():
         await browser.until(after=ready, type="answer", number=2)
         talk = [c for c in sarvam.chats if c.get("stream")][-1]["messages"]
         assert [m["content"] for m in talk[1:]] == [
-            "Hi, good to talk to you. How has your day been so far?",
+            "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
             "Yesterday I have went to college.",
             "That sounds fun. What did you do there?",
             "I met my friends.",
@@ -222,3 +222,23 @@ async def test_other_websites_are_refused():
     async with serve(create_app(AsyncSarvamAI(api_subscription_key="test"))) as port:
         with pytest.raises(websockets.InvalidStatus):
             await websockets.connect(f"ws://127.0.0.1:{port}/talk/everyday", origin="http://evil.example")
+
+
+async def test_the_coach_says_the_correction_before_it_replies():
+    async with conversation(["Yesterday I have went to college."]) as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        await browser.until(type="fix")
+        shown = await browser.until(type="coach", text="That sounds fun. What did you do there?")
+        assert "Small fix" not in browser.log[shown]["text"]
+        assert sarvam.speech[-1].startswith("Small fix: I went, not I have went.")
+
+
+async def test_a_short_answer_gets_a_fuller_one():
+    async with conversation(["I slept."]) as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        fix = browser.log[await browser.until(type="fix")]["fix"]
+        assert fix == {"said": None, "better": "I mostly slept today.", "why": ""}
+        await browser.until(type="audio_end", after=await browser.until(type="fix"))
+        assert sarvam.speech[-1].startswith("You could say: I mostly slept today.")

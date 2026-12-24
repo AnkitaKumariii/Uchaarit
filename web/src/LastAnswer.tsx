@@ -20,7 +20,7 @@ export function LastAnswer({ answer, again, canAct, canPlay, onAgain, onPlaying 
       {fix ? (
         <div>
           <p className="fix">
-            <s>{fix.said}</s> <strong>{fix.better}</strong>
+            {fix.said ? <s>{fix.said}</s> : 'You could say:'} <strong>{fix.better}</strong>
           </p>
           <p className="small">{second && fixed ? 'You said it the better way this time.' : fix.why}</p>
         </div>

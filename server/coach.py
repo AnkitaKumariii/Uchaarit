@@ -10,18 +10,24 @@ from .config import Settings
 from .fixes import Change, Fix, changes, tidy
 
 OPENINGS = {
-    "everyday": "Hi, good to talk to you. How has your day been so far?",
+    "everyday": "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
     "interview": "Hello, thanks for coming in. To start, tell me a little about yourself.",
 }
 
 _SHARED_RULES = """
 Your words are spoken aloud to someone in India who is learning to speak English with confidence.
 - Reply in one or two short sentences, under 35 words in total.
-- React to what they actually said, then ask one simple follow-up question.
+- React to what they actually said, then ask one follow-up question that gets them talking.
+- Ask questions that start with what, how, why or "tell me about". Never ask one that can be answered
+  with yes or no. Good: "What do you usually write about?" Bad: "Do you like writing?"
+- If their answer was only a few words, ask for one concrete detail: who, where, what happened, or why.
+- If they talk about you, this app or their English, answer that first, honestly and in a few words.
+  You are their English coach. Just before you speak, the app tells them about a mistake or a better
+  way to say it, so do not correct them again. If they are unhappy, say sorry and ask what would help.
+- If they want to stop or say goodbye, say goodbye warmly and ask nothing.
 - Use plain, natural English. No lists, symbols, emojis or stage directions.
-- Do not correct their English and do not comment on it. That happens elsewhere.
-- Ignore "um", "uh" and repeated words. The text comes from speech recognition, so if part of it
-  makes no sense, ask what they meant.
+- Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. If it
+  makes no sense, say you did not catch it and ask the same thing in simpler words.
 - Indian English is correct English.
 """.strip()
 
@@ -60,6 +66,41 @@ Answer: I am from Nagpur and my cousin sister lives with us
 Corrected: I am from Nagpur and my cousin sister lives with us
 Answer: on Sunday we visited my uncle and watched a film
 Corrected: on Sunday we visited my uncle and watched a film
+""".strip()
+
+_FULLER_PROMPT = """
+You help someone in India who is learning to speak English. They gave a very short spoken answer. Show
+them how a confident speaker would say the same thing in one natural, complete sentence.
+
+- Say only what they said. Never add a fact, a reason or a feeling they did not mention.
+- At most 14 words. Simple, everyday spoken English.
+- Reply SAME if their answer is already a natural, complete sentence, if it is a greeting or a goodbye,
+  or if you cannot tell what they meant.
+
+Reply with the sentence alone, or SAME.
+
+Examples:
+Question: How has your day been so far?
+Answer: okay good
+Sentence: It's been pretty good so far.
+Question: What did you do today?
+Answer: I slept
+Sentence: I mostly just slept today.
+Question: Did you enjoy the film?
+Answer: no
+Sentence: No, I didn't really enjoy it.
+Question: What are you thinking about?
+Answer: writing
+Sentence: I'm thinking about writing.
+Question: What do you like to cook?
+Answer: I love making dal and rice.
+Sentence: SAME
+Question: What happened next?
+Answer: yeno good nothing
+Sentence: SAME
+Question: What will you do now?
+Answer: okay bye
+Sentence: SAME
 """.strip()
 
 _WHY_PROMPT = """
@@ -103,14 +144,23 @@ class Coach:
     async def chance_finished(self, question: str, answer: str) -> float:
         response = await self._client.decisions.create(
             model=self._settings.judge_model,
-            state={"question": question, "answer_so_far": answer},
+            state={"question": question, "answer_so_far": answer.rstrip(" .")},  # Saaras ends every pause with a full stop.
             questions={
                 "finished": {
                     "type": "noul",
                     "instructions": (
-                        "A language learner is answering out loud and has just gone quiet. "
-                        "Is answer_so_far a complete thought, rather than one that stops partway?"
+                        "A language learner is answering a question out loud and has just gone quiet. "
+                        "Is it the coach's turn to speak now?"
                     ),
+                    "criteria": {
+                        "true": (
+                            "answer_so_far works as a reply, even if it is one word such as yes, okay or writing"
+                        ),
+                        "false": (
+                            "answer_so_far breaks off partway through a sentence, for example after and, "
+                            "because, to, the or about"
+                        ),
+                    },
                 }
             },
         )
@@ -138,10 +188,31 @@ class Coach:
         )
         return (response.choices[0].message.content or "").strip().strip('"')
 
-    async def one_fix(self, question: str, answer: str) -> Fix | None:
-        """Correct the answer, compare the two in code, keep the surest change, explain it."""
+    async def improve(self, question: str, answer: str) -> Fix | None:
+        """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
+        if len(tidy(answer).split()) > self._settings.short_answer:
+            return await self._mistake(question, answer)
+        mistake, fuller = await asyncio.gather(self._mistake(question, answer), self._fuller(question, answer))
+        return mistake or fuller
+
+    async def explain(self, answer: str, fix: Fix) -> str:
+        """Why the fix is right, in one simple sentence."""
+        return await self._think(
+            _WHY_PROMPT, f'They said: {answer}\nChange "{fix.said}" to "{fix.better}".', max_tokens=80
+        )
+
+    async def _mistake(self, question: str, answer: str) -> Fix | None:
+        """Correct the answer, compare the two in code, keep the surest change."""
         change = await self._surest_change(question, answer)
-        return Fix(change.said, change.better, await self._explain(answer, change)) if change else None
+        return Fix(change.said, change.better) if change else None
+
+    async def _fuller(self, question: str, answer: str) -> Fix | None:
+        text = await self._think(_FULLER_PROMPT, f"Question: {question}\nAnswer: {answer}", max_tokens=60)
+        text = text.removeprefix("Sentence:").strip()
+        note("FIX", f'fuller answer: "{text}"')
+        if not text or text.upper().startswith("SAME") or tidy(text).lower() == tidy(answer).lower():
+            return None
+        return Fix(None, text)
 
     async def _surest_change(self, question: str, answer: str) -> Change | None:
         corrected = await self._correct(question, answer)
@@ -156,22 +227,7 @@ class Coach:
         return change if chance >= self._settings.sure_of_fix else None
 
     async def _correct(self, question: str, answer: str) -> str:
-        # Plain text, not JSON: asking for JSON made the model copy mistakes unchanged.
-        # Thinking is off because it was no more accurate, and took 6 seconds instead of 0.3.
-        response = await self._client.chat.completions(
-            model=self._settings.think_model,
-            messages=[
-                {"role": "system", "content": _CORRECT_PROMPT},
-                {"role": "user", "content": f"Question: {question}\nAnswer: {answer}"},
-            ],
-            reasoning_effort=None,
-            temperature=0,
-            max_tokens=600,
-        )
-        choice = response.choices[0]
-        text = (choice.message.content or "").strip()
-        if not text:
-            raise RuntimeError(f"No corrected answer came back (finish reason: {choice.finish_reason})")
+        text = await self._think(_CORRECT_PROMPT, f"Question: {question}\nAnswer: {answer}", max_tokens=600)
         return text.removeprefix("Corrected:").strip()
 
     async def _chances_right(self, answer: str, found: list[Change]) -> list[float]:
@@ -199,21 +255,21 @@ class Coach:
 
         return await asyncio.gather(*(ask(change) for change in found))
 
-    async def _explain(self, answer: str, change: Change) -> str:
+    async def _think(self, instructions: str, asked: str, max_tokens: int) -> str:
+        # Plain text, not JSON: asking for JSON made the model copy mistakes unchanged.
+        # Thinking is off because it was no more accurate, and took 6 seconds instead of 0.3.
         response = await self._client.chat.completions(
             model=self._settings.think_model,
-            messages=[
-                {"role": "system", "content": _WHY_PROMPT},
-                {
-                    "role": "user",
-                    "content": f'They said: {answer}\nChange "{change.said}" to "{change.better}".',
-                },
-            ],
+            messages=[{"role": "system", "content": instructions}, {"role": "user", "content": asked}],
             reasoning_effort=None,
-            temperature=0.2,
-            max_tokens=80,
+            temperature=0,
+            max_tokens=max_tokens,
         )
-        return (response.choices[0].message.content or "").strip().strip('"')
+        choice = response.choices[0]
+        text = (choice.message.content or "").strip().strip('"')
+        if not text:
+            raise RuntimeError(f"The model sent nothing back (finish reason: {choice.finish_reason})")
+        return text
 
     def _recent_history(self) -> list[dict]:
         return self._history[-20:]
