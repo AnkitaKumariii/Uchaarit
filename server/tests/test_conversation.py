@@ -1,0 +1,178 @@
+"""Whole conversations, through Sarvam's real SDK, against the stand-in."""
+
+import asyncio
+import json
+import threading
+from contextlib import asynccontextmanager
+
+import pytest
+import uvicorn
+import websockets
+from sarvamai import AsyncSarvamAI
+from sarvamai.environment import SarvamAIEnvironment
+
+from server.config import Patience, Settings
+from server.main import create_app
+from server.tests.fake_sarvam import create_fake
+
+SETTINGS = Settings(
+    silence_ms=200,
+    patience=Patience(wait_if_unsure=0.3, wait_if_unfinished=2.0, hint_mid_answer=0.3, hint_before_answer=5),
+)
+QUIET = bytes(3200)
+LOUD = (b"\x00\x20" * 1600)
+
+
+@asynccontextmanager
+async def serve(app):
+    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        await asyncio.sleep(0.01)
+    try:
+        yield server.servers[0].sockets[0].getsockname()[1]
+    finally:
+        server.should_exit = True
+        await asyncio.to_thread(thread.join, 5)
+
+
+class Browser:
+    """Plays the web page: always sends mic audio, and answers playback."""
+
+    def __init__(self, socket):
+        self.socket = socket
+        self.log: list[dict] = []
+        self.audio = 0
+        self.loud = False
+        self._new = asyncio.Event()
+
+    async def mic(self):
+        while True:
+            await self.socket.send(LOUD if self.loud else QUIET)
+            await asyncio.sleep(0.02)  # Five times faster than real time.
+
+    async def listen(self):
+        async for message in self.socket:
+            if isinstance(message, bytes):
+                self.audio += len(message)
+                continue
+            data = json.loads(message)
+            self.log.append(data)
+            if data["type"] == "audio_end":
+                await self.socket.send("playback_ended")
+            self._new.set()
+
+    async def speak(self, seconds=0.1):
+        self.loud = True
+        await asyncio.sleep(seconds)
+        self.loud = False
+
+    async def until(self, after=0, timeout=5, **wanted):
+        async def look():
+            while True:
+                for i, message in enumerate(self.log[after:], after):
+                    if all(message.get(k) == v for k, v in wanted.items()):
+                        return i
+                self._new.clear()
+                await self._new.wait()
+
+        try:
+            return await asyncio.wait_for(look(), timeout)
+        except asyncio.TimeoutError:
+            pytest.fail(f"Never saw {wanted}. Log: {self.log}")
+
+
+@asynccontextmanager
+async def conversation(script, settings=SETTINGS):
+    fake = create_fake(script)
+    async with serve(fake) as sarvam_port:
+        client = AsyncSarvamAI(
+            api_subscription_key="test",
+            environment=SarvamAIEnvironment(
+                base=f"http://127.0.0.1:{sarvam_port}",
+                creative="",
+                production=f"ws://127.0.0.1:{sarvam_port}",
+            ),
+        )
+        async with serve(create_app(client, settings)) as port:
+            host = f"127.0.0.1:{port}"
+            async with websockets.connect(f"ws://{host}/talk/everyday", origin=f"http://{host}") as socket:
+                browser = Browser(socket)
+                tasks = [asyncio.create_task(browser.mic()), asyncio.create_task(browser.listen())]
+                try:
+                    yield browser, fake.state
+                finally:
+                    for task in tasks:
+                        task.cancel()
+
+
+async def test_a_full_turn():
+    async with conversation(["Yesterday I have went to college."]) as (browser, sarvam):
+        ready = await browser.until(type="state", state="listening")
+        assert browser.log[await browser.until(type="coach")]["text"].startswith("Hi, good to talk")
+        assert browser.audio == 24_000 * 2 * 0.5
+
+        await browser.speak()
+        await browser.until(after=ready, type="state", state="listening", timeout=5)
+        said = browser.log[await browser.until(type="you", final=True)]
+        assert said["text"] == "Yesterday I have went to college."
+        assert said["delivery"]["words"] == 6
+        assert said["reply_seconds"] > 0
+
+        fix = browser.log[await browser.until(type="fix")]
+        assert (fix["answer"], fix["fix"]["better"]) == (1, "I went")
+        assert browser.log[await browser.until(type="coach", text="That sounds fun. What did you do there?")]
+
+        assert sarvam.listen_options["mode"] == "verbatim"
+        assert sarvam.listen_options["timestamp_granularity"] == "word"
+        assert sarvam.voice_options["output_audio_codec"] == "linear16"
+
+
+async def test_coach_waits_through_a_thinking_pause():
+    async with conversation(["I went to college and", "I met my friends."]) as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        await browser.until(type="hint")
+        assert not any(m.get("state") == "thinking" for m in browser.log)
+        await browser.speak()
+        said = browser.log[await browser.until(type="you", final=True)]
+        assert said["text"] == "I went to college and I met my friends."
+
+
+async def test_coach_gives_way_if_they_carry_on():
+    async with conversation(["I like cricket.", "And also chess."]) as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        sarvam.reply_delay = 1.0
+        await browser.speak()
+        thinking = await browser.until(type="state", state="thinking")
+        await browser.speak()
+        await browser.until(after=thinking, type="state", state="listening")
+        sarvam.reply_delay = 0.0
+        said = [await browser.until(type="you", final=True)]
+        assert browser.log[said[0]]["text"] == "I like cricket. And also chess."
+        assert len([m for m in browser.log if m.get("final")]) == 1
+
+
+async def test_failed_reply_can_be_tried_again():
+    async with conversation(["I like cricket."]) as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        sarvam.fail_chat = True
+        await browser.speak()
+        notice = await browser.until(type="notice")
+        await browser.until(after=notice, type="state", state="listening")
+        sarvam.fail_chat = False
+        await browser.socket.send("done")
+        said = browser.log[await browser.until(type="you", final=True)]
+        assert said["text"] == "I like cricket."
+
+
+async def test_session_ends_at_the_time_limit():
+    async with conversation([], Settings(max_session_seconds=1)) as (browser, _):
+        await browser.until(type="ended")
+
+
+async def test_other_websites_are_refused():
+    async with serve(create_app(AsyncSarvamAI(api_subscription_key="test"))) as port:
+        with pytest.raises(websockets.InvalidStatus):
+            await websockets.connect(f"ws://127.0.0.1:{port}/talk/everyday", origin="http://evil.example")

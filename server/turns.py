@@ -1,0 +1,126 @@
+"""Decides when the learner has finished, so the coach never cuts them off.
+
+Sarvam closes a piece of speech after a short silence. A learner who stops to
+think produces several pieces, so we join them and ask "is this finished?"
+before replying.
+"""
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+
+from .config import Patience
+from .delivery import Word
+
+log = logging.getLogger(__name__)
+
+
+class TurnTaker:
+    def __init__(
+        self,
+        patience: Patience,
+        chance_finished: Callable[[str], Awaitable[float]],
+        reply: Callable[[], None],
+        hint: Callable[[], None],
+    ):
+        self._patience = patience
+        self._chance_finished = chance_finished
+        self._reply = reply
+        self._hint = hint
+
+        self._texts: list[str] = []
+        self.words: list[Word] = []
+        self._speaking = False
+        self._transcript_due = False
+        self._done_pressed = False
+        self._timer: asyncio.Task | None = None
+
+    @property
+    def text(self) -> str:
+        return " ".join(self._texts)
+
+    def invite(self) -> None:
+        """The coach has stopped talking. It is the learner's turn."""
+        self._set_timer(self._hint_if_silent())
+
+    def speech_started(self) -> None:
+        self._speaking = True
+        self._stop_timer()
+
+    def speech_ended(self) -> None:
+        self._speaking = False
+        self._transcript_due = True
+        self._set_timer(self._give_up_on_transcript())
+
+    def heard(self, text: str, words: list[Word]) -> None:
+        self._transcript_due = False
+        if text.strip():
+            self._texts.append(text.strip())
+            self.words.extend(words)
+        if self._speaking:
+            return
+        if not self.text:
+            self.invite()
+        elif self._done_pressed:
+            self._finish()
+        else:
+            self._set_timer(self._reply_when_finished())
+
+    def done(self) -> None:
+        """The learner pressed "I'm done", so skip the waiting."""
+        if self._speaking or self._transcript_due:
+            self._done_pressed = True
+        elif self.text:
+            self._finish()
+
+    def clear(self) -> None:
+        self._stop_timer()
+        self._texts.clear()
+        self.words = []
+        self._done_pressed = False
+
+    def close(self) -> None:
+        self._stop_timer()
+
+    def _finish(self) -> None:
+        self._stop_timer()
+        self._done_pressed = False
+        self._reply()
+
+    async def _reply_when_finished(self) -> None:
+        p = self._patience
+        try:
+            chance = await self._chance_finished(self.text)
+        except Exception as error:
+            log.warning("Finished-check failed (%s). Using the unsure wait.", type(error).__name__)
+            chance = (p.finished + p.unfinished) / 2
+
+        if chance < p.unfinished:
+            await asyncio.sleep(p.hint_mid_answer)
+            self._hint()
+            await asyncio.sleep(p.wait_if_unfinished - p.hint_mid_answer)
+        elif chance < p.finished:
+            await asyncio.sleep(p.wait_if_unsure)
+        self._reply()
+
+    async def _hint_if_silent(self) -> None:
+        await asyncio.sleep(self._patience.hint_before_answer)
+        self._hint()
+
+    async def _give_up_on_transcript(self) -> None:
+        await asyncio.sleep(self._patience.wait_for_transcript)
+        self._transcript_due = False
+        if self.text:
+            self._reply()
+        else:
+            self._done_pressed = False
+            await self._hint_if_silent()
+
+    def _set_timer(self, work) -> None:
+        self._stop_timer()
+        self._timer = asyncio.create_task(work)
+
+    def _stop_timer(self) -> None:
+        if self._timer:
+            self._timer.cancel()
+            self._timer = None

@@ -1,0 +1,162 @@
+"""A small stand-in for Sarvam, so the app can be tested with no key or cost.
+
+It copies the message shapes in Sarvam's SDK. "Speech" is any loud audio, and
+each burst of it becomes the next line of the script.
+"""
+
+import asyncio
+import base64
+import json
+import math
+from array import array
+
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import StreamingResponse
+
+SECOND = 16_000 * 2
+
+
+def create_fake(script: list[str], reply: str = "That sounds fun. What did you do there?") -> FastAPI:
+    app = FastAPI()
+    app.state.chats = []
+    app.state.speech = []
+    app.state.reply_delay = 0.0
+    app.state.fail_chat = False
+
+    @app.websocket("/speech-to-text-realtime/ws")
+    async def listen(socket: WebSocket) -> None:
+        await socket.accept()
+        asked = dict(socket.query_params)
+        app.state.listen_options = asked
+        silence_needed = int(asked["silence_duration_ms"]) / 1000
+        await socket.send_json({"event": "session.begin", "request_id": "fake"})
+        lines = iter(script)
+        clock = quiet = 0.0
+        number, talking, began = 0, False, 0.0
+        try:
+            while True:
+                message = await socket.receive_json()
+                if message["event"] == "end":
+                    await socket.send_json({"event": "session.end", "request_id": "fake"})
+                    return
+                samples = array("h", base64.b64decode(message["audio"]))
+                length = len(samples) * 2 / SECOND
+                clock += length
+                loud = max(map(abs, samples), default=0) > 500
+                if loud:
+                    quiet = 0.0
+                    if not talking:
+                        talking, began = True, clock - length
+                        line = next(lines, "")
+                        await socket.send_json({"event": "vad.speech_start", "utterance_idx": number})
+                        await socket.send_json(
+                            {"event": "transcript.partial", "utterance_idx": number, "text": line[:12]}
+                        )
+                elif talking:
+                    quiet += length
+                    if quiet >= silence_needed:
+                        talking = False
+                        ended = clock - quiet
+                        await socket.send_json({"event": "vad.speech_end", "utterance_idx": number})
+                        await socket.send_json(
+                            {
+                                "event": "transcript.final",
+                                "utterance_idx": number,
+                                "text": line,
+                                "words": spread(line, began, ended),
+                            }
+                        )
+                        number += 1
+        except WebSocketDisconnect:
+            pass
+
+    @app.websocket("/text-to-speech/ws")
+    async def voice(socket: WebSocket) -> None:
+        await socket.accept()
+        spoken = ""
+        try:
+            while True:
+                message = await socket.receive_json()
+                if message["type"] == "config":
+                    app.state.voice_options = message["data"]
+                elif message["type"] == "text":
+                    spoken += message["data"]["text"]
+                elif message["type"] == "flush":
+                    app.state.speech.append(spoken.strip())
+                    spoken = ""
+                    for _ in range(5):
+                        audio = base64.b64encode(tone(0.1)).decode()
+                        await socket.send_json(
+                            {"type": "audio", "data": {"content_type": "audio/l16", "audio": audio}}
+                        )
+                    await socket.send_json({"type": "event", "data": {"event_type": "final"}})
+        except WebSocketDisconnect:
+            pass
+
+    @app.post("/v1/chat/completions")
+    async def chat(request: Request):
+        body = await request.json()
+        app.state.chats.append(body)
+        if app.state.fail_chat:
+            return StreamingResponse(iter(["busy"]), status_code=400)
+        if body.get("stream"):
+            return StreamingResponse(stream_words(reply, app), media_type="text/event-stream")
+        asked = body["messages"][-1]["content"]
+        if "\nAnswer: " in asked:
+            content = asked.split("\nAnswer: ")[1].replace("have went", "went")
+        else:
+            content = "I also like to..."
+        return {
+            "id": "fake",
+            "object": "chat.completion",
+            "created": 0,
+            "model": body["model"],
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": content},
+                }
+            ],
+        }
+
+    @app.post("/v2/systemone")
+    async def judge(request: Request):
+        body = await request.json()
+        so_far = body["state"].get("answer_so_far", "")
+        chance = 0.05 if so_far.rstrip().endswith(("and", "because", "to")) else 0.95
+        return {
+            "model": body["model"],
+            "answers": {name: {"type": "noul", "noul": chance} for name in body["questions"]},
+            "usage": {"input_tokens": 1, "output_tokens": 0, "total_tokens": 1},
+        }
+
+    return app
+
+
+async def stream_words(reply: str, app: FastAPI):
+    await asyncio.sleep(app.state.reply_delay)
+    for word in reply.split(" "):
+        chunk = {
+            "id": "fake",
+            "object": "chat.completion.chunk",
+            "created": 0,
+            "model": "fake",
+            "choices": [{"index": 0, "delta": {"content": word + " "}, "finish_reason": None}],
+        }
+        yield f"data: {json.dumps(chunk)}\n\n"
+    yield "data: [DONE]\n\n"
+
+
+def spread(line: str, start: float, end: float) -> list[dict]:
+    words = line.split()
+    step = (end - start) / max(1, len(words))
+    return [
+        {"text": w, "start": start + i * step, "end": start + (i + 1) * step}
+        for i, w in enumerate(words)
+    ]
+
+
+def tone(seconds: float, rate: int = 24_000) -> bytes:
+    count = int(seconds * rate)
+    return array("h", (int(6000 * math.sin(i * 0.06)) for i in range(count))).tobytes()

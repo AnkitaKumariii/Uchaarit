@@ -1,0 +1,51 @@
+"""Every number and model name worth tuning lives here."""
+
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Patience:
+    """How long the coach waits before it speaks. All times in seconds."""
+
+    # Chance that the answer is finished, from Sarvam Prism (0 to 1).
+    finished: float = 0.7
+    unfinished: float = 0.35
+
+    # Extra wait when we can't tell, and when the learner is clearly mid-thought.
+    wait_if_unsure: float = 2.0
+    wait_if_unfinished: float = 9.0
+
+    # When to offer a sentence starter.
+    hint_mid_answer: float = 3.5
+    hint_before_answer: float = 6.0
+
+    # Give up waiting for the last piece of transcript after this long.
+    wait_for_transcript: float = 3.0
+
+
+@dataclass(frozen=True)
+class Settings:
+    listen_model: str = "saaras:v4"
+    talk_model: str = "sarvam-105b-conversations"
+    think_model: str = "sarvam-105b"
+    judge_model: str = "sarvam-prism"
+    voice_model: str = "bulbul:v4-flash"
+
+    voice: str = "roopa_en_conversational"
+    voice_pace: float = 0.95
+
+    # How sure Prism must be that a fix is needed and right before we show it (0 to 1).
+    # In our tests, right fixes scored 0.85 or more.
+    sure_of_fix: float = 0.8
+
+    # Silence that closes one piece of speech. This is not the end of the
+    # answer: turns.py decides that.
+    silence_ms: int = 700
+
+    mic_rate: int = 16_000
+    voice_rate: int = 24_000
+
+    # Stops a forgotten tab from spending your credits.
+    max_session_seconds: int = 10 * 60
+
+    patience: Patience = field(default_factory=Patience)

@@ -1,0 +1,82 @@
+# Uchaarit
+
+Speak English with a coach who lets you finish.
+
+Uchaarit is a live voice coach for college students and job seekers in India. You talk, it waits while you think, it
+replies out loud, and it shows you one thing to fix. Built for the Sarvam Year-End Hackathon, in the "Learn a New
+Skill" track.
+
+## What it does today
+
+- **Everyday chat or a job interview**, by voice, in the browser.
+- **It waits.** If you stop partway through a thought, it holds back and offers a few words to carry on with. If you
+  start again before it replies, it gives way.
+- **One fix after each answer**, such as "I have went" → "I went", with a short reason. Good sentences are left alone,
+  and so is Indian English.
+- **It measures delivery**: long pauses, words between pauses and fillers.
+
+We are still building it. Saying your answer a second time and hearing both takes comes next.
+
+## Run it
+
+You need Python 3.10 or newer, Node.js 22 or newer, Chrome, and a
+[Sarvam API key](https://indus.sarvam.ai/key-management).
+
+```
+git clone https://github.com/AnkitaKumariii/Uchaarit.git
+cd Uchaarit
+cp .env.example .env     # then paste your key after SARVAM_API_KEY=
+bash start.sh
+```
+
+Open http://localhost:8000. The first start takes longer, because it installs what the app needs.
+
+`bash start.sh check` tries each Sarvam service once, using a few credits, and tells you what works.
+
+## How it works
+
+```
+Browser ── your voice ──► Python server ──► Saaras: words, fillers and word times
+                               │
+                               ├──► Prism: "is this answer finished?"
+                               ├──► Sarvam 105B Conversations: the reply ──► Bulbul: the coach's voice
+                               └──► Sarvam 105B: a corrected answer ──► code finds what changed
+                                                                         ──► Prism: "is this fix right?"
+```
+
+| Sarvam product | What we use it for |
+|---|---|
+| Saaras v4 (`saaras:v4`) | Live speech to text. Verbatim mode keeps "um" and "uh", and word times give us pauses. |
+| Sarvam 105B (`sarvam-105b`, `sarvam-105b-conversations`) | The conversation, and the corrected answer |
+| Sarvam Prism (`sarvam-prism`) | Deciding when you have finished, and rejecting wrong corrections |
+| Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice |
+
+The fix is found by comparing your answer with its corrected version in code. The model does not get to describe your
+mistake, so it cannot quote one you did not make.
+
+Your voice goes to Sarvam to be understood. Uchaarit does not save it. The API key stays on the server.
+
+## Find your way around
+
+| File | Job |
+|---|---|
+| `server/config.py` | Every setting: waiting times, voice, models |
+| `server/session.py` | Runs one live conversation |
+| `server/turns.py` | Decides when you have finished |
+| `server/coach.py` | What the coach says, and the one fix |
+| `server/fixes.py` | Compares an answer with its corrected version |
+| `server/delivery.py` | Counts pauses and fillers |
+| `server/voice.py` | Text to speech |
+| `web/src/` | The React screen |
+
+## Work on it
+
+The tests use a stand-in for Sarvam, so they need no key and cost nothing:
+
+```
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+```
+
+To edit the screen with live reload, keep `bash start.sh` running and, in a second Terminal, run
+`cd web && npm install && npm run dev`.

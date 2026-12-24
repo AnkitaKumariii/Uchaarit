@@ -1,0 +1,218 @@
+:root {
+  --paper: #ffffff;
+  --ink: #16181d;
+  --soft: #626873;
+  --rule: #dfe2e8;
+  --pen: #2440d8;
+  --warn: #a5330f;
+
+  font-family: 'Anek Latin Variable', system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121317;
+    --ink: #eceef2;
+    --soft: #9aa1ad;
+    --rule: #2c2f37;
+    --pen: #93a4ff;
+    --warn: #ff9c7a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+main {
+  min-height: 100dvh;
+  width: min(100%, 40rem);
+  margin-inline: auto;
+  padding: 1.5rem;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  padding: 0.7rem 1.25rem;
+  cursor: pointer;
+}
+
+button:hover:enabled {
+  border-color: currentColor;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--pen);
+  outline-offset: 2px;
+}
+
+.quiet {
+  border-color: transparent;
+  color: var(--soft);
+  padding: 0.6rem 0.75rem;
+  margin: -0.6rem -0.75rem;
+}
+
+.small {
+  font-size: 0.85rem;
+  color: var(--soft);
+}
+
+.notice {
+  color: var(--warn);
+}
+
+/* Start */
+
+.start {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.25rem;
+}
+
+h1 {
+  font-size: clamp(2.75rem, 12vw, 4.5rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.lead {
+  font-size: 1.3rem;
+  text-wrap: balance;
+}
+
+nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+nav button {
+  padding-block: 1.1rem;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+nav button:first-child {
+  color: var(--paper);
+  background: var(--pen);
+  border-color: var(--pen);
+}
+
+/* Talk */
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+}
+
+.status {
+  color: var(--soft);
+}
+
+.stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 1.25rem;
+  text-align: center;
+}
+
+.coach {
+  min-height: 2.6em;
+  display: grid;
+  place-content: end center;
+  font-size: clamp(1.4rem, 5vw, 1.9rem);
+  font-weight: 500;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.voice-line {
+  width: 100%;
+  overflow: visible;
+}
+
+.voice-line path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  transition: stroke 0.3s;
+}
+
+[data-turn='speaking'] .voice-line path {
+  stroke: var(--pen);
+}
+
+[data-turn='thinking'] .voice-line path,
+[data-turn='connecting'] .voice-line path {
+  stroke: var(--rule);
+}
+
+.you {
+  min-height: 4.5em;
+  text-wrap: pretty;
+}
+
+.hint {
+  color: var(--soft);
+}
+
+.hint em {
+  font-style: normal;
+  color: var(--ink);
+}
+
+.done:disabled {
+  visibility: hidden;
+}
+
+.fix {
+  border-top: 1px solid var(--rule);
+  padding-top: 1.25rem;
+  text-align: center;
+}
+
+.fix s {
+  color: var(--soft);
+  margin-right: 0.5em;
+}
+
+.fix strong {
+  color: var(--pen);
+  font-weight: 600;
+}
+
+footer {
+  text-align: center;
+}
+
+.details {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}

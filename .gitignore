@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+results/
+*.wav
+*.webm
+.DS_Store
+
+# Private planning notes
+/notes/
+*_guide.md
+*_features.md
