@@ -1,6 +1,6 @@
 # Uchaarit
 
-Speak English with a coach who lets you finish.
+Speak English with a coach who lets you finish
 
 Uchaarit is a live voice coach for college students and job seekers in India. You talk, it waits while you think, it
 replies out loud, and it gives you one thing to say better. Built for the Sarvam Year-End Hackathon, in the "Learn a New
