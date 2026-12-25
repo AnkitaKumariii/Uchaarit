@@ -104,8 +104,6 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         asked = body["messages"][-1]["content"]
         if body["messages"][0]["content"].startswith("You help"):
             content = "I mostly slept today." if asked.endswith("I slept.") else "SAME"
-        elif body["messages"][0]["content"].startswith("Speech recognition"):
-            content = "NO" if "blah" in asked else "YES"
         elif "\nAnswer: " in asked:
             content = asked.split("\nAnswer: ")[1].replace("have went", "went")
         else:

@@ -10,6 +10,12 @@ from difflib import SequenceMatcher
 
 from .delivery import is_filler
 
+_LENGTH_OF_TIME = re.compile(
+    r"\bsince ((?:the last |the past )?(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|many|several|a few|so many)"
+    r" (?:minute|hour|day|week|month|year)s?)\b(?! ago)",
+    re.IGNORECASE,
+)
+
 CLOSE_ENOUGH = 0.7  # How much of a fuller sentence they must repeat, from 0 to 1.
 LONGEST_SPOKEN = 14  # Words. In a longer answer, the coach says only the part that changed.
 LINKS = {"and", "but", "so", "because", "then"}  # Where one part of a long answer ends and the next begins.
@@ -71,6 +77,11 @@ def _clause(words: list[str], start: int, end: int) -> str:
     while end < len(words) and words[end].lower() not in LINKS:
         end += 1
     return " ".join(words[start:end])
+
+
+def since_to_for(text: str) -> str:
+    """The model often leaves "since five years" alone. A length of time always takes "for"."""
+    return _LENGTH_OF_TIME.sub(r"for \1", text)
 
 
 def used(fix: Fix, answer: str) -> bool | None:

@@ -15,7 +15,7 @@ from .config import Settings
 from .delivery import Word, measure
 from .main import load_client
 from .report import Report
-from .samples import ABOUT_THE_COACH, NEW, SEEN, SENSE, SHORT, TURNS
+from .samples import ABOUT_THE_COACH, NEW, SEEN, SHORT, TURNS
 from .session import describe
 from .sound import to_16k
 from .voice import speak
@@ -69,10 +69,6 @@ async def main() -> None:
             results.append((right, answer, f"{chance:.2f}, should be {'finished' if finished else 'unfinished'}"))
         return score(results)
 
-    async def understanding() -> str:
-        clear = await asyncio.gather(*(coach.makes_sense(asked, answer) for asked, answer, _ in SENSE))
-        return score([(got == wanted, answer, f"makes sense: {got}") for (_, answer, wanted), got in zip(SENSE, clear)])
-
     async def improving() -> str:
         samples = [(coach.opening, answer, wanted) for answer, wanted in SEEN + NEW] + SHORT
         fixes = await asyncio.gather(*(coach.improve(asked, answer) for asked, answer, _ in samples))
@@ -89,7 +85,6 @@ async def main() -> None:
         "Talking (105B Conversations)": talking,
         "Talking about the coach": replying,
         "Is it finished? (Prism)": judging,
-        "Does it make sense? (105B)": understanding,
         "Something better to say (105B)": improving,
     }
     report = Report("check")

@@ -8,7 +8,7 @@ from sarvamai import AsyncSarvamAI
 
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, since_to_for, tidy, without_fillers
 
 OPENINGS = {
     "everyday": "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
@@ -49,8 +49,9 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - "No" is a real answer. Accept it and ask about something else.
 - If they want to stop or say goodbye, say goodbye warmly and ask nothing.
 - Use plain, natural English. No lists, symbols, emojis or stage directions.
-- Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. Letters
-  they spell out are often heard as short words.
+- Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. If the
+  words do not fit together, do not guess: ask what they meant. Letters they spell out are often heard
+  as short words, so ask them to say the whole word instead.
 - Indian English is correct English.
 """.strip()
 
@@ -143,43 +144,6 @@ Answer: okay bye
 Sentence: SAME
 """.strip()
 
-_SENSE_PROMPT = """
-Speech recognition wrote down what an English learner in India said. It sometimes hears the wrong words.
-Would a listener understand the answer?
-
-- YES if you can tell what they meant: a short answer, bad grammar, an Indian language, a question, a
-  complaint, or a change of subject.
-- NO if the words do not belong together, so that you would have to ask what they meant.
-
-Reply YES or NO alone.
-
-Examples:
-Question: What did you eat?
-Answer: not much
-YES
-Question: What did you eat?
-Answer: green yes going
-NO
-Question: Where do you study?
-Answer: samajh nahi aaya
-YES
-Question: Where do you study?
-Answer: fine window
-NO
-Question: How was the match?
-Answer: we losed
-YES
-Question: How was the match?
-Answer: happy never
-NO
-Question: Who came to your house?
-Answer: nobody
-YES
-""".strip()
-
-# Fixed, because the model tended to guess a meaning and move on.
-ASK_AGAIN = "Sorry, I didn't catch that. What did you mean?"
-
 _WHY_PROMPT = """
 You explain one English correction to a learner in India. Say why in one friendly sentence of at most
 15 words. Use very simple words and no grammar terms such as "past participle" or "subject". Explain
@@ -238,14 +202,6 @@ class Coach:
             return ""
         before = next((m["content"] for m in reversed(self._history) if m["role"] == "user"), "")
         return _STILL_STUCK if _IS_STUCK.search(before) else _STUCK
-
-    async def makes_sense(self, question: str, answer: str) -> bool:
-        """Only short answers are checked. In a longer one, some of it is nearly always clear."""
-        if not 2 <= len(tidy(answer).split()) <= self._settings.sense_check:
-            return True
-        verdict = await self._think(_SENSE_PROMPT, _asked(question, answer), max_tokens=5)
-        note("HEARD", f"makes sense: {verdict}")
-        return not verdict.upper().startswith("NO")
 
     async def chance_finished(self, question: str, answer: str) -> float:
         chances = await self._judge(
@@ -333,7 +289,8 @@ class Coach:
         return Fix(None, text, chance=chance) if chance >= self._settings.sure_of_fuller else None
 
     async def _correct(self, question: str, answer: str) -> str:
-        return await self._think(_CORRECT_PROMPT, _asked(question, answer), max_tokens=600)
+        corrected = await self._think(_CORRECT_PROMPT, _asked(question, answer), max_tokens=600)
+        return since_to_for(corrected)
 
     async def _chances_right(self, answer: str, found: list[Change]) -> list[float]:
         """A second opinion on each change, so we don't correct good English."""

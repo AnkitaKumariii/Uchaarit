@@ -26,7 +26,7 @@ from sarvamai.core.api_error import ApiError
 
 from .care import MESSAGE, needs_care
 from .chatlog import MicMeter, note
-from .coach import ASK_AGAIN, Coach
+from .coach import Coach
 from .config import Settings
 from .delivery import Word, clip, measure
 from .fixes import Fix, tidy, used
@@ -46,7 +46,6 @@ class Answer:
     number: int
     question: str
     text: str
-    clear: bool = True  # Does it make sense?
     fix: Fix | None = None
 
 
@@ -225,13 +224,6 @@ class Session:
             return
         fixing = self._in_background(self._find_fix(answer))
 
-        async def reply_or_ask_again(reply: AsyncIterator[str]) -> AsyncIterator[str]:
-            if not answer.clear:
-                yield ASK_AGAIN
-                return
-            async for piece in reply:
-                yield piece
-
         async def correction() -> str:
             await asyncio.wait([fixing], timeout=self._settings.wait_for_fix)
             return answer.fix.spoken() if answer.fix else ""
@@ -252,7 +244,10 @@ class Session:
         try:
             async with ahead(self._coach.reply(answer.text)) as reply:
                 await self._say(
-                    reply_or_ask_again(reply), before_first_sound=answer_is_over, say_first=correction, not_before=self._take_a_breath(answer)
+                    reply,
+                    before_first_sound=answer_is_over,
+                    say_first=correction,
+                    not_before=self._take_a_breath(answer),
                 )
         finally:
             if answer not in self._answers:  # They carried on, so this was not their whole answer.
@@ -397,10 +392,7 @@ class Session:
     # --- Quiet help --------------------------------------------------------
 
     async def _find_fix(self, answer: Answer) -> None:
-        answer.clear, fix = await asyncio.gather(
-            self._coach.makes_sense(answer.question, answer.text), self._coach.improve(answer.question, answer.text)
-        )
-        answer.fix = fix if answer.clear else None
+        answer.fix = await self._coach.improve(answer.question, answer.text)
 
     async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
         await asyncio.wait([fixing])

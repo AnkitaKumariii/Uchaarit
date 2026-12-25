@@ -7,7 +7,7 @@ from server import chatlog
 from server.care import needs_care
 from server.coach import _IS_STUCK
 from server.delivery import Word, clip, measure
-from server.fixes import Change, Fix, changes, tidy, used
+from server.fixes import Change, Fix, changes, since_to_for, tidy, used
 from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
 
@@ -109,6 +109,12 @@ def test_a_missing_word_time_does_not_break_the_log():
         event="transcript.final", utterance_idx=0, text="hello", words=[{"text": "hello", "start": None, "end": None}]
     )
     assert "hello" in describe_event(event)
+
+
+def test_a_length_of_time_takes_for():
+    assert since_to_for("I have lived here since five years") == "I have lived here for five years"
+    for right in ("I have lived here since 2020", "since last year", "since a week ago"):
+        assert since_to_for(right) == right
 
 
 def test_short_forms_count_as_the_long_ones():

@@ -47,9 +47,6 @@ class Settings:
     # The same, for a fuller way to say a short answer. Lower, because it is only a suggestion.
     sure_of_fuller: float = 0.75
 
-    # Answers of up to this many words are checked for sense, because they are misheard most.
-    sense_check: int = 5
-
     # An answer of this many words or fewer also gets a fuller way to say it. Longer ones are
     # usually whole sentences already.
     short_answer: int = 3
