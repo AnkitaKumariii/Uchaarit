@@ -6,12 +6,13 @@ type Props = {
   again: boolean // They are saying it again right now.
   canAct: boolean // Not while the learner is talking or the coach is thinking.
   canPlay: boolean
+  playBoth: boolean // One after the other, without a tap.
   onAgain: () => void
   onPlaying: (playing: boolean) => void
 }
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
-export function LastAnswer({ answer, again, canAct, canPlay, onAgain, onPlaying }: Props) {
+export function LastAnswer({ answer, again, canAct, canPlay, playBoth, onAgain, onPlaying }: Props) {
   const { fix, first, second, fixed, recalled } = answer
   if (fix === undefined && !second && !recalled) return null
 
@@ -28,7 +29,16 @@ export function LastAnswer({ answer, again, canAct, canPlay, onAgain, onPlaying 
       ) : (
         fix === null && !recalled && <p>Nothing to fix there.</p>
       )}
-      {second && <Takes first={first} second={second} canPlay={canPlay} onPlaying={onPlaying} />}
+      {second && (
+        <Takes
+          key={`${second.audio} ${playBoth}`}
+          first={first}
+          second={second}
+          canPlay={canPlay}
+          playBoth={playBoth}
+          onPlaying={onPlaying}
+        />
+      )}
       {!again && (
         <button onClick={onAgain} disabled={!canAct}>
           {second ? 'Try once more' : 'Say it again'}
@@ -43,19 +53,21 @@ const MEASURES: [string, (d: Delivery) => number][] = [
   ['Words between pauses', (d) => d.words_between_pauses],
 ]
 
-type TakesProps = { first: Take; second: Take } & Pick<Props, 'canPlay' | 'onPlaying'>
+type TakesProps = { first: Take; second: Take } & Pick<Props, 'canPlay' | 'playBoth' | 'onPlaying'>
 
-function Takes({ first, second, canPlay, onPlaying }: TakesProps) {
-  const [playing, setPlaying] = useState<string | null>(null)
+function Takes({ first, second, canPlay, playBoth, onPlaying }: TakesProps) {
+  const [queue, setQueue] = useState(() => [first.audio, second.audio].filter((audio) => playBoth && audio !== null))
   const audio = useRef<HTMLAudioElement>(null)
-  const current = canPlay ? playing : null
+  const current = canPlay ? (queue[0] ?? null) : null
 
   useEffect(() => {
     const element = audio.current
     if (!current || !element) return
     onPlaying(true)
     element.src = current
-    element.play().catch(() => setPlaying(null))
+    element.play().catch((error: DOMException) => {
+      if (error.name !== 'AbortError') setQueue([]) // It was only stopped.
+    })
     return () => {
       element.pause()
       onPlaying(false)
@@ -75,7 +87,7 @@ function Takes({ first, second, canPlay, onPlaying }: TakesProps) {
                     className="play"
                     disabled={!canPlay}
                     aria-label={`${current === take.audio ? 'Stop' : 'Play'} take ${i + 1}`}
-                    onClick={() => setPlaying(current === take.audio ? null : take.audio)}
+                    onClick={() => setQueue(current === take.audio ? [] : [take.audio])}
                   >
                     <span aria-hidden="true">{current === take.audio ? '■' : '▶'}</span> Take {i + 1}
                   </button>
@@ -89,7 +101,8 @@ function Takes({ first, second, canPlay, onPlaying }: TakesProps) {
         <tbody>
           {first.delivery &&
             second.delivery &&
-            MEASURES.map(([name, of]) => (
+            // With no long pauses in either take, words between them is only a count of words.
+            MEASURES.slice(0, first.delivery.long_pauses + second.delivery.long_pauses ? 2 : 1).map(([name, of]) => (
               <tr key={name}>
                 <th scope="row">{name}</th>
                 <td>{of(first.delivery!)}</td>
@@ -98,7 +111,7 @@ function Takes({ first, second, canPlay, onPlaying }: TakesProps) {
             ))}
         </tbody>
       </table>
-      <audio ref={audio} onEnded={() => setPlaying(null)} />
+      <audio ref={audio} onEnded={() => setQueue((now) => now.slice(1))} />
     </div>
   )
 }

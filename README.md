@@ -8,6 +8,8 @@ Skill" track.
 
 ## What it does today
 
+- **A first win in about 90 seconds.** A new visitor gets one easy question with words to start from, one thing to say
+  better and a second take, then hears both takes one after the other.
 - **Everyday chat or a job interview**, by voice, in the browser.
 - **It waits.** If you stop partway through a thought, it holds back and offers a few words to carry on with. If you
   start again as it replies, it stops and adds your new words to the same answer.
@@ -89,6 +91,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/turns.py` | Decides when you have finished |
 | `server/coach.py` | What the coach says, and the one fix |
 | `server/fixes.py` | Compares an answer with its corrected version |
+| `server/first_win.py` | A new visitor's first question, second take and comparison |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/delivery.py` | Counts pauses and fillers |
@@ -98,6 +101,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/voice_tests.py` | The spoken tests for `bash start.sh test` |
 | `server/chatlog.py` | The live log for `bash start.sh logs` |
 | `web/src/` | The React screen |
+| `web/src/Welcome.tsx` | What a new visitor sees first |
 | `web/src/memory.ts` | The phrases and the streak, kept in the browser |
 
 ## Put it online

@@ -44,6 +44,11 @@ export function forget() {
   localStorage.removeItem(KEY)
 }
 
+/** Have they never answered here, or asked to be forgotten? */
+export function isNew(): boolean {
+  return load().lastDay === 0
+}
+
 /** The phrase that comes back first. Of those for the same day, the newest. */
 export function next(): Phrase | undefined {
   return load().phrases.reduce<Phrase | undefined>((first, p) => (first && first.due < p.due ? first : p), undefined)

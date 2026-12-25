@@ -105,10 +105,27 @@ nav button {
   font-weight: 500;
 }
 
-nav button:first-child {
+.main {
   color: var(--paper);
   background: var(--pen);
   border-color: var(--pen);
+}
+
+h2 {
+  font-size: 1.3rem;
+  font-weight: 500;
+}
+
+.goals {
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  margin-block: 0 1rem;
+}
+
+.ready {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  margin-block: 0.5rem 1rem;
 }
 
 /* Talk */
@@ -189,6 +206,10 @@ header {
 .hint em {
   font-style: normal;
   color: var(--ink);
+}
+
+.starters em {
+  display: block;
 }
 
 .done:disabled {

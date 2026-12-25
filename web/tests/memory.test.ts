@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, mock, test } from 'node:test'
-import { answered, due, forget, next, recalled, remember, streak } from '../src/memory.ts'
+import { answered, due, forget, isNew, next, recalled, remember, streak } from '../src/memory.ts'
 
 const kept = new Map<string, string>()
 Object.assign(globalThis, {
@@ -86,6 +86,14 @@ test('the streak counts days, covers one missed day and ends after two', () => {
   assert.equal(streak().days, 0)
   answered()
   assert.equal(streak().days, 1)
+})
+
+test('they are new until their first answer', () => {
+  assert.equal(isNew(), true)
+  answered()
+  assert.equal(isNew(), false)
+  forget()
+  assert.equal(isNew(), true)
 })
 
 test('broken or forgotten memory is empty', () => {

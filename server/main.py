@@ -18,6 +18,7 @@ from . import chatlog
 from .bring_back import Phrase, read_phrase
 from .coach import OPENINGS
 from .config import Settings
+from .first_win import FIRST_QUESTIONS
 from .limits import Limits, Refused, from_environment
 from .session import Session
 
@@ -41,7 +42,9 @@ def create_app(client: AsyncSarvamAI, settings: Settings = Settings(), limits: L
         try:
             async with limits.chat(settings.max_session_seconds) as seconds:
                 phrase = await phrase_from(browser)
-                await Session(browser, client, replace(settings, max_session_seconds=seconds), mode, phrase=phrase).run()
+                first = FIRST_QUESTIONS.get(browser.query_params.get("first", ""))
+                timed = replace(settings, max_session_seconds=seconds)
+                await Session(browser, client, timed, mode, phrase=phrase, first=first).run()
         except WebSocketDisconnect:
             pass  # They left before the chat began.
         except Refused as refused:

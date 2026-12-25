@@ -30,7 +30,8 @@ from .care import MESSAGE, needs_care
 from .chatlog import MicMeter, note
 from .coach import Coach
 from .config import Settings
-from .delivery import Word, clip, measure
+from .delivery import Delivery, Word, clip, measure
+from .first_win import ENOUGH_WORDS, FirstQuestion, ask_for_second_take, compare
 from .fixes import Fix, tidy, used
 from .own_language import LANGUAGES, Language, translate
 from .turns import TurnTaker
@@ -51,6 +52,7 @@ class Answer:
     text: str
     fix: Fix | None = None
     recalled: bool = False  # They got the phrase from last time right.
+    delivery: Delivery | None = None
 
 
 @dataclass
@@ -70,11 +72,12 @@ class Session:
         mode: str,
         opening: str = "",
         phrase: Phrase | None = None,
+        first: FirstQuestion | None = None,
     ):
         self._browser = browser
         self._client = client
         self._settings = settings
-        self._coach = Coach(client, settings, mode, opening)
+        self._coach = Coach(client, settings, mode, first.opening if first else opening, first.about if first else "")
         self._turns = TurnTaker(
             settings.patience,
             chance_finished=self._chance_finished,
@@ -102,6 +105,8 @@ class Session:
         self._old_pieces = -1  # Pieces up to this one were heard in the language before the last switch.
         self._has_sentence = False  # They were just given a sentence to say.
         self._phrase = phrase  # From last time, to practise again.
+        self._first = first  # None once they have had their first win. See first_win.py.
+        self._win: Answer | None = None  # The first win's answer, until the coach asks about it.
 
     @property
     def answers(self) -> list[Answer]:
@@ -160,13 +165,15 @@ class Session:
             self._turns.done()
         elif command == "again" and self._answers and self._state != THINKING:
             await self._start_again(self._answers[-1])
+        elif command == "skip" and self._win and self._state == LISTENING:
+            await self._end_first_win(self._win)
         elif command == "skip" and self._again and self._state == LISTENING:
             await self._start_again(None)
         elif command == "skip" and self._rescue and self._state == LISTENING:
             await self._end_rescue()
             self._turns.clear()
             self._turns.invite()
-        elif command in LANGUAGES and self._state == LISTENING and not (self._again or self._rescue):
+        elif command in LANGUAGES and self._state == LISTENING and not (self._again or self._rescue or self._win):
             await self._start_rescue(LANGUAGES[command])
 
     async def _time_limit(self) -> None:
@@ -222,6 +229,7 @@ class Session:
         self._turns.clear()
         if still_answering:
             self._answers.remove(answer)
+            self._win = self._again = None
             self._coach.forget_last_exchange()
             self._turns.take_back(answer.text, words)
         await self._send(type="interrupted", number=answer.number if still_answering else None)
@@ -245,6 +253,8 @@ class Session:
         async def opening() -> AsyncIterator[str]:
             yield self._coach.opening
 
+        if self._first:
+            await self._send(type="starters", texts=self._first.starters)
         await self._say(opening(), before_first_sound=None)
 
     def _start_reply(self) -> None:
@@ -263,7 +273,9 @@ class Session:
     async def _reply(self) -> None:
         await self._set_state(THINKING)
         words = list(self._turns.words)
-        answer = Answer(len(self._answers) + 1, self._question, self._turns.text)
+        question = asked_in(self._question) if self._first else self._question
+        answer = Answer(len(self._answers) + 1, question, self._turns.text, delivery=measure(words))
+        self._win, first_win = None, False
         if needs_care(answer.text):
             await self._care(answer, words)
             return
@@ -289,8 +301,19 @@ class Session:
             self._replying_to = (answer, words)
             self._in_background(self._show_fix(answer, fixing))
             self._in_background(self._show_recall(answer, recalling))
+            if first_win:
+                self._win = self._again = answer
+                await self._send(type="again", question=answer.question)
+
+        async def second_take() -> AsyncIterator[str]:
+            yield ask_for_second_take(answer.fix, answer.delivery)
 
         try:
+            first_win = self._first is not None and await self._worth_repeating(answer, fixing)
+            if first_win:
+                breath = self._take_a_breath(answer)
+                await self._say(second_take(), before_first_sound=answer_is_over, not_before=breath)
+                return
             async with ahead(self._coach.reply(answer.text)) as reply:
                 await self._say(
                     reply,
@@ -326,6 +349,31 @@ class Session:
             return 0.0
         return self._last_speech_end + patience.breath
 
+    # --- The first win ----------------------------------------------------
+
+    async def _worth_repeating(self, answer: Answer, fixing: asyncio.Task) -> bool:
+        """If not, the coach chats on, and the next answer may be the first win."""
+        if not await self._coach.worth_repeating(answer.text):
+            return False
+        await asyncio.wait([fixing], timeout=self._settings.wait_for_first_fix)
+        return bool(answer.fix) or len(answer.text.split()) >= ENOUGH_WORDS
+
+    async def _end_first_win(self, answer: Answer) -> None:
+        """They have heard both takes, or skipped the second. Now the coach asks about what they said."""
+        await cancel(self._speech)
+        self._turns.clear()
+        self._win = self._again = None
+        await self._send(type="again", question=None)
+        self._coach.forget_last_exchange()  # The answer, and "say it again". The reply below is to the answer.
+        await self._set_state(THINKING)
+
+        async def reply_begins() -> None:
+            self._coach.remember("user", answer.text)
+
+        self._speech = asyncio.create_task(
+            self._say(self._coach.reply(answer.text), before_first_sound=reply_begins)
+        )
+
     # --- The second take ---------------------------------------------------
 
     async def _start_again(self, answer: Answer | None) -> None:
@@ -343,12 +391,18 @@ class Session:
         await self._set_state(THINKING)
         answer, text, words = self._again, self._turns.text, list(self._turns.words)
         fixed = used(answer.fix, text) if answer.fix else None
+        first_win = self._win is not None
 
         async def take_is_over() -> None:
             self._turns.clear()
             self._again = None
+            self._first = None
             await self._send(
-                type="second_take", number=answer.number, take=describe_take(text, words), fixed=fixed
+                type="second_take",
+                number=answer.number,
+                take=describe_take(text, words),
+                fixed=fixed,
+                waiting=first_win,  # The coach waits while they listen to both.
             )
 
         async def verdict() -> AsyncIterator[str]:
@@ -357,7 +411,10 @@ class Session:
             if fix and fix.said and right is None:  # Perhaps one mistake was swapped for another.
                 if other := await self._coach.mistake(answer.question, text):
                     fix, right = other, False
-            yield after_second_take(fix, right, self._coach.last_question)
+            if first_win:
+                yield compare(reaction_to(fix, right), answer.delivery, measure(words))
+            else:
+                yield after_second_take(fix, right, self._coach.last_question)
 
         await self._say(verdict(), before_first_sound=take_is_over, remember=False)
 
@@ -542,6 +599,10 @@ class Session:
     def _start_hint(self) -> None:
         if self._rescue or self._has_sentence:  # A few English words would not help here.
             return
+        if self._win and not self._again:  # They are listening to their two takes.
+            return
+        if self._first and not self._answers and not self._turns.text:  # The starters are on screen.
+            return
         self._in_background(self._send_hint())
 
     async def _send_hint(self) -> None:
@@ -629,18 +690,26 @@ def describe_take(text: str, words: list[Word]) -> dict:
     return {"text": text, "delivery": delivery.as_dict() if delivery else None, "clip": clip(words)}
 
 
-def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> str:
-    """A short, true reaction, then back to the question that was waiting."""
+def reaction_to(fix: Fix | None, fixed: bool | None) -> str:
+    """Short and true. Empty when they did not use the fix, or there was none."""
     if fix and fixed:
-        reaction = f"That's it: {fix.better}." if fix.said else "Yes, that sounds natural."
-    elif fix and fixed is False:
-        reaction = f"Nearly. Listen to this part: {fix.aloud or fix.better}."
-    else:
-        reaction = "Thank you. Now you can compare both takes."
-    sentences = re.findall(r"[^.!?]+[.!?]", last_words)
+        return f"That's it: {fix.better}." if fix.said else "Yes, that sounds natural."
+    if fix and fixed is False:
+        return f"Nearly. Listen to this part: {fix.aloud or fix.better}."
+    return ""
+
+
+def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> str:
+    """A reaction, then back to the question that was waiting."""
+    reaction = reaction_to(fix, fixed) or "Thank you. Now you can compare both takes."
+    return f"{reaction} Let's carry on. {asked_in(last_words)}".strip()
+
+
+def asked_in(coach_words: str) -> str:
+    """The question alone, without the reaction before it."""
+    sentences = re.findall(r"[^.!?]+[.!?]", coach_words)
     questions = [s for s in sentences if s.endswith("?")]
-    waiting = (questions or sentences or [""])[-1].strip()
-    return f"{reaction} Let's carry on. {waiting}".strip()
+    return (questions or sentences or [""])[-1].strip()
 
 
 def interrupts(text: str, coach_words: str) -> bool:

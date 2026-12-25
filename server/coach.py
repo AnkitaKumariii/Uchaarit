@@ -204,11 +204,11 @@ only the change you are given. Reply with the sentence alone.
 
 
 class Coach:
-    def __init__(self, client: AsyncSarvamAI, settings: Settings, mode: str, opening: str = ""):
+    def __init__(self, client: AsyncSarvamAI, settings: Settings, mode: str, opening: str = "", about: str = ""):
         self._client = client
         self._settings = settings
         self._setting = _SETTINGS[mode]
-        self._system = f"{_ROLES[mode]}\n\n{_SHARED_RULES}"
+        self._system = f"{_ROLES[mode]} {about}".strip() + f"\n\n{_SHARED_RULES}"
         self._mode = mode
         self._history: list[dict] = []
         self.opening = opening or OPENINGS[mode]
@@ -287,6 +287,13 @@ class Coach:
         if len(before) > 1 and before[-1]["role"] == "user" and is_lost(_STUCK, before[-1]["content"]):
             return _EXAMPLE, before[-2]["content"]
         return _EASIER, self.last_question
+
+    async def worth_repeating(self, answer: str) -> bool:
+        """Is it an answer, and not a question, a greeting or someone who is lost?"""
+        lost = is_lost(_LOST, answer) or is_lost(_STUCK, answer) or spelled_out(self.last_question, answer)
+        if lost or _only_polite(answer) or answer.rstrip().endswith("?"):
+            return False
+        return await self.makes_sense(answer)
 
     async def makes_sense(self, answer: str) -> bool:
         """Only short answers are checked. In a longer one, some of it is nearly always clear."""
