@@ -199,6 +199,10 @@ header {
   color: var(--soft);
 }
 
+.sign-in :is(span, button) {
+  white-space: nowrap;
+}
+
 .sign-in button {
   color: var(--ink);
   padding: 0.55rem 1.1rem;

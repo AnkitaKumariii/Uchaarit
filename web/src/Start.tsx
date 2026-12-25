@@ -55,7 +55,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart 
         {account && (
           <p className="sign-in">
             <span>{chats(account.chats_left, 'chat')} left today</span>
-            <button onClick={onProgress}>Your progress</button>
+            <button onClick={onProgress}>Progress</button>
           </p>
         )}
       </header>
