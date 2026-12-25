@@ -1,0 +1,134 @@
+"""Accounts, kept in a Postgres database: who someone is, their progress and how many chats they had today.
+
+No voice and no conversations are kept.
+"""
+
+import asyncio
+import hashlib
+import json
+import secrets
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date
+
+import asyncpg
+
+from .limits import today_in_india
+
+CHATS_A_DAY = 3
+SIGNED_IN_DAYS = 90
+PATIENCE = 5  # Seconds to wait for the database.
+
+# Supabase also offers tables to the web by itself. Row level security with no rules turns that off, and this server
+# still gets in, because it owns the tables.
+TABLES = """
+create table if not exists accounts (
+    google_id text primary key,
+    name text not null,
+    email text not null,
+    progress jsonb,
+    chat_day date,
+    chats int not null default 0
+);
+create table if not exists sign_ins (
+    token_hash text primary key,
+    google_id text not null references accounts on delete cascade,
+    since timestamptz not null default now()
+);
+alter table accounts enable row level security;
+alter table sign_ins enable row level security;
+"""
+
+
+class Unavailable(Exception):
+    """The database did not answer."""
+
+
+@dataclass(frozen=True)
+class Account:
+    google_id: str
+    name: str
+    email: str
+    progress: dict | None
+    chats_left: int  # Today.
+
+
+def hashed(token: str) -> str:
+    """Only this is stored, so nobody can sign in with what is in the database."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class Accounts:
+    def __init__(self, url: str, today: Callable[[], date] = today_in_india):
+        self._url = url
+        self._today = today
+        self._pool: asyncpg.Pool | None = None
+        self._connecting = asyncio.Lock()
+
+    async def sign_in(self, google_id: str, name: str, email: str) -> str:
+        """Makes the account if it is new. Returns the token that keeps this browser signed in."""
+        token = secrets.token_urlsafe(32)
+        await self._run(
+            """insert into accounts (google_id, name, email) values ($1, $2, $3)
+            on conflict (google_id) do update set name = $2, email = $3""",
+            google_id, name, email,
+        )
+        await self._run("delete from sign_ins where since < now() - make_interval(days => $1)", SIGNED_IN_DAYS)
+        await self._run("insert into sign_ins (token_hash, google_id) values ($1, $2)", hashed(token), google_id)
+        return token
+
+    async def find(self, token: str) -> Account | None:
+        rows = await self._run(
+            """select google_id, name, email, progress, case when chat_day = $2 then chats else 0 end as chats
+            from accounts join sign_ins using (google_id)
+            where token_hash = $1 and since > now() - make_interval(days => $3)""",
+            hashed(token), self._today(), SIGNED_IN_DAYS,
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        progress = json.loads(row["progress"]) if row["progress"] else None
+        return Account(row["google_id"], row["name"], row["email"], progress, max(0, CHATS_A_DAY - row["chats"]))
+
+    async def save_progress(self, google_id: str, progress: dict) -> None:
+        await self._run("update accounts set progress = $2 where google_id = $1", google_id, json.dumps(progress))
+
+    async def count_chat(self, google_id: str) -> None:
+        await self._run(
+            """update accounts set chat_day = $2, chats = case when chat_day = $2 then chats + 1 else 1 end
+            where google_id = $1""",
+            google_id, self._today(),
+        )
+
+    async def sign_out(self, token: str) -> None:
+        await self._run("delete from sign_ins where token_hash = $1", hashed(token))
+
+    async def delete(self, google_id: str) -> None:
+        await self._run("delete from accounts where google_id = $1", google_id)
+
+    async def _run(self, query: str, *values) -> list[asyncpg.Record]:
+        try:
+            pool = await self._connect()
+            return await pool.fetch(query, *values)
+        except (OSError, TimeoutError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:
+            raise Unavailable(f"{type(error).__name__}: {error}") from error
+
+    async def _connect(self) -> asyncpg.Pool:
+        """Connects when it is first needed, so that the website starts even if the database is down."""
+        async with self._connecting:
+            if self._pool is None:
+                pool = await asyncpg.create_pool(
+                    self._url,
+                    min_size=0,
+                    max_size=5,
+                    timeout=PATIENCE,
+                    command_timeout=PATIENCE,
+                    statement_cache_size=0,  # Database addresses that go through a pooler can need this.
+                )
+                try:
+                    await pool.execute(TABLES)
+                except BaseException:
+                    pool.terminate()
+                    raise
+                self._pool = pool
+            return self._pool

@@ -73,6 +73,7 @@ class Session:
         opening: str = "",
         phrase: Phrase | None = None,
         first: FirstQuestion | None = None,
+        on_first_answer: Callable[[], Awaitable[None]] | None = None,
     ):
         self._browser = browser
         self._client = client
@@ -106,6 +107,7 @@ class Session:
         self._has_sentence = False  # They were just given a sentence to say.
         self._phrase = phrase  # From last time, to practise again.
         self._first = first  # None once they have had their first win. See first_win.py.
+        self._on_first_answer = on_first_answer  # None once it has been called.
         self._win: Answer | None = None  # The first win's answer, until the coach asks about it.
 
     @property
@@ -290,7 +292,7 @@ class Session:
         async def answer_is_over() -> None:
             self._turns.clear()
             self._has_sentence = False
-            self._answers.append(answer)
+            self._keep(answer)
             self._coach.remember("user", answer.text)
             await self._send(
                 type="answer",
@@ -334,12 +336,18 @@ class Session:
 
         async def answer_is_over() -> None:
             self._turns.clear()
-            self._answers.append(answer)
+            self._keep(answer)
             self._coach.remember("user", answer.text)
             take = describe_take(answer.text, words)
             await self._send(type="answer", number=answer.number, take=take, reply_seconds=None)
 
         await self._say(message(), before_first_sound=answer_is_over)
+
+    def _keep(self, answer: Answer) -> None:
+        self._answers.append(answer)
+        if self._on_first_answer:
+            self._in_background(self._on_first_answer())
+            self._on_first_answer = None
 
     def _take_a_breath(self, answer: Answer) -> float:
         """The soonest the coach may speak, on the monotonic clock."""

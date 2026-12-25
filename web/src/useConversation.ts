@@ -149,9 +149,9 @@ function explain(error: unknown): string {
   return 'The microphone could not start. Try again in Chrome.'
 }
 
-type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean }
+type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean; answered?: boolean }
 
-export function useConversation() {
+export function useConversation(onFirstAnswer: () => void) {
   const [mode, setMode] = useState<Mode | null>(null)
   const [view, setView] = useState(START)
   const [ending, setEnding] = useState('')
@@ -222,7 +222,11 @@ export function useConversation() {
         else if (message.type === 'audio_end') speaker.whenFinished(() => send('playback_ended'))
         else {
           if (message.type === 'interrupted' || message.type === 'again') speaker.stop()
-          if (message.type === 'answer') answered(phrase)
+          if (message.type === 'answer') {
+            answered(phrase)
+            if (!session.answered) onFirstAnswer()
+            session.answered = true
+          }
           if (message.type === 'fix' && message.fix) remember(message.fix, chosen)
           if (message.type === 'recalled' && phrase) recalled(phrase)
           // Cut the tape here and not in update, which React may run twice.
@@ -231,7 +235,7 @@ export function useConversation() {
         }
       }
     },
-    [stop],
+    [stop, onFirstAnswer],
   )
 
   const done = useCallback(() => live.current.socket?.send('done'), [])

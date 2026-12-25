@@ -27,6 +27,10 @@ Skill" track.
   it right and it returns after 3 days, then 7, then it is learned. One spoken answer keeps your streak, and a missed day
   is covered.
 
+- **Everything is free to try.** The first 3 chats need no account. After that, signing in with Google gives 3 chats a
+  day, still free, and keeps the streak and phrases on any device. We store no voice and no conversations, and one button
+  deletes the account.
+
 We are still building it.
 
 ## Run it
@@ -97,12 +101,17 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/delivery.py` | Counts pauses and fillers |
 | `server/voice.py` | Text to speech |
 | `server/limits.py` | The time limits for the public website |
+| `server/registration.py` | Signing in with Google, and what the page can ask about an account |
+| `server/accounts.py` | The accounts in the database |
 | `server/care.py` | What the coach says to someone in distress |
 | `server/voice_tests.py` | The spoken tests for `bash start.sh test` |
 | `server/chatlog.py` | The live log for `bash start.sh logs` |
 | `web/src/` | The React screen |
 | `web/src/Welcome.tsx` | What a new visitor sees first |
+| `web/src/Start.tsx` | The start page, and when to offer registering |
 | `web/src/memory.ts` | The phrases and the streak, kept in the browser |
+| `web/src/account.ts` | Keeps them in step with an account |
+| `web/public/privacy.html` | What we keep, for visitors |
 
 ## Put it online
 
@@ -121,6 +130,24 @@ change the limits, edit them under **Environment**.
 
 The app sleeps after 15 minutes without visitors, and the next one waits about a minute. The daily total also starts again
 from zero when it sleeps or restarts.
+
+### Turn on registration
+
+Without these steps, everything stays open to everyone.
+
+1. In [Supabase](https://supabase.com/dashboard), make a free project in Singapore, near the Render app. Use a database
+   password with only letters and numbers. Choose **Connect**, then **Session pooler**, copy the address and put your
+   password in it.
+2. In [Google Cloud](https://console.cloud.google.com/auth/clients), set up the sign-in screen for **External** users and
+   publish it. Then create a client of the type **Web application**, with your website's address, such as
+   `https://uchaarit.onrender.com`, under **Authorized JavaScript origins**. Copy its client ID.
+3. In Render, under **Environment**, add `DATABASE_URL` (the address from step 1) and `GOOGLE_CLIENT_ID`.
+
+The app makes its own tables. To turn registration off again, set `REGISTRATION` to `off`. If the database is down, people
+can still talk without an account. Supabase pauses a free project after a week with little use, and you can restore it on
+its page.
+
+`deploy.sh` does not set these up on Google Cloud Run yet.
 
 ### With Google Cloud Run
 
@@ -154,6 +181,9 @@ The tests use a stand-in for Sarvam, so they need no key and cost nothing:
 .venv/bin/python -m pytest
 (cd web && npm test)
 ```
+
+The account tests also need an empty Postgres database, and are skipped without one. They delete what is in it:
+`TEST_DATABASE_URL=postgresql://postgres@localhost/uchaarit_test .venv/bin/python -m pytest`
 
 To edit the screen with live reload, keep `bash start.sh` running and, in a second Terminal, run
 `cd web && npm install && npm run dev`.

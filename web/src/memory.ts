@@ -1,7 +1,7 @@
 import type { Fix, Mode } from './useConversation'
 
 /** What this browser remembers between chats: mistakes that were put right, and the streak.
- *  There are no accounts, so nothing here is kept on the server. */
+ *  For someone who is signed in, account.ts keeps it in step with their account. */
 
 export type Phrase = {
   said: string
@@ -12,10 +12,15 @@ export type Phrase = {
   recalled: number // How many times they got it right on a later day.
 }
 
-type Memory = { phrases: Phrase[]; streak: number; lastDay: number }
+export type Progress = { phrases: Phrase[]; streak: number; lastDay: number }
+
+type Memory = Progress & {
+  signedIn?: boolean // It belongs to an account.
+  unsaved?: boolean // The account does not have the last change yet.
+}
 
 const KEY = 'uchaarit-memory'
-const EMPTY: Memory = { phrases: [], streak: 0, lastDay: 0 }
+const EMPTY: Progress = { phrases: [], streak: 0, lastDay: 0 }
 const DAYS_UNTIL_NEXT = [3, 7] // After it is right once, then twice. After the third time it is learned.
 const MOST_PHRASES = 20
 const COVERED = 2 // Days since the last chat that keep the streak: one missed day is covered.
@@ -32,16 +37,67 @@ function load(): Memory {
   }
 }
 
-function save(changes: Partial<Memory>) {
+function store(memory: Memory) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...load(), ...changes }))
+    localStorage.setItem(KEY, JSON.stringify(memory))
   } catch {
     // The browser is full or does not allow it. The chat works without it.
   }
 }
 
+let changed = () => {}
+
+/** Calls this after each change that an account should have. */
+export function onChange(listener: () => void) {
+  changed = listener
+}
+
+function save(changes: Partial<Progress>) {
+  const memory = { ...load(), ...changes }
+  store(memory.signedIn ? { ...memory, unsaved: true } : memory)
+  if (memory.signedIn) changed()
+}
+
 export function forget() {
-  localStorage.removeItem(KEY)
+  if (load().signedIn) save(EMPTY)
+  else localStorage.removeItem(KEY)
+}
+
+export function progress(): Progress {
+  const { phrases, streak, lastDay } = load()
+  return { phrases, streak, lastDay }
+}
+
+export function unsaved(): boolean {
+  return load().unsaved ?? false
+}
+
+/** The account now has this progress. If more has changed since it was sent, that still needs saving. */
+export function saved(sent: Progress) {
+  if (JSON.stringify(sent) === JSON.stringify(progress())) store({ ...load(), unsaved: false })
+}
+
+/** Match the account, or no account. What a visitor did before signing in is added to the account. */
+export function sync(account: { progress: Progress | null } | null) {
+  const { signedIn, unsaved } = load()
+  if (!account) {
+    if (signedIn) localStorage.removeItem(KEY) // Someone else may use this browser next.
+    return
+  }
+  const kept = account.progress ?? EMPTY
+  if (signedIn && !unsaved) store({ ...kept, signedIn: true })
+  else store({ ...join(progress(), kept), signedIn: true, unsaved: true })
+}
+
+function join(a: Progress, b: Progress): Progress {
+  const lastDay = Math.max(a.lastDay, b.lastDay)
+  const alive = [a, b].filter((p) => lastDay - p.lastDay <= COVERED).map((p) => p.streak)
+  // The same phrase can be in both. Keep the one that is further along.
+  const phrases = [
+    ...b.phrases.filter((p) => !a.phrases.some((q) => same(p, q) && q.recalled >= p.recalled)),
+    ...a.phrases.filter((p) => !b.phrases.some((q) => same(p, q) && q.recalled > p.recalled)),
+  ]
+  return { phrases: phrases.slice(-MOST_PHRASES), streak: Math.max(...alive), lastDay }
 }
 
 /** Have they never answered here, or asked to be forgotten? */

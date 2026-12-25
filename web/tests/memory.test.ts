@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict'
 import { beforeEach, mock, test } from 'node:test'
-import { answered, due, forget, isNew, next, recalled, remember, streak } from '../src/memory.ts'
+import {
+  answered,
+  due,
+  forget,
+  isNew,
+  next,
+  onChange,
+  progress,
+  recalled,
+  remember,
+  saved,
+  streak,
+  sync,
+  today,
+  unsaved,
+} from '../src/memory.ts'
 
 const kept = new Map<string, string>()
 Object.assign(globalThis, {
@@ -102,4 +117,62 @@ test('broken or forgotten memory is empty', () => {
   answered()
   forget()
   assert.equal(streak().days, 0)
+})
+
+const phrase = { said: 'he go', better: 'he goes', aloud: 'he goes home', mode: 'everyday' as const, due: 0, recalled: 0 }
+
+test('signing in adds what the visitor did to the account', () => {
+  remember(fix, 'everyday')
+  answered()
+  sync({ progress: { phrases: [phrase], streak: 5, lastDay: today() - 1 } })
+  assert.deepEqual(progress().phrases.map((p) => p.better), ['he goes', 'I went'])
+  assert.equal(streak().days, 5)
+  assert.equal(unsaved(), true)
+})
+
+test('signing in does not bring back a streak that has ended', () => {
+  answered()
+  sync({ progress: { phrases: [], streak: 30, lastDay: today() - 9 } })
+  assert.equal(streak().days, 1)
+})
+
+test('of the same phrase, the one further along is kept', () => {
+  remember(fix, 'everyday')
+  const ahead = { ...next()!, recalled: 2 }
+  sync({ progress: { phrases: [ahead], streak: 1, lastDay: today() } })
+  assert.deepEqual(progress().phrases, [ahead])
+})
+
+test('once saved, the account decides, so another device can move it on', () => {
+  sync({ progress: null })
+  let told = 0
+  onChange(() => told++)
+  remember(fix, 'everyday')
+  assert.equal(told, 1)
+  const sent = progress()
+  answered()
+  saved(sent) // Too old: they have answered since.
+  assert.equal(unsaved(), true)
+  saved(progress())
+  assert.equal(unsaved(), false)
+
+  sync({ progress: { phrases: [phrase], streak: 9, lastDay: today() } })
+  assert.deepEqual(progress(), { phrases: [phrase], streak: 9, lastDay: today() })
+})
+
+test('signing out clears the browser, but a visitor keeps their progress', () => {
+  answered()
+  sync(null)
+  assert.equal(isNew(), false)
+  sync({ progress: null })
+  sync(null)
+  assert.equal(isNew(), true)
+})
+
+test('forgetting while signed in is saved to the account too', () => {
+  answered()
+  sync({ progress: null })
+  forget()
+  assert.equal(isNew(), true)
+  assert.equal(unsaved(), true)
 })
