@@ -9,7 +9,7 @@ from server.chat_report import OTHER, TOPICS, Advice, Best, Mistake, Report, exp
 from server.config import Settings
 from server.delivery import Delivery
 from server.fixes import Fix
-from server.session import Answer
+from server.session import INTERVIEW_OVER, Answer
 from server.tests.test_conversation import SETTINGS, conversation
 
 WENT = Fix("I have went", "I went", aloud="I went home")
@@ -147,3 +147,18 @@ async def test_no_report_without_an_answer_or_after_distress(line):
         await browser.until(type="ended")
         await asyncio.sleep(0.05)
         assert not [m for m in browser.log if m["type"] == "report"]
+
+
+async def test_a_finished_interview_ends_with_its_report():
+    script = ["I am a student from Pune and I like to code."] + ["I built a small app for my college and fixed its bugs."] * 9
+    quick = Settings(silence_ms=200, patience=SETTINGS.patience, last_question_at=10_000)  # The next question is the last.
+    async with conversation(script, quick, mode="interview", role="software") as (browser, _):
+        seen = 0
+        while not any(m["type"] == "report" for m in browser.log):
+            seen = await browser.until(after=seen, type="state", state="listening")
+            await browser.speak()
+            seen = await browser.until(after=seen + 1, type="audio_end")
+            await asyncio.sleep(0.3)
+        shown = await browser.until(type="report")
+        assert browser.log[shown]["report"]["role"] == "Software developer"
+        await browser.until(after=shown, type="ended", message=INTERVIEW_OVER)

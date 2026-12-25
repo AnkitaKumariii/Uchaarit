@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import type { useAccount } from './account'
 import { Example } from './Example'
 import { freeChatsUsed, notNow, saidNotNow } from './freeChats'
-import { isNew, next, type Phrase, streak } from './memory'
+import { isNew, next, streak } from './memory'
 import { NextTime } from './NextTime'
 import { Register } from './Register'
+import { RolePicker } from './Role'
 import { SignedIn } from './SignedIn'
-import type { Mode } from './useConversation'
-import { type Goal, Welcome } from './Welcome'
+import type { Mode, Options } from './useConversation'
+import { Welcome } from './Welcome'
 
 type Props = {
   message: string
@@ -15,12 +16,13 @@ type Props = {
   keeping: boolean // They want to sign in to keep the report they just saw.
   onNotNow: () => void
   onProgress: () => void
-  onStart: (mode: Mode, options?: { phrase?: Phrase; goal?: Goal }) => void
+  onStart: (mode: Mode, options?: Options) => void
 }
 
 export function Start({ message, people, keeping, onNotNow, onProgress, onStart }: Props) {
   const { registration, account, watch } = people
   const [registering, setRegistering] = useState(keeping)
+  const [pickingRole, setPickingRole] = useState(false)
   const [skipped, setSkipped] = useState(saidNotNow)
   const [, setForgotten] = useState(false)
   useEffect(watch, [watch]) // This page also opens after each chat, so the number of chats left is right.
@@ -76,13 +78,15 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart 
           ) : doneToday ? (
             <h2>You've had all your chats for today. Come back tomorrow!</h2>
           ) : isNew() ? (
-            <Welcome onStart={(mode, goal) => onStart(mode, { goal })} />
+            <Welcome onStart={onStart} />
+          ) : pickingRole ? (
+            <RolePicker onPick={(role) => onStart('interview', { role })} onBack={() => setPickingRole(false)} />
           ) : (
             <nav aria-label="Choose a conversation">
               <button className="main" onClick={() => onStart('everyday')}>
                 Everyday chat
               </button>
-              <button onClick={() => onStart('interview')}>Job interview</button>
+              <button onClick={() => setPickingRole(true)}>Job interview</button>
             </nav>
           )}
           {offerToSave && (

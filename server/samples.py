@@ -211,3 +211,13 @@ LAST_TIME = [
     ("didn't went", "didn't go", "I didn't see the match because I was tired", "I didn't saw the match because I was tired"),
     ("two car", "two cars", "we have three rooms in our house", "my favourite food is biryani"),
 ]
+
+# For a short mock interview. They are general, because the questions are new each time.
+A_SALES_INTERVIEW = [
+    "I am from Nagpur and I finished my commerce degree this year. I like talking to people.",
+    "In college I sold tickets for our annual fest, and I went to every class to talk about it.",
+    "I listened to them first, and then I told them what they will get for the price.",
+    "It worked with most people. We sold two hundred tickets in one week.",
+    "I think I would stay calm and ask what the real problem is.",
+    "Yes, I would also follow up the next day, so that they know I care.",
+]

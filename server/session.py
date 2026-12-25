@@ -6,7 +6,6 @@ Messages to the browser are JSON, except the coach's voice, which is raw audio.
 import asyncio
 import base64
 import logging
-import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
@@ -35,12 +34,15 @@ from .config import Settings
 from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, ask_for_second_take, compare
 from .fixes import Fix, tidy, used
+from .interview import ROLES, Interview
 from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate
 from .turns import TurnTaker
 from .voice import ahead, speak
 
 log = logging.getLogger(__name__)
+
+INTERVIEW_OVER = "That was your interview. Well done!"
 
 LISTENING, THINKING, SPEAKING = "listening", "thinking", "speaking"
 REPORTING = "reporting"  # The conversation is over.
@@ -88,12 +90,15 @@ class Session:
         on_first_answer: Callable[[], Awaitable[None]] | None = None,
         practice: str = "",
         keep_report: Callable[[Report], Awaitable[bool]] | None = None,
+        interview: Interview | None = None,
     ):
         self._browser = browser
         self._client = client
         self._settings = settings
+        self._interview = interview  # None unless they picked a job.
+        self._role = interview.role.name if interview and interview.role is not ROLES["any"] else ""  # For the report.
         about = join(first.about if first else "", practice)
-        self._coach = Coach(client, settings, mode, first.opening if first else opening, about)
+        self._coach = Coach(client, settings, mode, first.opening if first else opening, about, interview)
         self._turns = TurnTaker(
             settings.patience,
             chance_finished=self._chance_finished,
@@ -124,7 +129,6 @@ class Session:
         self._first = first  # None once they have had their first win. See first_win.py.
         self._on_first_answer = on_first_answer  # None once it has been called.
         self._keep_report = keep_report  # Saves it, and says if that worked. None for visitors.
-        self._role = ""  # The job, in a mock interview.
         self._last_words = ""  # For the page, once the chat has ended.
         self._browser_gone = False
         self._cared = False  # They were in distress, so there is no report.
@@ -152,6 +156,8 @@ class Session:
             ) as ears:
                 note("CHAT", "connected to Sarvam listening")
                 self._ears = ears
+                if self._interview:
+                    self._in_background(self._interview.prepare(s.max_session_seconds))
                 self._speech = asyncio.create_task(self._open_conversation())
                 await self._until_first_ends(
                     self._read_browser(ears), self._read_transcripts(ears), self._time_limit(), self._over.wait()
@@ -409,6 +415,9 @@ class Session:
                     say_first=correction,
                     not_before=self._take_a_breath(answer),
                 )
+            if self._interview and self._interview.finished and answer in self._answers:
+                self._last_words = INTERVIEW_OVER
+                self._over.set()
         finally:
             if answer not in self._answers:  # They carried on, so this was not their whole answer.
                 fixing.cancel()

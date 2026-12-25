@@ -20,7 +20,9 @@ from .chat_report import practice
 from .coach import OPENINGS
 from .config import Settings
 from .first_win import FIRST_QUESTIONS
+from .interview import ROLES, Interview
 from .limits import Limits, Refused, from_environment
+from .questions import write_questions
 from .registration import DAY_DONE, Registration, same_site
 from .session import Session
 
@@ -34,6 +36,7 @@ def create_app(
     settings: Settings = Settings(),
     limits: Limits | None = None,
     people: Registration | None = None,
+    gemini_key: str = "",
 ) -> FastAPI:
     limits = limits or Limits()
     app = FastAPI(title="Uchaarit", docs_url=None, redoc_url=None, openapi_url=None)
@@ -57,6 +60,11 @@ def create_app(
                 first = FIRST_QUESTIONS.get(browser.query_params.get("first", ""))
                 timed = replace(settings, max_session_seconds=seconds)
                 needs = practice(await people.recent_reports(account), mode) if account else ""
+                role = ROLES.get(browser.query_params.get("role", "")) if mode == "interview" else None
+                interview = None
+                if role:
+                    write = partial(write_questions, role.job, role.field, role.subjects, client, timed, gemini_key)
+                    interview = Interview(role, write, timed.last_question_at)
                 await Session(
                     browser,
                     client,
@@ -65,6 +73,7 @@ def create_app(
                     phrase=phrase,
                     first=first,
                     on_first_answer=count,
+                    interview=interview,
                     practice=needs,
                     keep_report=keep_report,
                 ).run()
@@ -120,7 +129,9 @@ def _app() -> FastAPI:
         print(f"Saving this log in {chatlog.turn_on().relative_to(ROOT)}")
     if address := os.getenv("MOVED_TO", "").strip():
         return moved_app(address)
-    return create_app(load_client(), *from_environment(), registration.from_environment())
+    client = load_client()  # It also reads the .env file.
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    return create_app(client, *from_environment(), registration.from_environment(), gemini_key)
 
 
 def __getattr__(name: str):

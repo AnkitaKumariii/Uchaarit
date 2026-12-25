@@ -252,6 +252,20 @@ nav {
   color: var(--soft);
 }
 
+.roles {
+  display: grid;
+  justify-items: start;
+  gap: 1.5rem;
+}
+
+.roles nav {
+  gap: 0.6rem;
+}
+
+.roles nav button {
+  padding: 0.7rem 1.2rem;
+}
+
 .ready,
 .invite div,
 .account div {

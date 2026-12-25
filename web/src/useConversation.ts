@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Level, Mic, Speaker } from './audio'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import type { Report } from './progress'
+import type { Role } from './Role'
 import { Tape } from './tape'
 import type { Goal } from './Welcome'
 
 export type Mode = 'everyday' | 'interview'
+export type Options = { phrase?: Phrase; goal?: Goal; role?: Role }
 export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'reporting'
 
 // said is null when nothing was wrong, and better is a fuller way to say the whole answer.
@@ -194,7 +196,7 @@ export function useConversation(onFirstAnswer: () => void) {
   }, [])
 
   const start = useCallback(
-    async (chosen: Mode, { phrase = due(), goal }: { phrase?: Phrase; goal?: Goal } = {}) => {
+    async (chosen: Mode, { phrase = due(), goal, role }: Options = {}) => {
       const speaker = new Speaker()
       const tape = new Tape()
       const session: Live = { speaker, tape }
@@ -229,8 +231,11 @@ export function useConversation(onFirstAnswer: () => void) {
       }
 
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-      const asked = phrase ? '?phrase' : goal ? `?first=${goal}` : ''
-      const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}${asked}`)
+      const asked = new URLSearchParams()
+      if (phrase) asked.set('phrase', '')
+      else if (goal) asked.set('first', goal)
+      if (role) asked.set('role', role)
+      const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}?${asked}`)
       session.socket = socket
       socket.binaryType = 'arraybuffer'
       socket.onopen = () => {
