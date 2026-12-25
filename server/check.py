@@ -20,6 +20,7 @@ from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
 from .delivery import Word, measure
+from .chat_report import Mistake
 from .interview import ROLES, Interview
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
@@ -34,6 +35,7 @@ from .samples import (
     INTERVIEW_ANSWERS,
     JUMBLED,
     LAST_TIME,
+    MISTAKE_KINDS,
     NEW,
     OWN_LANGUAGE,
     OWN_LANGUAGE_MEANT,
@@ -42,6 +44,7 @@ from .samples import (
     SHORT,
     TRIES,
     TURNS,
+    WHOLE_ANSWERS,
 )
 from .session import describe
 from .sound import to_16k
@@ -228,6 +231,18 @@ async def main(only: str) -> None:
                 return "\n      ".join(lines)
         raise RuntimeError("\n      ".join(["it did not come to an end", *lines]))
 
+    async def explaining() -> str:
+        mistakes = [Mistake(said=said, better=better, aloud=better, mentioned=True, fixed=False) for said, better, _ in MISTAKE_KINDS]
+        found = await coach.explain_all(mistakes)
+        return score(
+            [(m.topic == kind and bool(m.why), f"{m.said} -> {m.better}", f"{m.topic}, should be {kind}. {m.why}")
+             for m, (_, _, kind) in zip(found, MISTAKE_KINDS)]
+        )
+
+    async def stronger() -> str:
+        better = await asyncio.gather(*(coach.stronger(asked, answer) for asked, answer in WHOLE_ANSWERS))
+        return score([(bool(b), answer, b or "left out") for (_, answer), b in zip(WHOLE_ANSWERS, better)])
+
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
@@ -241,6 +256,8 @@ async def main(only: str) -> None:
         "Last time's phrase, right this time? (Prism)": recalling,
         "Their own fix, right or not? (Prism)": trying,
         "What is missing from an interview answer? (Prism)": advising,
+        "In the report: kinds of mistakes, and why (105B)": explaining,
+        "In the report: an answer said better (105B, Prism)": stronger,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
         "Interview questions (Gemini or 105B)": interviewing,
         "A short interview, from start to end": whole_interview,
