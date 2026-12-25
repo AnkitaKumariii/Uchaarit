@@ -18,6 +18,7 @@ from server.main import create_app
 from server.tests.fake_sarvam import create_fake
 
 SETTINGS = Settings(
+    ask_first=False,  # test_nudge.py has the tests with it.
     silence_ms=200,
     patience=Patience(breath=0.1, wait_if_unsure=0.3, wait_if_unfinished=2.0, wait_if_broken_off=2.0, hint_mid_answer=0.3, hint_before_answer=5),
 )
@@ -90,7 +91,7 @@ class Browser:
 
 
 @asynccontextmanager
-async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None):
+async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday"):
     fake = create_fake(script)
     fake.state.fail_chat = fail_chat
     async with serve(fake) as sarvam_port:
@@ -105,7 +106,7 @@ async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail
         async with serve(create_app(client, settings, limits, people)) as port:
             host = f"127.0.0.1:{port}"
             asked = "?phrase" if phrase else f"?first={first}" if first else ""
-            address = f"ws://{host}/talk/everyday{asked}"
+            address = f"ws://{host}/talk/{mode}{asked}"
             headers = {"Cookie": cookie} if cookie else None
             async with websockets.connect(address, origin=f"http://{host}", additional_headers=headers) as socket:
                 if phrase:

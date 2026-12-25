@@ -7,11 +7,12 @@ from collections.abc import AsyncIterator
 
 from sarvamai import AsyncSarvamAI
 
+from .advice import ADVICE, Advice
 from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chat_report import SAME_FACTS, STRONGER_PROMPT, WHY_PROMPT, Mistake, explained
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, contains, since_to_for, spelled_out, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, said_better, since_to_for, spelled_out, tidy, without_fillers
 from .own_language import SIMPLE_PROMPT, to_simplify
 
 log = logging.getLogger(__name__)
@@ -232,14 +233,37 @@ class Coach:
 
     async def got_right(self, phrase: Phrase, answer: str) -> bool:
         """Did they say it the better way this time, in the same words or in others?"""
-        if contains(answer, phrase.said):
-            return False
-        if contains(answer, phrase.better):
-            return True
+        if (certain := said_better(phrase.said, phrase.better, answer)) is not None:
+            return certain
         state = {"mistake": phrase.said, "better": phrase.better, "new_answer": tidy(answer)}
         chance = (await self._judge(state, right=GOT_IT_RIGHT))["right"]
         note("RECALL", f'chance they got "{phrase.better}" right: {chance:.2f}')
         return chance >= self._settings.sure_of_recall
+
+    async def advise(self, question: str, answer: str) -> Advice | None:
+        """What is missing from an interview answer, apart from its grammar."""
+        if len(tidy(answer).split()) < self._settings.advise_after_words or not await self.worth_repeating(answer):
+            return None
+        chances = await self.chances_missing(question, answer)
+        note("ADVICE", ", ".join(f"{name} needed {needed:.2f}, there {there:.2f}" for name, (needed, there) in chances.items()))
+        s = self._settings
+        missing = (name for name, (needed, there) in chances.items() if needed >= s.sure_of_need and there <= s.surely_missing)
+        return ADVICE.get(next(missing, ""))
+
+    async def chances_missing(self, question: str, answer: str) -> dict[str, tuple[float, float]]:
+        """For each kind of advice, the chance that the answer needs it, and that it is already there."""
+        asked = {f"{name}_needed": advice.needed for name, advice in ADVICE.items()}
+        asked |= {f"{name}_there": advice.there for name, advice in ADVICE.items()}
+        chances = await self._judge({"question": question, "answer": without_fillers(answer)}, **asked)
+        return {name: (chances[f"{name}_needed"], chances[f"{name}_there"]) for name in ADVICE}
+
+    async def added(self, advice: Advice, answer: str) -> bool:
+        """Did they add what the advice asked for?"""
+        return await self.chance_added(advice, answer) >= self._settings.sure_of_added
+
+    async def chance_added(self, advice: Advice, answer: str) -> float:
+        state = {"question": advice.asks, "answer": without_fillers(answer)}
+        return (await self._judge(state, there=advice.there))["there"]
 
     def forget_last_exchange(self) -> None:
         """The last answer was not over, so it and the reply to it never happened."""
