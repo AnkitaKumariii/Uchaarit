@@ -41,6 +41,7 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - If they ask what a word means, or how to say something in English, tell them in a few simple words.
   Then go back to your question.
 - They may mix in Hindi or another Indian language. Understand it, and reply in simple English.
+- Never say that they sound confused, mixed up or wrong.
 - If they share bad news, be kind about it first. Then ask gently how they are doing, or what might help.
   Do not dig into who did what or why.
 - If they do not want a topic, change it at once.
@@ -56,7 +57,8 @@ Your words are spoken aloud to someone in India who is learning to speak English
 # Added to the rules for one reply, when the code can tell that it is needed.
 _UNCLEAR = (
     "Their last words did not make sense, probably because they were misheard. Say kindly that you did not "
-    "catch that, and ask what they meant. Do not guess, and do not ask anything else."
+    "catch that, and ask what they meant. Do not guess, and do not ask anything else. Never say that they "
+    "sound confused or mixed up."
 )
 _STUCK = "They are stuck. Say that is fine, and make the same question easier by offering two simple choices."
 _STILL_STUCK = (
@@ -228,7 +230,8 @@ class Coach:
                     "content": (
                         "An English learner is stuck while speaking. Give only the first 3 to 6 words of "
                         "a simple sentence they could say next, ending with three dots. If they have "
-                        "started an answer, continue it. Never invent facts about them."
+                        "started an answer, continue it. Stop before the fact itself, so that they fill it in: "
+                        '"I mostly worked with..." and not "I mostly worked with Java...".'
                     ),
                 },
                 {

@@ -503,7 +503,7 @@ def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> s
     if fix and fixed:
         reaction = f"That's it: {fix.better}." if fix.said else "Yes, that sounds natural."
     elif fix and fixed is False:
-        reaction = f"Nearly. Listen to this part: {fix.better}."
+        reaction = f"Nearly. Listen to this part: {fix.aloud or fix.better}."
     else:
         reaction = "Thank you. Now you can compare both takes."
     sentences = re.findall(r"[^.!?]+[.!?]", last_words)

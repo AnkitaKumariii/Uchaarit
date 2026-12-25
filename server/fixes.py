@@ -13,6 +13,7 @@ from .delivery import is_filler
 CLOSE_ENOUGH = 0.7  # How much of a fuller sentence they must repeat, from 0 to 1.
 LONGEST_SPOKEN = 14  # Words. In a longer answer, the coach says only the part that changed.
 LINKS = {"and", "but", "so", "because", "then"}  # Where one part of a long answer ends and the next begins.
+LAUGHS = {"ha", "haha", "hahaha", "heh", "hehe"}
 LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
 
 
@@ -99,7 +100,7 @@ def tidy(text: str) -> str:
 
 def without_fillers(text: str) -> str:
     """Take out "um" and "uh", and leave the rest as it was heard."""
-    return " ".join(w for w in text.split() if not is_filler(w))
+    return " ".join(w for w in text.split() if not is_filler(w) and w.lower().strip(".,!") not in LAUGHS)
 
 
 def _words(text: str) -> list[str]:
