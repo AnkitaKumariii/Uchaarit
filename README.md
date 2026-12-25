@@ -86,7 +86,26 @@ conversation. The API key stays on the server.
 
 ## Put it online
 
-`deploy.sh` puts the app on Google Cloud Run in Mumbai. It needs a Google Cloud project with billing turned on.
+Visitors can talk for 5 minutes per chat and 120 minutes a day in total, and 4 people can talk at the same time. The
+next visitor is asked to try again in a few minutes, because Sarvam's basic plan allows 60 requests a minute.
+
+### With Render
+
+Free, with no bank card. `render.yaml` holds the settings.
+
+1. Open [this link](https://render.com/deploy?repo=https://github.com/AnkitaKumariii/Uchaarit) and sign in to Render.
+2. Paste your Sarvam key next to `SARVAM_API_KEY`, then approve. The first build takes a few minutes.
+
+To put a newer version online, open the service in Render and choose **Manual Deploy**, then **Deploy latest commit**. To
+change the limits, edit them under **Environment**.
+
+The app sleeps after 15 minutes without visitors, and the next one waits about a minute. The daily total also starts again
+from zero when it sleeps or restarts.
+
+### With Google Cloud Run
+
+`deploy.sh` puts the app in Mumbai, wakes faster and keeps the daily total. It needs a Google Cloud project with billing
+turned on.
 
 1. Open [Cloud Shell](https://shell.cloud.google.com), a Terminal in your browser that is already signed in to Google.
 2. Run:
@@ -102,9 +121,8 @@ conversation. The API key stays on the server.
 It prints the public address at the end. To put a newer version online, run `git pull` and `bash deploy.sh your-project-id`
 again. It keeps the key.
 
-Visitors can talk for 5 minutes per chat and 120 minutes a day in total, and 4 people can talk at the same time. The
-next visitor is asked to try again in a few minutes, because Sarvam's basic plan allows 60 requests a minute. To change
-the limits, run it like this: `CHAT_MINUTES=8 DAILY_MINUTES=200 MAX_CHATS=12 bash deploy.sh your-project-id`. To take the website down, run
+To change the limits, run it like this:
+`CHAT_MINUTES=8 DAILY_MINUTES=200 MAX_CHATS=12 bash deploy.sh your-project-id`. To take the website down, run
 `gcloud run services delete uchaarit --region asia-south1 --project your-project-id`.
 
 ## Work on it
