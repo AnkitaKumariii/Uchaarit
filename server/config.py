@@ -65,7 +65,7 @@ class Settings:
     # this chance that it is there. Then the chance that they have added it, and the shortest answer to check.
     # See advice.py.
     sure_of_need: float = 0.7
-    surely_missing: float = 0.5  # In our tests, what was missing scored 0.33 or less, and what was there 0.75 or more.
+    surely_missing: float = 0.5  # In our tests, what was missing scored 0.49 or less, and what was there 0.65 or more.
     sure_of_added: float = 0.7
     advise_after_words: int = 4
 
