@@ -279,7 +279,7 @@ def test_a_known_phrase_is_corrected_without_the_model():
 def test_a_grammar_mistake_comes_before_a_known_phrase():
     coach = CoachWith(lambda answer: answer.replace("have went", "went"), chance=0.95)
     first, second = asyncio.run(coach.mistakes("", "I have went to Goa with my cousin sister last week"))
-    assert first.better == "I went to"
+    assert first.better == "I went"
     assert second.better == "cousin last"
 
 
