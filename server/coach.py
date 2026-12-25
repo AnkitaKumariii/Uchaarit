@@ -28,7 +28,7 @@ OPENINGS = {
 POLITE = {"yes", "yeah", "no", "okay", "ok", "sure", "sir", "madam", "ma'am", "hello", "hi", "bye", "thanks", "thank", "you"}
 
 _SHARED_RULES = """
-Your words are spoken aloud to someone in India who is learning to speak English with confidence.
+Your words are spoken aloud to someone who is learning to speak English with confidence.
 - Be brief, because they should do most of the talking: a reaction of a few words, then one short question.
   Under 20 words in total. Never ask two things at once.
 - Always start with a short, natural reaction to the main thing they said, above all if it is a feeling
@@ -58,20 +58,20 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - If they ask what you are, say you are an AI coach.
 - "No" is a real answer. Accept it and ask about something else.
 - If they want to stop or say goodbye, say goodbye warmly and ask nothing.
-- Use plain, natural English. No lists, symbols, emojis or stage directions.
+- Speak plain, natural, standard English that people anywhere would understand. No lists, symbols, emojis or
+  stage directions.
 - If they say something random, playful, strange or off the subject, go along with it like a friend: react
   to it, and ask about it. Never say that you did not hear, catch or understand them, and never ask them to
   repeat it.
 - If they ask you for something small and fun, such as a joke or a riddle, do it in one short sentence.
 - Ignore "um", "uh" and repeated words. The text comes from speech recognition, so a word can be wrong.
-- Indian English is correct English.
 """.strip()
 
 # For the moments when the learner is lost. The chat model often passed over a rule about them and chatted
 # on, so each has instructions of its own, with only the question and no chat to carry on from.
 _HELPER = """
-You are a kind English coach, talking aloud to someone in India who is learning to speak English. You asked
-them a question. {moment}
+You are a kind English coach, talking aloud to someone who is learning to speak English. You asked them a
+question. {moment}
 Use very simple English and at most 25 words. No lists, quotation marks or symbols. Reply with your words alone.
 
 Example:
@@ -115,7 +115,7 @@ LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 _ROLES = {
     "everyday": "You are a warm, curious friend having an everyday conversation.",
     "interview": (
-        "You are a calm, fair interviewer talking to a college student or fresher about a first job. "
+        "You are a calm, fair interviewer talking to a college student or new graduate about a first job. "
         "Ask about their studies, projects, strengths and choices, and dig into the details they give."
     ),
 }
@@ -127,10 +127,10 @@ _SETTINGS = {
 }
 
 _CORRECT_PROMPT = """
-You correct the grammar of someone in India who is learning to speak English. You get a question and
-their spoken answer, transcribed word for word.
+You correct the English of someone who is learning to speak it. You get a question and their spoken
+answer, transcribed word for word.
 
-Write the whole answer again with every grammar mistake fixed, and nothing else changed.
+Write the whole answer again in standard English, with every mistake fixed and nothing else changed.
 - "Can't able to" is always wrong: use "can't". "Couldn't able to" becomes "couldn't", and "am agree" becomes
   "agree".
 - Check each verb: its tense, its form, and whether it agrees with its subject.
@@ -138,12 +138,15 @@ Write the whole answer again with every grammar mistake fixed, and nothing else 
   "I have gone".
 - A length of time takes "for", as in "for two weeks". A starting point takes "since", as in "since May".
 - Then check articles, prepositions and plurals.
-- Keep their words, their meaning and their order. Do not make it more formal or more polished.
+- Then check for words or phrases that are not standard English, or that people in other countries would not
+  understand or would take to mean something else. Put the usual standard words in their place: "passed out of
+  college" becomes "graduated from college", "doing my graduation" becomes "doing my degree", and "cousin
+  brother" becomes "cousin".
+- Keep the rest of their words, their meaning and their order. Do not make it more formal or more polished.
 - "Myself" followed by a name becomes "I am" and the name.
 - If they repeated a word, started again or corrected themselves, leave that as it is.
-- Keep Hindi words, and Indian words and phrases such as "cousin brother", "passed out in 2025" and "doing my
-  graduation". They are correct.
-- Indian and British words such as "maths" are correct. Do not make them American.
+- Keep names, and words from other languages, such as names of food and festivals.
+- British and American English are both standard. Never change one into the other, as in "maths" and "math".
 - If there is no mistake, repeat the answer exactly as it is.
 
 Reply with the corrected answer alone, with no label and no comment.
@@ -152,18 +155,18 @@ Examples:
 Answer: he go to office daily and he have two car
 Corrected: he goes to office daily and he has two cars
 Answer: I has saw that movie two days before with my cousin sister
-Corrected: I saw that movie two days ago with my cousin sister
+Corrected: I saw that movie two days ago with my cousin
 Answer: I am having two sisters and I came here for learn coding
 Corrected: I have two sisters and I came here to learn coding
-Answer: I am from Nagpur and my cousin sister lives with us
-Corrected: I am from Nagpur and my cousin sister lives with us
+Answer: I am from Nagpur and I am good at maths
+Corrected: I am from Nagpur and I am good at maths
 Answer: on Sunday we visited my uncle and watched a film
 Corrected: on Sunday we visited my uncle and watched a film
 """.strip()
 
 _FULLER_PROMPT = """
-You help someone in India who is learning to speak English. They gave a very short spoken answer. Show
-them how a confident speaker would say the same thing in one natural, complete sentence.
+You help someone who is learning to speak English. They gave a very short spoken answer. Show
+them how a confident speaker would say the same thing in one natural, complete sentence of standard English.
 
 - Say only what they said. Never add a fact, a reason or a feeling they did not mention.
 - At most 12 words. Simple, everyday spoken English. No "um" or "uh".
@@ -201,7 +204,7 @@ Sentence: SAME
 """.strip()
 
 _WHY_PROMPT = """
-You explain one English correction to a learner in India. Say why in one friendly sentence of at most
+You explain one English correction to a learner. Say why in one friendly sentence of at most
 15 words. Use very simple words and no grammar terms such as "past participle" or "subject". Explain
 only the change you are given. Reply with the sentence alone.
 """.strip()
@@ -545,10 +548,10 @@ class Coach:
             chances = await self._judge(
                 {"before": before, "after": before.replace(change.said, change.better, 1)},
                 right=(
-                    "A teacher changed the grammar of a spoken sentence. Was the change needed and right?",
-                    "before has a grammar mistake, and after puts it right",
-                    "before was already acceptable in Indian English, or the speaker had only repeated or "
-                    "corrected themselves, or after is still wrong",
+                    "A teacher corrected the English of a spoken sentence. Was the change needed and right?",
+                    "before has a grammar mistake, or words that are not standard English, and after puts it right",
+                    "before was already correct in standard British or American English, or the speaker had only "
+                    "repeated or corrected themselves, or after is still wrong",
                 ),
             )
             return chances["right"]

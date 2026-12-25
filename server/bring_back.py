@@ -13,10 +13,10 @@ LONGEST = 100  # Letters. A page sends the phrase, so it could be anything.
 LONGEST_ALOUD = 10  # Words. A longer sentence is too much before a question.
 
 QUESTION_PROMPT = """
-You are an English coach in India. Last time, a learner made a mistake and learned the better way to say it. Write one
+You are an English coach. Last time, a learner made a mistake and learned the better way to say it. Write one
 new question that they will naturally answer with the same grammar or the same words, so that they practise it again.
 
-- At most 15 words, in simple spoken English.
+- At most 15 words, in simple, standard spoken English.
 - Start with what, how, who, where, which, why or tell me. Never ask a question that yes or no can answer.
 - Make it about a different event or thing from their sentence, but one that any student could talk about.
 - For a mistake in the past tense, ask about something finished. For one in the present, ask about daily life.

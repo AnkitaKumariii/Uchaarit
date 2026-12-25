@@ -47,7 +47,7 @@ RECENT = 5  # Reports that count when choosing what to practise.
 A_HABIT = 2  # This many of them must have the same kind of mistake.
 
 WHY_PROMPT = """
-You explain corrections to someone in India who is learning to speak English. For each numbered correction, write one
+You explain corrections to someone who is learning to speak English. For each numbered correction, write one
 line: its number, its kind and why it is right, with | between them.
 
 The kind is one of these words:
@@ -71,15 +71,14 @@ Reply:
 """.strip()
 
 STRONGER_PROMPT = """
-You help someone in India who is learning to speak English. You get a question and their spoken answer, transcribed word
+You help someone who is learning to speak English. You get a question and their spoken answer, transcribed word
 for word. {setting} Write how a confident speaker would give the same answer aloud.
 
 - Use only what they said. Never add a fact, a name, a number, a reason, a result or a feeling.
 - Go through their answer in order, one thought at a time. Keep each opinion or feeling with the thing they said it about.
 - Leave out repeated words and false starts. If you are not sure what a part means, leave it out too.
-- Correct the English, but keep it simple and spoken. Keep their own words where they are good.
+- Put it into correct, standard English, but keep it simple and spoken. Keep their own words where they are good.
 - At most 4 short sentences, and no longer than their answer.
-- Indian English is correct English.
 
 Reply with the answer alone.
 """.strip()

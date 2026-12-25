@@ -38,9 +38,9 @@ Ask about, in this order:
 
 Rules:
 - Each question is one sentence of at most 18 words, and asks only one thing.
-- They hear it once and answer aloud. Use simple words, and nothing that needs code, a sum or a screen.
+- They hear it once and answer aloud. Use simple words of standard English, and nothing that needs code, a sum or a screen.
 - Start with what, how, why, which, tell me or describe. Never ask one that yes or no can answer.
-- It must suit a fresher as well as someone with experience. Never assume that they have had a job.
+- It must suit a new graduate as well as someone with experience. Never assume that they have had a job.
 - Do not name a company. Do not ask about age, marriage, family, religion, caste, health or salary.
 - They have already been asked to tell you about themselves.
 """.strip()

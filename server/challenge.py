@@ -31,7 +31,7 @@ PARTS = {
 }
 
 BEST_SENTENCE = """
-You get numbered sentences from a short talk by someone in India who is learning to speak English. Which one is the
+You get numbered sentences from a short talk by someone who is learning to speak English. Which one is the
 strongest: clear, specific and about the topic? Reply with its number alone.
 """.strip()
 SHORTEST_BEST, LONGEST_BEST = 5, 35  # Words.

@@ -40,6 +40,7 @@ from .samples import (
     NOT_TYPED,
     OWN_LANGUAGE,
     OWN_LANGUAGE_MEANT,
+    PHRASES,
     RANDOM,
     SEEN,
     SHORT,
@@ -125,9 +126,14 @@ async def main(only: str) -> None:
         )
 
     async def improving() -> str:
-        samples = [(coach.opening, answer, wanted) for answer, wanted in SEEN + NEW] + SHORT
-        improved = await asyncio.gather(*(coach.improve(asked, answer) for asked, answer, _ in samples))
-        fixes = [fix for fix, _ in improved]
+        return await improved([(coach.opening, answer, wanted) for answer, wanted in SEEN + NEW] + SHORT)
+
+    async def standard() -> str:
+        return await improved([(coach.opening, answer, wanted) for answer, wanted in PHRASES])
+
+    async def improved(samples: list[tuple[str, str, str | None]]) -> str:
+        found = await asyncio.gather(*(coach.improve(asked, answer) for asked, answer, _ in samples))
+        fixes = [fix for fix, _ in found]
         results = []
         for (_, answer, wanted), fix in zip(samples, fixes):
             said = fix.better if fix else "SAME"
@@ -297,6 +303,7 @@ async def main(only: str) -> None:
         "Does it make sense? (Prism)": understanding,
         "Going along with something random": going_along,
         "Something better to say (105B)": improving,
+        "Phrases that are not standard English (105B)": standard,
         "Last time's phrase, in a new question (105B)": asking_again,
         "Last time's phrase, right this time? (Prism)": recalling,
         "Their own fix, right or not? (Prism)": trying,
