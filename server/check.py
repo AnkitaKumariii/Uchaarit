@@ -19,12 +19,13 @@ from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
 from .delivery import Word, measure
-from .interview import ROLES
+from .interview import ROLES, Interview
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
 from .questions import write_questions
 from .report import Report
 from .samples import (
+    A_SALES_INTERVIEW,
     ABOUT_THE_COACH,
     BRUSHED_OFF,
     CLEAR,
@@ -182,6 +183,27 @@ async def main(only: str) -> None:
             lines += [f"{role.name}, after {time.monotonic() - started:.1f}s:", *(f"      {q}" for q in questions)]
         return "\n      ".join(lines)
 
+    async def whole_interview() -> str:
+        """In writing, with two planned questions, so that it is short."""
+        role = ROLES["sales"]
+
+        async def write() -> list[str]:
+            return (await write_questions(role.job, role.field, role.subjects, client, settings))[:2]
+
+        interview = Interview(role, write, settings.last_question_at)
+        await interview.prepare(settings.max_session_seconds)
+        interviewer = Coach(client, settings, "interview", interview=interview)
+        interviewer.remember("assistant", interviewer.opening)
+        lines = []
+        for answer in A_SALES_INTERVIEW:
+            said = "".join([piece async for piece in interviewer.reply(answer)])
+            interviewer.remember("user", answer)
+            interviewer.remember("assistant", said)
+            lines.append(f"{answer}\n            {said}")
+            if interview.finished:
+                return "\n      ".join(lines)
+        raise RuntimeError("\n      ".join(["it did not come to an end", *lines]))
+
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
@@ -195,6 +217,7 @@ async def main(only: str) -> None:
         "Last time's phrase, right this time? (Prism)": recalling,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
         "Interview questions (Gemini or 105B)": interviewing,
+        "A short interview, from start to end": whole_interview,
     }
     report = Report("check")
     for name, check in checks.items():
