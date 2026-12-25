@@ -20,7 +20,7 @@ class Role:
     subjects: tuple[str, ...]  # Three are picked for each interview, so that no two are the same.
 
 
-# The page has a button for each, in web/src/Role.tsx.
+# The page has a button for each, in web/src/roles.ts.
 ROLES = {
     "software": Role(
         "Software developer",

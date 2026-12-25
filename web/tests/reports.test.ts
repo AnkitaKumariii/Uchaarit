@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { firstAndLatest, habits, IN_ONE_GO, learned, type Report, together, type Topic, usual } from '../src/progress.ts'
+import { alike, firstAndLatest, habits, IN_ONE_GO, learned, type Report, together, type Topic, usual } from '../src/reports.ts'
 
 function report(inOneGo: number, { words = 100, topics = [] as Topic[], recalled = '' } = {}): Report {
   return {
@@ -14,6 +14,7 @@ function report(inOneGo: number, { words = 100, topics = [] as Topic[], recalled
     stronger: null,
     advice: [],
     recalled,
+    challenge: null,
   }
 }
 
@@ -45,4 +46,13 @@ test('mistakes are counted beside how much was said', () => {
 
 test('a phrase they remembered twice is listed once', () => {
   assert.deepEqual(learned([report(5, { recalled: 'I went' }), report(5), report(5, { recalled: 'I went' })]), ['I went'])
+})
+
+test('chats and 45-second talks are never compared with each other', () => {
+  const take = { seconds: 40, speech: null, parts: null, covered: null }
+  const challenge = { topic: '', area: '', points: [], first: take, second: null, best_sentence: '' }
+  const [chat, talk] = [report(5), { ...report(12), challenge }]
+  assert.deepEqual(alike([talk, chat, chat]), [chat, chat])
+  assert.deepEqual(alike([talk, talk, chat]), [talk, talk])
+  assert.deepEqual(alike([talk]), [talk])
 })

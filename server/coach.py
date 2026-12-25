@@ -10,6 +10,7 @@ from sarvamai import AsyncSarvamAI
 from .advice import ADVICE, Advice
 from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chat_report import SAME_FACTS, STRONGER_PROMPT, WHY_PROMPT, Mistake, explained
+from .challenge import BEST_SENTENCE, PARTS, covers, sentences_of
 from .chatlog import note
 from .config import Settings
 from .fixes import LONGEST_SPOKEN, Change, Fix, changes, said_better, since_to_for, spelled_out, tidy, without_fillers
@@ -469,6 +470,27 @@ class Coach:
 
     async def chance_of_same_facts(self, question: str, answer: str, better: str) -> float:
         return (await self._judge({"question": question, "answer": answer, "better": better}, same=SAME_FACTS))["same"]
+
+    async def check_talk(self, topic: str, points: list[str], talk: str) -> tuple[list[str], list[int]]:
+        """Which parts of a good short talk it has, and which of the points it covers."""
+        parts, covered = await self.chances_in_talk(topic, points, talk)
+        note("TALK", f"parts: {parts}, points: {covered}")
+        enough = self._settings.sure_it_is_there
+        return [part for part, chance in parts.items() if chance >= enough], [n for n, c in enumerate(covered) if c >= enough]
+
+    async def chances_in_talk(self, topic: str, points: list[str], talk: str) -> tuple[dict[str, float], list[float]]:
+        asked = PARTS | {f"covers_{number}": covers(point) for number, point in enumerate(points)}
+        chances = await self._judge({"topic": topic, "talk": without_fillers(talk)}, **asked)
+        return {part: chances[part] for part in PARTS}, [chances[f"covers_{number}"] for number in range(len(points))]
+
+    async def best_sentence(self, topic: str, talk: str, mistakes: list[Fix]) -> str:
+        """In their own words. The model only gives its number, so it cannot change it. Empty if none stands out."""
+        found = sentences_of(talk, mistakes)
+        if len(found) < 2:
+            return ""  # "Your best sentence" means little when there is only one.
+        listed = "\n".join(f"{number}. {sentence}" for number, sentence in enumerate(found, 1))
+        chosen = re.match(r"\d+", await self._think(BEST_SENTENCE, f"Topic: {topic}\n{listed}", max_tokens=10))
+        return found[int(chosen[0]) - 1] if chosen and 1 <= int(chosen[0]) <= len(found) else ""
 
     async def mistake(self, question: str, answer: str) -> Fix | None:
         return next(iter(await self.mistakes(question, answer)), None)

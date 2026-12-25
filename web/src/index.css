@@ -211,6 +211,7 @@ header {
 .split {
   flex: 1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2.5rem;
 }
 
@@ -506,11 +507,129 @@ select {
   cursor: pointer;
 }
 
+/* The 45-second challenge */
+
+.today {
+  display: grid;
+  gap: 0.9rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 1.75rem;
+}
+
+.goals + .today {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.today h2 {
+  font-size: 1rem;
+}
+
+.today .question {
+  font-size: 1.75rem;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.today div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 2rem;
+}
+
+.topic {
+  font-size: clamp(2.2rem, 4vw, 3.4rem);
+}
+
+[aria-pressed='true'] {
+  color: var(--surface);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.own-area {
+  display: grid;
+  gap: 0.4rem;
+  width: min(100%, 24rem);
+}
+
+.own-area input {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.steps {
+  display: grid;
+  gap: 1.25rem;
+  padding-left: 1.5rem;
+  font-size: 1.1rem;
+}
+
+.steps ::marker {
+  color: var(--soft);
+}
+
+.steps li {
+  padding-left: 0.5rem;
+}
+
+.notes {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.notes ul {
+  display: grid;
+  gap: 0.6rem;
+  padding-left: 1.2rem;
+}
+
+.notes dl {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.notes dt {
+  color: var(--green);
+}
+
+.notes dd {
+  margin: 0;
+}
+
+.clock {
+  font-size: clamp(4.5rem, 14vw, 8rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tips {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  color: var(--soft);
+}
+
 /* The report and the progress page */
 
 .moment {
   display: grid;
   gap: 2rem;
+}
+
+.moment tbody th {
+  white-space: nowrap;
+}
+
+.moment .play {
+  padding: 0.5rem 0.8rem;
 }
 
 .moment h1 {

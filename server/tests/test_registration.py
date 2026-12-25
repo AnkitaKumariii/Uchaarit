@@ -260,3 +260,14 @@ async def test_a_chat_counts_once_they_answer_and_the_fourth_is_refused(accounts
 async def test_a_broken_query_is_reported_as_unavailable(accounts):
     with pytest.raises(Unavailable):
         await accounts._run("select nonsense")
+
+
+@needs_database
+async def test_a_report_saved_again_takes_the_place_of_the_first(accounts):
+    token = await accounts.sign_in("id-Asha", "Asha", "asha@example.com")
+    assert await accounts.find(token)
+    other, first = report("past"), report()
+    for saved in (other, first, first.model_copy(update={"recalled": "I went"})):
+        await accounts.save_report("id-Asha", saved)
+    kept = await accounts.reports("id-Asha")
+    assert [(r.made, r.recalled) for r in kept] == [(first.made, "I went"), (other.made, "")]

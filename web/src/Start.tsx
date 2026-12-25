@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { useAccount } from './account'
+import { SpeakToday } from './SpeakToday'
+import type { Topic } from './topics'
 import { Example } from './Example'
 import { freeChatsUsed, notNow, saidNotNow } from './freeChats'
 import { isNew, next, streak } from './memory'
@@ -17,9 +19,10 @@ type Props = {
   onNotNow: () => void
   onProgress: () => void
   onStart: (mode: Mode, options?: Options) => void
+  onChallenge: (topic?: Topic) => void
 }
 
-export function Start({ message, people, keeping, onNotNow, onProgress, onStart }: Props) {
+export function Start({ message, people, keeping, onNotNow, onProgress, onStart, onChallenge }: Props) {
   const { registration, account, watch } = people
   const [registering, setRegistering] = useState(keeping)
   const [pickingRole, setPickingRole] = useState(false)
@@ -89,6 +92,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart 
               <button onClick={() => setPickingRole(true)}>Job interview</button>
             </nav>
           )}
+          {canTalk && !registering && !pickingRole && <SpeakToday onChallenge={onChallenge} />}
           {offerToSave && (
             <section className="invite" aria-label="Save your streak">
               <p>Save your streak and your reports, and see how your English changes. It's free.</p>

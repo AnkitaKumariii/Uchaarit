@@ -1,18 +1,21 @@
 import type { ReactNode } from 'react'
+import { ChallengeTakes, KeyPoints } from './ChallengeReport'
 import { next } from './memory'
-import { dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './progress'
+import { dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './reports'
+import { partsOf } from './topics'
 
 type Props = {
   report: Made
   earlier: Made[] // Before this one, newest first.
   fresh?: boolean // It is the report of the chat that just ended.
   message?: string
+  audio?: (string | null)[] // The takes of a challenge that just ended.
   children: ReactNode // What they can do next.
 }
 
 /** What one chat showed: the best moment, every mistake, one answer said better, and how they spoke. */
-export function Report({ report, earlier, fresh, message, children }: Props) {
-  const { best, mistakes, stronger, advice, answers, speech } = report
+export function Report({ report, earlier, fresh, message, audio, children }: Props) {
+  const { best, mistakes, stronger, advice, answers, speech, challenge } = report
   const news = mistakes.filter((m) => !m.mentioned)
   const talkedAbout = mistakes.filter((m) => m.mentioned)
   const phrase = fresh ? next() : undefined
@@ -22,7 +25,7 @@ export function Report({ report, earlier, fresh, message, children }: Props) {
       <header>
         <p className="wordmark">Uchaarit</p>
         <p className="small">
-          {kindOf(report)}, {dayOf(report)}
+          {challenge ? challenge.area : kindOf(report)}, {dayOf(report)}
         </p>
       </header>
 
@@ -31,13 +34,33 @@ export function Report({ report, earlier, fresh, message, children }: Props) {
       <div className="split">
         <div className="panel">
           <div className="moment">
-            <h1>{best ? <Best best={best} /> : `You gave ${count(answers, 'answer')} in English.`}</h1>
-            {speech && <Speaking report={report} earlier={earlier} />}
+            {challenge && <p>{challenge.topic}</p>}
+            <h1>
+              {best ? (
+                <Best best={best} />
+              ) : challenge ? (
+                partsOf(challenge.second ?? challenge.first)
+              ) : (
+                `You gave ${count(answers, 'answer')} in English.`
+              )}
+            </h1>
+            {challenge ? (
+              <ChallengeTakes challenge={challenge} audio={audio} />
+            ) : (
+              speech && <Speaking report={report} earlier={earlier.filter((r) => !r.challenge)} />
+            )}
           </div>
         </div>
 
         <div className="findings">
-          {news.length > 0 && <Mistakes title="We also noticed" mistakes={news} />}
+          {challenge?.best_sentence && (
+            <section>
+              <h2>Your best sentence</h2>
+              <p className="better">{challenge.best_sentence}</p>
+            </section>
+          )}
+          {challenge && <KeyPoints challenge={challenge} />}
+          {news.length > 0 && <Mistakes title={challenge ? 'To say better' : 'We also noticed'} mistakes={news} />}
           {talkedAbout.length > 0 && <Mistakes title="You worked on" mistakes={talkedAbout} />}
           {!mistakes.length && <p>We found no mistake that we were sure of.</p>}
           {advice.length > 0 && (
@@ -55,8 +78,8 @@ export function Report({ report, earlier, fresh, message, children }: Props) {
           )}
           {stronger && (
             <section>
-              <h2>One answer, said better</h2>
-              <p className="small">{stronger.question}</p>
+              <h2>{challenge ? 'Your talk, said better' : 'One answer, said better'}</h2>
+              {!challenge && <p className="small">{stronger.question}</p>}
               <p className="better">{stronger.better}</p>
               <details>
                 <summary className="small">What you said</summary>

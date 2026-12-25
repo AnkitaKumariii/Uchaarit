@@ -1,3 +1,4 @@
+import type { Part } from './topics'
 import type { Mode } from './useConversation'
 
 /** What a report holds, and how one learner's reports compare with each other. Never with anyone else's.
@@ -17,9 +18,16 @@ export type Mistake = {
   fixed: boolean
 }
 
+export type ChallengeTake = {
+  seconds: number
+  speech: Speech | null
+  parts: Part[] | null // The ones it had. null if it could not be checked.
+  covered: number[] | null // Which of the points, counted from 0.
+}
+
 export type Report = {
   made: string
-  mode: Mode
+  mode: Mode | 'challenge'
   role: string
   answers: number
   speech: Speech | null
@@ -34,6 +42,14 @@ export type Report = {
   stronger: { question: string; said: string; better: string } | null
   advice: { question: string; advice: string }[]
   recalled: string
+  challenge: {
+    topic: string
+    area: string
+    points: string[]
+    first: ChallengeTake
+    second: ChallengeTake | null
+    best_sentence: string
+  } | null
 }
 
 export const TOPICS: Record<Topic, string> = {
@@ -59,9 +75,17 @@ export const MEASURES: Measure[] = [
   { name: 'Um and uh in 100 words', of: (s) => (100 * s.fillers) / Math.max(1, s.words) },
 ]
 
-export function kindOf({ mode, role }: Report): string {
+export function kindOf({ mode, role, challenge }: Report): string {
+  if (challenge) return `45 seconds: ${challenge.topic}`
   if (role) return `Interview: ${role}`
   return mode === 'interview' ? 'Job interview' : 'Everyday chat'
+}
+
+/** Only their chats, or only their 45-second talks: whichever they do more. People speak differently in the two,
+ *  so mixing them would show a change that is not there. */
+export function alike(reports: Report[]): Report[] {
+  const talks = reports.filter((r) => r.challenge)
+  return talks.length * 2 > reports.length ? talks : reports.filter((r) => !r.challenge)
 }
 
 export const dayOf = ({ made }: Report) =>

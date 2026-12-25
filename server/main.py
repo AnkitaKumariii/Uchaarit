@@ -14,8 +14,9 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
-from . import chatlog, registration
+from . import chatlog, registration, topics
 from .bring_back import Phrase, read_phrase
+from .challenge_session import ChallengeSession
 from .chat_report import practice
 from .coach import OPENINGS
 from .config import Settings
@@ -41,6 +42,7 @@ def create_app(
     limits = limits or Limits()
     app = FastAPI(title="Uchaarit", docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(registration.routes(people))
+    app.include_router(topics.routes(client, settings, gemini_key))
 
     @app.websocket("/talk/{mode}")
     async def talk(browser: WebSocket, mode: str) -> None:
@@ -82,6 +84,24 @@ def create_app(
         except Refused as refused:
             await browser.send_json({"type": "ended", "message": str(refused)})
             await browser.close()
+
+    @app.websocket("/challenge")
+    async def challenge(browser: WebSocket) -> None:
+        if not same_site(browser):
+            await browser.close(code=1008)
+            return
+        await browser.accept()
+        account = await people.for_chat(browser) if people else None
+        count = partial(people.count_chat, account) if account else None
+        keep_report = partial(people.keep_report, account) if account else None
+        try:
+            if account and not account.chats_left:
+                await browser.send_json({"type": "problem", "text": DAY_DONE})
+            else:
+                await ChallengeSession(browser, client, settings, limits, count, keep_report).run()
+            await browser.close()
+        except (WebSocketDisconnect, RuntimeError):
+            pass  # They left.
 
     if WEB_BUILD.exists():
         app.mount("/", StaticFiles(directory=WEB_BUILD, html=True))

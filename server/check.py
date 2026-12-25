@@ -37,20 +37,27 @@ from .samples import (
     LAST_TIME,
     MISTAKE_KINDS,
     NEW,
+    NOT_TYPED,
     OWN_LANGUAGE,
     OWN_LANGUAGE_MEANT,
     RANDOM,
     SEEN,
     SHORT,
+    TALKS,
     TRIES,
     TURNS,
+    TYPED,
     WHOLE_ANSWERS,
 )
 from .session import describe
 from .sound import to_16k
+from .topic_list import EASY, HARD, MEDIUM
+from .topics import LISTED, NotAnArea, Topic
+from .topics import write as write_topic
 from .turns import breaks_off
 from .voice import speak
 
+LEVELS = (EASY, MEDIUM, HARD)
 SENTENCE = "Um, yesterday I have went to, uh, my college. Then I was meeting my friends."
 
 
@@ -250,6 +257,37 @@ async def main(only: str) -> None:
             results.append(((chance >= wanted) == same, text, f"{chance:.2f}, should be {'the same facts' if same else 'changed facts'}"))
         return score(results)
 
+    async def talks() -> str:
+        async def chances(topic: Topic, talk: str):
+            return await coach.chances_in_talk(topic.text, topic.points, talk)
+
+        found = await asyncio.gather(*(chances(LISTED[name], talk) for name, talk, _, _ in TALKS))
+        results = []
+        for (name, talk, parts, covered), (had, points) in zip(TALKS, found):
+            got = had | dict(enumerate(points))
+            for part, chance in got.items():
+                right = (chance >= settings.sure_it_is_there) == (part in parts or part in covered)
+                results.append((right, f"{name}, {part}", f"{chance:.2f}, should be {'there' if part in parts or part in covered else 'missing'}"))
+        lines = []
+        for name, talk, _, _ in TALKS:
+            mistakes = await coach.mistakes(LISTED[name].text, talk)
+            best = await coach.best_sentence(LISTED[name].text, talk, mistakes)
+            lines.append((True, f"best: {best or 'none'}", "; ".join(f"{m.said} -> {m.better}" for m in mistakes) or "no mistakes"))
+        return score(results + lines)
+
+    async def typed_topics() -> str:
+        key = os.getenv("GEMINI_API_KEY", "").strip()
+
+        async def topic(area: str, level: str) -> tuple[bool, str, str]:
+            try:
+                made = await write_topic(area, level, "", client, settings, key)
+            except NotAnArea:
+                return area in NOT_TYPED, area, "refused"
+            # Without words, it is one of the topics that are always here.
+            return area in TYPED and bool(made.words), f"{area}, {level}", f"{made.text} {made.points} {made.words}"
+
+        return score(await asyncio.gather(*(topic(a, LEVELS[n % 3]) for n, a in enumerate(TYPED + NOT_TYPED))))
+
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
@@ -265,6 +303,8 @@ async def main(only: str) -> None:
         "What is missing from an interview answer? (Prism)": advising,
         "In the report: kinds of mistakes, and why (105B)": explaining,
         "In the report: an answer said better (105B, Prism)": stronger,
+        "45-second talk: parts, points, mistakes, best sentence (Prism, 105B)": talks,
+        "45-second talk: topics for typed subjects (Gemini or 105B)": typed_topics,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
         "Interview questions (Gemini or 105B)": interviewing,
         "A short interview, from start to end": whole_interview,

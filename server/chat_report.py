@@ -31,7 +31,7 @@ FEWEST_WORDS = 8  # A shorter answer is not worth a stronger version.
 MOST_WORDS = 150
 MANY_PAUSES = 2
 
-# The kinds of mistakes, and the questions that make someone use that grammar. The page names them in web/src/progress.ts.
+# The kinds of mistakes, and the questions that make someone use that grammar. The page names them in web/src/reports.ts.
 TOPICS = {
     "past": "something that is finished, such as last weekend or their school days",
     "agreement": "a friend or relative, and what that person does",
@@ -135,9 +135,30 @@ class Advice(BaseModel):
     advice: Text
 
 
+Part = Literal["point", "reason", "example", "ending"]
+
+
+class ChallengeTake(BaseModel):
+    """One time they spoke for 45 seconds. See challenge.py."""
+
+    seconds: Count  # From the first word to the last.
+    speech: Speech | None
+    parts: Annotated[list[Part], Field(max_length=4)] | None  # The ones it had. None if it could not be checked.
+    covered: Annotated[list[Count], Field(max_length=3)] | None  # Which of the points below, counted from 0.
+
+
+class Challenge(BaseModel):
+    topic: Text
+    area: Text
+    points: Annotated[list[Text], Field(max_length=3)]
+    first: ChallengeTake
+    second: ChallengeTake | None = None
+    best_sentence: Text = ""  # Their own words.
+
+
 class Report(BaseModel):
     made: AwareDatetime
-    mode: Literal["everyday", "interview"]
+    mode: Literal["everyday", "interview", "challenge"]
     role: Annotated[str, Field(max_length=100)] = ""  # The job, in a mock interview.
     answers: Count
     speech: Speech | None
@@ -146,6 +167,7 @@ class Report(BaseModel):
     stronger: Stronger | None = None
     advice: Annotated[list[Advice], Field(max_length=20)] = []
     recalled: Text = ""  # The phrase from an earlier chat that they got right.
+    challenge: Challenge | None = None  # Only after the 45-second challenge.
 
 
 def asked_in(coach_words: str) -> str:
@@ -170,12 +192,12 @@ async def write(coach: Coach, answers: list[Answer], mode: str, role: str = "", 
     )
     # Each part can fail alone, and the rest of the report is still true.
     explained, stronger = await asyncio.gather(
-        _or_nothing(coach.explain_all(report.mistakes)), _or_nothing(make_stronger(coach, answers))
+        or_nothing(coach.explain_all(report.mistakes)), or_nothing(make_stronger(coach, answers))
     )
     return report.model_copy(update={"mistakes": explained or report.mistakes, "stronger": stronger})
 
 
-async def _or_nothing(work):
+async def or_nothing(work):
     try:
         return await asyncio.wait_for(work, WAIT_FOR_COACH)
     except Exception as error:
