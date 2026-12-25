@@ -34,7 +34,7 @@ from .config import Settings
 from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, ask_for_second_take, compare
 from .fixes import Fix, tidy, used
-from .interview import ROLES, Interview
+from .interview import GOODBYE, ROLES, Interview
 from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate
 from .turns import TurnTaker
@@ -415,9 +415,6 @@ class Session:
                     say_first=correction,
                     not_before=self._take_a_breath(answer),
                 )
-            if self._interview and self._interview.finished and answer in self._answers:
-                self._last_words = INTERVIEW_OVER
-                self._over.set()
         finally:
             if answer not in self._answers:  # They carried on, so this was not their whole answer.
                 fixing.cancel()
@@ -747,6 +744,10 @@ class Session:
         await self._send(type="coach", text="".join(spoken).strip())
         await self._send(type="audio_end")
         await self._wait_for_playback(started, audio_bytes)
+        if self._interview and "".join(spoken).strip().endswith(GOODBYE):
+            self._last_words = INTERVIEW_OVER
+            self._over.set()
+            return
         await self._set_state(LISTENING)
         if self._speech_started_at:
             self._turns.speech_started()

@@ -21,7 +21,7 @@ from .coach import Coach
 from .config import Settings
 from .delivery import Word, measure
 from .chat_report import Mistake
-from .interview import ROLES, Interview
+from .interview import GOODBYE, ROLES, Interview
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
 from .questions import write_questions
@@ -227,7 +227,7 @@ async def main(only: str) -> None:
             interviewer.remember("user", answer)
             interviewer.remember("assistant", said)
             lines.append(f"{answer}\n            {said}")
-            if interview.finished:
+            if said.endswith(GOODBYE):
                 return "\n      ".join(lines)
         raise RuntimeError("\n      ".join(["it did not come to an end", *lines]))
 

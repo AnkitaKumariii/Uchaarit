@@ -8,7 +8,6 @@ import asyncio
 import base64
 import json
 import math
-import re
 from array import array
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -114,9 +113,7 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         if app.state.fail_chat:
             return StreamingResponse(iter(["busy"]), status_code=400)
         if body.get("stream"):
-            asked_to = re.search(r"in the same words:\n(.+)", body["messages"][0]["content"])
-            words = f"I see. {asked_to[1]}" if asked_to else reply
-            return StreamingResponse(stream_words(words, app), media_type="text/event-stream")
+            return StreamingResponse(stream_words(reply, app), media_type="text/event-stream")
         asked = body["messages"][-1]["content"]
         if body["messages"][0]["content"].startswith("You explain corrections"):
             content = '1 | past | Yesterday is finished, so we say "I went".'
@@ -125,6 +122,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         elif body["messages"][0]["content"].startswith("You prepare mock interviews"):
             await asyncio.sleep(app.state.questions_delay)
             content = "\n".join(f"{i}. {question}" for i, question in enumerate(QUESTIONS, 1))
+        elif body["messages"][0]["content"].startswith("You are a calm, fair interviewer"):
+            content = "I see. What was that like?"
         elif "Translation: " in asked:
             content = "I was sick, so I could not go."
         elif "They said: " in asked and "\nBetter: " in asked:
