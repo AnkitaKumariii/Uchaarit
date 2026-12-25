@@ -137,7 +137,7 @@ Without these steps, everything stays open to everyone.
 
 1. In [Supabase](https://supabase.com/dashboard), make a free project in Singapore, near the Render app. Use a database
    password with only letters and numbers. Choose **Connect**, then **Session pooler**, copy the address and put your
-   password in it.
+   password in place of `[YOUR-PASSWORD]`, without the brackets.
 2. In [Google Cloud](https://console.cloud.google.com/auth/clients), set up the sign-in screen for **External** users and
    publish it. Then create a client of the type **Web application**, with your website's address, such as
    `https://uchaarit.onrender.com`, under **Authorized JavaScript origins**. Copy its client ID.

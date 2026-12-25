@@ -10,7 +10,7 @@ from datetime import date
 import httpx
 import pytest
 
-from server.accounts import Accounts, Unavailable
+from server.accounts import BAD_ADDRESS, Accounts, Unavailable
 from server.main import create_app
 from server.registration import DAY_DONE, Person, Registration, from_environment
 from server.tests.test_conversation import conversation
@@ -74,6 +74,15 @@ async def test_without_the_database_registration_is_off_and_the_page_is_told():
         assert (await browser.get("/account")).json() == {"registration": None, "account": None}
         answer = await browser.post("/account", json={"credential": "google:Asha", "adult": True})
         assert answer.status_code == 503
+
+
+@pytest.mark.parametrize("password", ["[YOUR-PASSWORD]", "[abc]", "a#b", "a/b", "a?b"])
+async def test_a_badly_pasted_address_turns_registration_off_without_logging_the_password(password, caplog):
+    accounts = Accounts(f"postgresql://postgres:{password}@db.invalid:5432/postgres")
+    async with page(accounts) as browser:
+        assert (await browser.get("/account")).json() == {"registration": None, "account": None}
+    assert BAD_ADDRESS in caplog.text
+    assert "db.invalid" not in caplog.text
 
 
 async def test_without_the_database_people_can_still_talk():

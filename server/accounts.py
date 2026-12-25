@@ -18,6 +18,10 @@ from .limits import today_in_india
 CHATS_A_DAY = 3
 SIGNED_IN_DAYS = 90
 PATIENCE = 5  # Seconds to wait for the database.
+BAD_ADDRESS = (
+    "DATABASE_URL is not a database address. Put the password in place of [YOUR-PASSWORD], without the brackets. "
+    "It must have only letters and numbers."
+)
 
 # Supabase also offers tables to the web by itself. Row level security with no rules turns that off, and this server
 # still gets in, because it owns the tables.
@@ -117,7 +121,7 @@ class Accounts:
         """Connects when it is first needed, so that the website starts even if the database is down."""
         async with self._connecting:
             if self._pool is None:
-                pool = await asyncpg.create_pool(
+                pool = asyncpg.create_pool(
                     self._url,
                     min_size=0,
                     max_size=5,
@@ -126,7 +130,10 @@ class Accounts:
                     statement_cache_size=0,  # Database addresses that go through a pooler can need this.
                 )
                 try:
+                    await pool
                     await pool.execute(TABLES)
+                except ValueError:  # Its text can hold a piece of the password, so it must not reach the log.
+                    raise Unavailable(BAD_ADDRESS) from None
                 except BaseException:
                     pool.terminate()
                     raise
