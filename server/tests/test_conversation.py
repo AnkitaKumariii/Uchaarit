@@ -18,6 +18,7 @@ from server.main import create_app
 from server.tests.fake_sarvam import create_fake
 
 SETTINGS = Settings(
+    ask_first=False,  # test_nudge.py has the tests with it.
     silence_ms=200,
     patience=Patience(breath=0.1, wait_if_unsure=0.3, wait_if_unfinished=2.0, wait_if_broken_off=2.0, hint_mid_answer=0.3, hint_before_answer=5),
 )

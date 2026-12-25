@@ -59,6 +59,14 @@ class Settings:
     # but it missed one right answer in six.
     sure_of_recall: float = 0.8
 
+    # Ask them to put a mistake right themselves before they hear the answer. See nudge.py.
+    ask_first: bool = True
+
+    # How sure Prism must be that something is missing from an interview answer, and how long the answer must be.
+    # See advice.py. Not yet tuned with real answers.
+    sure_of_advice: float = 0.8
+    advise_after_words: int = 4
+
     # An answer of this many words or fewer also gets a fuller way to say it. Longer ones are
     # usually whole sentences already.
     short_answer: int = 3

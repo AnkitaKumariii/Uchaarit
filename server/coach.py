@@ -7,11 +7,12 @@ from collections.abc import AsyncIterator
 
 from sarvamai import AsyncSarvamAI
 
+from .advice import ADDED, ADVICE, Advice
 from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, contains, since_to_for, spelled_out, tidy, without_fillers
-from .interview import WAIT, Interview
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, said_better, since_to_for, spelled_out, tidy, without_fillers
+from .interview import LAST_WORDS, REACTION, WAIT, Interview, Move
 from .own_language import SIMPLE_PROMPT, to_simplify
 
 log = logging.getLogger(__name__)
@@ -242,14 +243,26 @@ class Coach:
 
     async def got_right(self, phrase: Phrase, answer: str) -> bool:
         """Did they say it the better way this time, in the same words or in others?"""
-        if contains(answer, phrase.said):
-            return False
-        if contains(answer, phrase.better):
-            return True
+        if (certain := said_better(phrase.said, phrase.better, answer)) is not None:
+            return certain
         state = {"mistake": phrase.said, "better": phrase.better, "new_answer": tidy(answer)}
         chance = (await self._judge(state, right=GOT_IT_RIGHT))["right"]
         note("RECALL", f'chance they got "{phrase.better}" right: {chance:.2f}')
         return chance >= self._settings.sure_of_recall
+
+    async def advise(self, question: str, answer: str) -> Advice | None:
+        """What is missing from an interview answer, apart from its grammar."""
+        if len(tidy(answer).split()) < self._settings.advise_after_words or not await self.worth_repeating(answer):
+            return None
+        missing = {name: advice.missing for name, advice in ADVICE.items()}
+        chances = await self._judge({"question": question, "answer": without_fillers(answer)}, **missing)
+        note("ADVICE", ", ".join(f"{name} missing: {chance:.2f}" for name, chance in chances.items()))
+        return next((ADVICE[name] for name in ADVICE if chances[name] >= self._settings.sure_of_advice), None)
+
+    async def added(self, advice: Advice, answer: str) -> bool:
+        """Did they add what the advice asked for?"""
+        state = {"asked_for": advice.asks, "new_answer": without_fillers(answer)}
+        return (await self._judge(state, added=ADDED))["added"] >= self._settings.sure_of_advice
 
     def forget_last_exchange(self) -> None:
         """The last answer was not over, so it and the reply to it never happened."""
@@ -276,7 +289,12 @@ class Coach:
         if self._interview:
             if self._interview.must_wait(self._history):
                 yield f"{WAIT} "
-            system += f"\n\n{await self._interview.next_move(self._history)}"
+            move = await self._interview.next_move(self._history)
+            if move.says:
+                yield f"{await self._reaction(move, answer)} "
+                yield move.says
+                return
+            system += f"\n\n{move.follow_up}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
@@ -292,6 +310,20 @@ class Coach:
         words = (chunk.choices[0].delta.content or "" async for chunk in stream if chunk.choices)
         async for piece in without_brush_off(words):
             yield piece
+
+    async def _reaction(self, move: Move, answer: str) -> str:
+        """A few words about their answer, or about all of them at the end. Never a question."""
+        try:
+            if move.is_goodbye:
+                answers = [m["content"] for m in self._recent_history() if m["role"] == "user"]
+                said = await self._think(LAST_WORDS, "They said:\n" + "\n".join([*answers, answer]), max_tokens=60)
+            else:
+                said = await self._think(REACTION, _asked(self.last_question, answer), max_tokens=60)
+        except Exception as error:  # The question matters more than the reaction.
+            log.warning("No reaction (%s).", type(error).__name__)
+            said = ""
+        sentences = re.findall(r"[^.!?]+[.!?]", said)
+        return " ".join(s.strip() for s in sentences if not s.endswith("?")) or "Thank you."
 
     def _help_if_lost(self, answer: str) -> tuple[str, str] | None:
         """The instructions for this moment, and the question it is about."""

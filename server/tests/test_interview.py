@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from server import questions
 from server.config import Settings
-from server.interview import ROLES, WAIT, Interview
+from server.interview import GOODBYE, LAST_ONE, ROLES, WAIT, Interview
 from server.questions import ENOUGH, usable, write_questions
 from server.session import INTERVIEW_OVER
 from server.tests.fake_sarvam import QUESTIONS
@@ -29,18 +29,18 @@ async def test_a_whole_interview():
     async with conversation(script, mode="interview", role="sales") as (browser, sarvam):
         ready = await answer(browser)
         ready = await browser.until(after=ready, type="coach", text=FOLLOW_UP)
-        for question in QUESTIONS:
+        for question in QUESTIONS[:-1]:
             ready = await answer(browser, after=ready)
             ready = await browser.until(after=ready, type="coach", text=f"I see. {question}")
-            if question != QUESTIONS[-1]:
-                ready = await answer(browser, after=ready)
-                ready = await browser.until(after=ready, type="coach", text=FOLLOW_UP)
-        assert "this is the last question" in talks(sarvam)[-1]
-        assert not any("this is the last question" in talk for talk in talks(sarvam)[:-1])
-        await answer(browser, after=ready)
-        await browser.until(after=ready, type="ended", message=INTERVIEW_OVER)
-        assert "interview is over" in talks(sarvam)[-1]
+            ready = await answer(browser, after=ready)
+            ready = await browser.until(after=ready, type="coach", text=FOLLOW_UP)
+        ready = await answer(browser, after=ready)
+        ready = await browser.until(after=ready, type="coach", text=f"I see. {LAST_ONE} {QUESTIONS[-1]}")
+        assert len(talks(sarvam)) == len(QUESTIONS)  # The model only asks the follow-ups.
         assert all(SALES.job in talk for talk in talks(sarvam))
+        await answer(browser, after=ready)
+        goodbye = await browser.until(after=ready, type="coach", text=f"I see. {GOODBYE}")
+        await browser.until(after=goodbye, type="ended", message=INTERVIEW_OVER)
 
 
 async def test_the_coach_asks_for_a_moment_when_the_questions_are_late():
@@ -54,10 +54,9 @@ async def test_the_coach_asks_for_a_moment_when_the_questions_are_late():
 
 async def test_a_short_interview_goes_straight_to_the_last_question():
     settings = Settings(silence_ms=200, patience=SETTINGS.patience, max_session_seconds=60)
-    async with conversation(["I am from Pune."], settings, mode="interview", role="sales") as (browser, sarvam):
+    async with conversation(["I am from Pune."], settings, mode="interview", role="sales") as (browser, _):
         ready = await answer(browser)
-        await browser.until(after=ready, type="coach", text=f"I see. {QUESTIONS[0]}")
-        assert "this is the last question" in talks(sarvam)[-1]
+        await browser.until(after=ready, type="coach", text=f"I see. {LAST_ONE} {QUESTIONS[0]}")
 
 
 @pytest.mark.parametrize("mode, role", [("interview", "astronaut"), ("everyday", "sales"), ("interview", None)])
@@ -84,7 +83,7 @@ async def test_a_reply_that_was_thrown_away_changes_nothing():
     assert first == await interview.next_move(history)
     history += [{"role": "user", "content": "I am from Pune."}, {"role": "assistant", "content": FOLLOW_UP}]
     asked = await interview.next_move(history)
-    assert QUESTIONS[0] in asked and asked == await interview.next_move(history)
+    assert asked.says == QUESTIONS[0] and asked == await interview.next_move(history)
     assert first == await interview.next_move(history[:1])  # The answer was not over, so it was taken back.
 
 

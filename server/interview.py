@@ -9,10 +9,6 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from .fixes import tidy
-
-SAME_QUESTION = 0.6  # How many of its words the coach must have said for a question to count as asked.
-
 WAIT = "Give me a moment while I get your next question ready."
 
 
@@ -103,15 +99,43 @@ _FOLLOW_UP = """
 Now react in a few words, then ask one follow-up question about what they just said, as an interviewer for {job}
 would: how they did it, what they did themselves, what came of it, or why. Do not start a new subject.
 """.strip()
-_NEXT = """
-Now react in a few words, then {move}, in the same words:
-{question}
-Ask nothing else. The question may take you over 20 words. If they asked you something, answer that first in a few words.
+
+# The planned questions and the goodbye are spoken by the app itself. When the chat model was told to say them, it
+# often chatted on instead, and the interview never ended. The model only writes the words before them.
+REACTION = """
+You are a calm, fair interviewer, talking aloud to a job seeker in India who is learning to speak English. They have
+just answered you. Write only your short reaction, before you move on to your next question.
+
+- One sentence of at most 10 words, in simple spoken English, about the main thing they said.
+- Never ask anything, and never mention the next question.
+- Do not correct their English. Do not praise something they did not say.
+- If they asked you something, answer it instead, honestly and in a few words. You are an AI interviewer for practice.
+
+Reply with the sentence alone.
 """.strip()
-_GOODBYE = """
-The interview is over now. Thank them, name one thing they said that came across well, and wish them luck. Use at most
-30 words. Praise only what they really said. If they asked you something, answer it briefly. Ask nothing.
+LAST_WORDS = """
+You are a calm, fair interviewer in a practice interview, talking aloud to a job seeker in India who is learning to
+speak English. The interview is over. You get everything they said. Name the one thing that came across best.
+
+- One sentence of at most 20 words, in simple spoken English, starting with: I liked how you
+- Only something they really said. Never ask anything, and do not correct their English.
+
+Reply with the sentence alone.
 """.strip()
+LAST_ONE = "Here is my last question."
+GOODBYE = "That's the end of the interview. Thank you, and good luck!"
+
+
+@dataclass(frozen=True)
+class Move:
+    """What the interviewer does about an answer: a follow-up, a planned question, or a goodbye."""
+
+    follow_up: str = ""  # Instructions for the chat model.
+    says: str = ""  # Words to say as they are, after a reaction.
+
+    @property
+    def is_goodbye(self) -> bool:
+        return self.says == GOODBYE
 
 
 class Interview:
@@ -122,13 +146,11 @@ class Interview:
             "Hello, thanks for coming in. Give me a moment to get your questions ready. "
             "While I do that, tell me a little about yourself."
         )
-        self.finished = False  # The reply being prepared says goodbye.
         self._write = write
         self._last_question_at = last_question_at
         self._ends = float("inf")
         self._questions: list[str] = []
         self._ready = asyncio.Event()
-        self._last = ""  # The question that was chosen to be the last.
 
     async def prepare(self, seconds: float) -> None:
         """Get the questions, while the learner answers the first one. The interview may last this many seconds."""
@@ -145,27 +167,19 @@ class Interview:
     def _ending(self) -> bool:
         return self._ends - time.monotonic() < self._last_question_at
 
-    async def next_move(self, history: list[dict]) -> str:
-        """What the coach should do about the answer it just got, which is not in the history yet."""
-        self.finished = False
-        since = self._answered_since(history)
-        ending = self._ending
-        if self._last and self._asked(self._last, history):
-            self.finished = True
-            return _GOODBYE
-        if since == 0 and not ending:
-            return _FOLLOW_UP.format(job=self.role.job)
-
+    async def next_move(self, history: list[dict]) -> Move:
+        """What to do about the answer they just gave, which is not in the history yet."""
+        if _said(LAST_ONE, history):
+            return Move(says=GOODBYE)
+        follow_up = Move(follow_up=_FOLLOW_UP.format(job=self.role.job))
+        if self._answered_since(history) == 0 and not self._ending:
+            return follow_up
         await self._ready.wait()
-        left = [q for q in self._questions if not self._asked(q, history)]
+        left = [question for question in self._questions if not _said(question, history)]
         if not left:
-            if ending:
-                self.finished = True
-                return _GOODBYE
-            return _FOLLOW_UP.format(job=self.role.job)
-        self._last = left[0] if ending or len(left) == 1 else ""
-        move = "say that this is the last question, and ask it" if self._last else "ask this question"
-        return _NEXT.format(move=move, question=left[0])
+            return Move(says=GOODBYE)
+        is_last = self._ending or len(left) == 1
+        return Move(says=f"{LAST_ONE} {left[0]}" if is_last else left[0])
 
     def _answered_since(self, history: list[dict]) -> int:
         """How many answers they have given since the opening or the last planned question."""
@@ -173,16 +187,10 @@ class Interview:
         for message in reversed(history):
             if message["role"] == "user":
                 answers += 1
-            elif any(_says(message["content"], question) for question in self._questions):
+            elif any(question in message["content"] for question in self._questions):
                 break
         return answers
 
-    @staticmethod
-    def _asked(question: str, history: list[dict]) -> bool:
-        return any(m["role"] == "assistant" and _says(m["content"], question) for m in history)
 
-
-def _says(text: str, question: str) -> bool:
-    """The model may change a word or two."""
-    said, words = set(tidy(text).lower().split()), set(tidy(question).lower().split())
-    return len(words & said) >= SAME_QUESTION * len(words)
+def _said(words: str, history: list[dict]) -> bool:
+    return any(m["role"] == "assistant" and words in m["content"] for m in history)
