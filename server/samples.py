@@ -177,6 +177,12 @@ INTERVIEW_ANSWERS = [
     ("What is your biggest strength?", "I am patient. Last year I taught my cousin maths every day and he passed", None),
     ("To start, tell me a little about yourself.", "My name is Ravi, I am from Nagpur and I am studying computer science", None),
     ("Why do you want this job?", "I want to learn how a big company works, and your office is near my home", None),
+    # The rest were added after the wording was settled, to show how it does on unfamiliar answers.
+    ("Tell me about a time you worked in a team.", "For the college fest we collected money from shops and we booked the band", "own_part"),
+    ("What are you good at?", "My communication is very good and I can handle pressure", "example"),
+    ("Tell me about a challenge you faced.", "Many students were not getting the notes so I made a WhatsApp group and I shared them daily", "result"),
+    ("Tell me about your internship.", "I tested the payment page and found four bugs, so refunds went down by half", None),
+    ("How did you hear about us?", "My senior works here and she told me about the opening", None),
     ("Where do you see yourself in five years?", "I want to become a data analyst and move to Pune", None),
 ]
 
