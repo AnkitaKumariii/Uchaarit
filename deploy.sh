@@ -14,6 +14,7 @@ secret=sarvam-api-key
 bucket="$project-uchaarit-usage"
 chat_minutes="${CHAT_MINUTES:-5}"
 daily_minutes="${DAILY_MINUTES:-120}"
+max_chats="${MAX_CHATS:-4}"  # About what Sarvam's basic plan can take: 60 requests a minute.
 export CLOUDSDK_CORE_PROJECT="$project"
 
 echo "Turning on the Google Cloud services it needs..."
@@ -52,14 +53,14 @@ retry gcloud storage buckets add-iam-policy-binding "gs://$bucket" --member "ser
 retry gcloud projects add-iam-policy-binding "$project" --member "serviceAccount:$builder" --role roles/run.builder --condition None
 
 echo "Building the app and putting it online. This takes a few minutes..."
-# One instance only: the daily limit is counted inside it.
+# One instance only: the limits are counted inside it.
 gcloud run deploy "$name" --source . --region "$region" --quiet \
   --service-account "$app" \
   --no-invoker-iam-check \
   --execution-environment gen2 \
   --cpu 1 --memory 512Mi --min-instances 0 --max-instances 1 --concurrency 200 --timeout 3600 \
   --set-secrets "SARVAM_API_KEY=$secret:latest" \
-  --set-env-vars "CHAT_MINUTES=$chat_minutes,DAILY_MINUTES=$daily_minutes,USAGE_FILE=/usage/today.json" \
+  --set-env-vars "CHAT_MINUTES=$chat_minutes,DAILY_MINUTES=$daily_minutes,MAX_CHATS=$max_chats,USAGE_FILE=/usage/today.json" \
   --clear-volumes --clear-volume-mounts \
   --add-volume "name=usage,type=cloud-storage,bucket=$bucket" \
   --add-volume-mount "volume=usage,mount-path=/usage" ||
