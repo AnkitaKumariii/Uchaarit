@@ -33,11 +33,14 @@ from .config import Settings
 from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, ask_for_second_take, compare
 from .fixes import Fix, tidy, used
+from .interview import ROLES, Interview
 from .own_language import LANGUAGES, Language, translate
 from .turns import TurnTaker
 from .voice import ahead, speak
 
 log = logging.getLogger(__name__)
+
+INTERVIEW_OVER = "That was your interview. Well done!"
 
 LISTENING, THINKING, SPEAKING = "listening", "thinking", "speaking"
 
@@ -79,11 +82,16 @@ class Session:
         phrase: Phrase | None = None,
         first: FirstQuestion | None = None,
         on_first_answer: Callable[[], Awaitable[None]] | None = None,
+        interview: Interview | None = None,
     ):
         self._browser = browser
         self._client = client
         self._settings = settings
-        self._coach = Coach(client, settings, mode, first.opening if first else opening, first.about if first else "")
+        self._interview = interview  # None unless they picked a job.
+        self._role = interview.role.name if interview and interview.role is not ROLES["any"] else ""
+        self._coach = Coach(
+            client, settings, mode, first.opening if first else opening, first.about if first else "", interview
+        )
         self._turns = TurnTaker(
             settings.patience,
             chance_finished=self._chance_finished,
@@ -136,6 +144,8 @@ class Session:
             ) as ears:
                 note("CHAT", "connected to Sarvam listening")
                 self._ears = ears
+                if self._interview:
+                    self._in_background(self._interview.prepare(s.max_session_seconds))
                 self._speech = asyncio.create_task(self._open_conversation())
                 await self._until_first_ends(
                     self._read_browser(ears), self._read_transcripts(ears), self._time_limit(), self._over.wait()
@@ -331,6 +341,9 @@ class Session:
                     say_first=correction,
                     not_before=self._take_a_breath(answer),
                 )
+            if self._interview and self._interview.finished and answer in self._answers:
+                await self._send(type="ended", message=INTERVIEW_OVER)
+                self._over.set()
         finally:
             if answer not in self._answers:  # They carried on, so this was not their whole answer.
                 fixing.cancel()

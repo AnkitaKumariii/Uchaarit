@@ -11,6 +11,7 @@ from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chatlog import note
 from .config import Settings
 from .fixes import LONGEST_SPOKEN, Change, Fix, changes, contains, since_to_for, spelled_out, tidy, without_fillers
+from .interview import WAIT, Interview
 from .own_language import SIMPLE_PROMPT, to_simplify
 
 log = logging.getLogger(__name__)
@@ -204,14 +205,24 @@ only the change you are given. Reply with the sentence alone.
 
 
 class Coach:
-    def __init__(self, client: AsyncSarvamAI, settings: Settings, mode: str, opening: str = "", about: str = ""):
+    def __init__(
+        self,
+        client: AsyncSarvamAI,
+        settings: Settings,
+        mode: str,
+        opening: str = "",
+        about: str = "",
+        interview: Interview | None = None,
+    ):
         self._client = client
         self._settings = settings
         self._setting = _SETTINGS[mode]
+        about = " ".join(filter(None, (about, interview and interview.about)))
         self._system = f"{_ROLES[mode]} {about}".strip() + f"\n\n{_SHARED_RULES}"
+        self._interview = interview
         self._mode = mode
         self._history: list[dict] = []
-        self.opening = opening or OPENINGS[mode]
+        self.opening = opening or (interview.opening if interview else OPENINGS[mode])
 
     @property
     def last_question(self) -> str:
@@ -261,11 +272,16 @@ class Coach:
         if not asked_already and not await self.makes_sense(answer):
             yield f"{I_HEARD}{without_fillers(answer).rstrip(' .?!')}. What do you mean by that?"
             return
+        system = self._system
+        if self._interview:
+            if self._interview.must_wait(self._history):
+                yield f"{WAIT} "
+            system += f"\n\n{await self._interview.next_move(self._history)}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
             messages=[
-                {"role": "system", "content": self._system},
+                {"role": "system", "content": system},
                 *self._recent_history(),
                 {"role": "user", "content": answer},
             ],

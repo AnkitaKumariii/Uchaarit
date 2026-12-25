@@ -37,6 +37,7 @@ class Settings:
     judge_model: str = "sarvam-prism"
     voice_model: str = "bulbul:v4-flash"
     translate_model: str = "sarvam-translate:v1"
+    question_model: str = "gemini-3.5-flash-lite"  # Only with a Gemini key. See questions.py.
 
     voice: str = "roopa_en_conversational"
     voice_pace: float = 0.95
@@ -65,6 +66,11 @@ class Settings:
     # How long the coach's reply waits for the correction, in seconds. It is usually ready first.
     wait_for_fix: float = 1.0
     wait_for_first_fix: float = 3.0  # In the first win, the fix is the reply.
+
+    # For a mock interview's questions: how long each source gets, in seconds. The learner is talking meanwhile.
+    wait_for_questions: float = 8.0
+    # With this many seconds left, the interviewer asks the last question.
+    last_question_at: float = 100.0
 
     # Silence that closes one piece of speech. This is not the end of the
     # answer: turns.py decides that.

@@ -1,0 +1,148 @@
+"""Where the questions of a mock interview come from: Gemini, or else Sarvam, or else a list that is always here.
+
+Gemini is optional. It gets the name of the job and a few subjects, and never anything about the person.
+"""
+
+import json
+import logging
+import random
+import re
+
+import httpx
+from sarvamai import AsyncSarvamAI
+from sarvamai.core.api_error import ApiError
+
+from .chatlog import note
+from .config import Settings
+
+log = logging.getLogger(__name__)
+
+GEMINI = "https://generativelanguage.googleapis.com/v1beta/interactions"
+
+HOW_MANY = 6
+ENOUGH = 3  # With fewer than this, try the next source.
+SHORTEST, LONGEST = 5, 28  # Words.
+
+# Most five-minute interviews reach only the first three, so the ones that show the most come first.
+_PROMPT = """
+You prepare mock interviews for students and job seekers in India. Write {count} questions that a real
+interviewer would ask for this job: {job}.
+
+Ask about, in this order:
+1. A time they did something that shows a skill the job needs. Subject: {first}
+2. A situation that comes up in this job, and what they would do. Subject: {second}
+3. Why they want this kind of work
+4. Something they should know for this job, explained in their own words. Subject: {third}
+5. Another situation from this job, with a difficult person or not enough time
+6. A strength, or something they are trying to get better at
+
+Rules:
+- Each question is one sentence of at most 18 words, and asks only one thing.
+- They hear it once and answer aloud. Use simple words, and nothing that needs code, a sum or a screen.
+- Start with what, how, why, which, tell me or describe. Never ask one that yes or no can answer.
+- It must suit a fresher as well as someone with experience. Never assume that they have had a job.
+- Do not name a company. Do not ask about age, marriage, family, religion, caste, health or salary.
+- They have already been asked to tell you about themselves.
+""".strip()
+
+_ALWAYS_HERE = (
+    "Tell me about a time you had to learn something difficult quickly.",
+    "What would you do if you made a mistake at work that nobody had noticed?",
+    "Tell me about a problem you solved with other people.",
+    "What would you do if you had two urgent tasks and time for only one?",
+    "Tell me about a time someone disagreed with you, and what you did.",
+    "How would you handle a person who is angry about something that is not your fault?",
+    "What are you trying to get better at, and how?",
+    "Tell me about something you did that you are proud of.",
+)
+
+
+async def write_questions(
+    job: str, field: str, subjects: tuple[str, ...], client: AsyncSarvamAI, settings: Settings, gemini_key: str = ""
+) -> list[str]:
+    """Different ones each time, because the subjects are picked at random. Never fails."""
+    first, second, third = random.sample(subjects, 3)
+    prompt = _PROMPT.format(count=HOW_MANY, job=job, first=first, second=second, third=third)
+    sources = [("Sarvam", _ask_sarvam(client, settings, prompt))]
+    if gemini_key:
+        sources.insert(0, ("Gemini", _ask_gemini(gemini_key, settings, prompt)))
+    try:
+        for name, asking in sources:
+            try:
+                questions = usable(await asking)
+            except Exception as error:
+                log.warning("No interview questions from %s (%s).", name, _reason(error))
+                continue
+            if len(questions) >= ENOUGH:
+                note("ASKS", f"{len(questions)} questions from {name}: {questions}")
+                return questions
+            log.warning("Only %d usable interview questions from %s.", len(questions), name)
+    finally:
+        for _, asking in sources:
+            asking.close()  # So that Python does not warn about the ones not needed.
+    note("ASKS", "using the questions that are always here")
+    return [f"Why do you want to work in {field}?", *random.sample(_ALWAYS_HERE, HOW_MANY - 1)]
+
+
+async def _ask_gemini(key: str, settings: Settings, prompt: str) -> list[str]:
+    async with httpx.AsyncClient(timeout=settings.wait_for_questions) as web:
+        response = await web.post(
+            GEMINI,
+            headers={"x-goog-api-key": key},
+            json={
+                "model": settings.question_model,
+                "input": prompt,
+                "store": False,
+                "response_format": {
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": {
+                        "type": "object",
+                        "properties": {"questions": {"type": "array", "items": {"type": "string"}}},
+                        "required": ["questions"],
+                    },
+                },
+            },
+        )
+    response.raise_for_status()
+    written = "".join(
+        part["text"]
+        for step in response.json()["steps"]
+        if step["type"] == "model_output"
+        for part in step["content"]
+        if part["type"] == "text"
+    )
+    return json.loads(written)["questions"]
+
+
+async def _ask_sarvam(client: AsyncSarvamAI, settings: Settings, prompt: str) -> list[str]:
+    response = await client.chat.completions(
+        model=settings.think_model,
+        messages=[
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": "Reply with the questions alone, one on each line."},
+        ],
+        reasoning_effort=None,
+        max_tokens=400,
+        request_options={"timeout_in_seconds": int(settings.wait_for_questions), "max_retries": 0},
+    )
+    return (response.choices[0].message.content or "").splitlines()
+
+
+def usable(written: list[str]) -> list[str]:
+    """Without numbers or symbols, and without any that would sound wrong aloud."""
+    questions = []
+    for line in written:
+        question = re.sub(r"^[\s\d.):-]+", "", line.replace("*", "")).strip(' "')
+        whole = question.endswith(("?", "."))  # Otherwise it was cut off, or is a heading.
+        if whole and SHORTEST <= len(question.split()) <= LONGEST and question not in questions:
+            questions.append(question)
+    return questions[:HOW_MANY]
+
+
+def _reason(error: Exception) -> str:
+    """For the log, without the key or a whole reply."""
+    status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+    if isinstance(error, ApiError):
+        status = error.status_code
+    return f"{type(error).__name__} {status}" if status else type(error).__name__

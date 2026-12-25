@@ -11,6 +11,8 @@ Skill" track.
 - **A first win in about 90 seconds.** A new visitor gets one easy question with words to start from, one thing to say
   better and a second take, then hears both takes one after the other.
 - **Everyday chat or a job interview**, by voice, in the browser.
+- **A mock interview for your job.** Pick one of nine jobs, or any job. While you introduce yourself, the coach gets fresh
+  questions for it. It asks them, follows up on what you say, and tells you when it is the last one.
 - **It waits.** If you stop partway through a thought, it holds back and offers a few words to carry on with. If you
   start again as it replies, it stops and adds your new words to the same answer.
 - **You can interrupt it.** Say "wait", or just start talking. "Okay" and "hmm" don't stop it.
@@ -77,6 +79,7 @@ Stuck?    your language ──► Saaras ──► Sarvam Translate ──► Sa
 | Sarvam 105B (`sarvam-105b`, `sarvam-105b-conversations`) | The conversation, and the corrected answer |
 | Sarvam Prism (`sarvam-prism`) | Deciding when you have finished, and rejecting wrong corrections |
 | Sarvam Translate (`sarvam-translate:v1`) | Turning what you say in your own language into English |
+| Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`), optional | Writing the interview questions. It gets only the job. Without it, Sarvam 105B writes them. |
 | Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice |
 
 The fix is found by comparing your answer with its corrected version in code. The model does not get to describe your
@@ -96,6 +99,8 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/coach.py` | What the coach says, and the one fix |
 | `server/fixes.py` | Compares an answer with its corrected version |
 | `server/first_win.py` | A new visitor's first question, second take and comparison |
+| `server/interview.py` | The jobs, and what the interviewer does next |
+| `server/questions.py` | Gets the interview questions |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/delivery.py` | Counts pauses and fillers |
@@ -149,6 +154,17 @@ its page.
 
 On Google Cloud Run, `deploy.sh` asks for the same two values.
 
+### Let Gemini write the interview questions
+
+This is optional. Without a key, Sarvam writes them.
+
+1. Open [Google AI Studio](https://aistudio.google.com/api-keys), choose **Create API key** and copy it.
+2. On Google Cloud Run, run `bash deploy.sh your-project-id` and paste the key when it asks. On Render, add it as
+   `GEMINI_API_KEY` under **Environment**. On your computer, put it in `.env`.
+
+To stop using it on Google Cloud Run, run `GEMINI=off bash deploy.sh your-project-id`. On Google's free plan, what we send
+may be used to improve Google's products, so we send only the job and a few subjects.
+
 ### With Google Cloud Run
 
 `deploy.sh` puts the app in Mumbai, wakes faster and keeps the daily total. It needs a Google Cloud project with billing
@@ -163,7 +179,7 @@ turned on.
    bash deploy.sh your-project-id
    ```
 
-3. Paste your Sarvam key when it asks, then the two values for registration, or press Enter to leave registration off.
+3. Paste your Sarvam key when it asks, then the two values for registration and a Gemini key. Press Enter to leave one out.
    They are kept in Google's Secret Manager, not in the code.
 4. It prints the public address at the end. For registration, add that address to **Authorized JavaScript origins** in
    your [Google client](https://console.cloud.google.com/auth/clients).

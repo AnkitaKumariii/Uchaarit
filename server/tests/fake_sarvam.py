@@ -8,12 +8,18 @@ import asyncio
 import base64
 import json
 import math
+import re
 from array import array
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 
 SECOND = 16_000 * 2
+QUESTIONS = [
+    "Tell me about a time you persuaded someone to change their mind.",
+    "How would you answer a customer who says it costs too much?",
+    "Why do you want to work in sales?",
+]
 
 
 def create_fake(script: list[str], reply: str = "That sounds fun. What did you do there?") -> FastAPI:
@@ -21,6 +27,7 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.chats = []
     app.state.speech = []
     app.state.reply_delay = 0.0
+    app.state.questions_delay = 0.0
     app.state.fail_chat = False
     app.state.switches = []  # Each language the app asked to listen in, and the mode.
     app.state.translate = lambda text: "Due to ill health I was unable to attend."
@@ -107,9 +114,14 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         if app.state.fail_chat:
             return StreamingResponse(iter(["busy"]), status_code=400)
         if body.get("stream"):
-            return StreamingResponse(stream_words(reply, app), media_type="text/event-stream")
+            asked_to = re.search(r"in the same words:\n(.+)", body["messages"][0]["content"])
+            words = f"I see. {asked_to[1]}" if asked_to else reply
+            return StreamingResponse(stream_words(words, app), media_type="text/event-stream")
         asked = body["messages"][-1]["content"]
-        if "Translation: " in asked:
+        if body["messages"][0]["content"].startswith("You prepare mock interviews"):
+            await asyncio.sleep(app.state.questions_delay)
+            content = "\n".join(f"{i}. {question}" for i, question in enumerate(QUESTIONS, 1))
+        elif "Translation: " in asked:
             content = "I was sick, so I could not go."
         elif "They said: " in asked and "\nBetter: " in asked:
             content = "Where did you go last weekend?"

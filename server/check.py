@@ -7,6 +7,7 @@ Bulbul says a sentence full of "um" and pauses, then Saaras listens to it.
 
 import asyncio
 import base64
+import os
 import re
 import sys
 import time
@@ -18,8 +19,10 @@ from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
 from .delivery import Word, measure
+from .interview import ROLES
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
+from .questions import write_questions
 from .report import Report
 from .samples import (
     ABOUT_THE_COACH,
@@ -169,6 +172,16 @@ async def main(only: str) -> None:
         )
         return score(results)
 
+    async def interviewing() -> str:
+        """From Gemini when there is a key. The Terminal says if it did not work and Sarvam wrote them."""
+        key = os.getenv("GEMINI_API_KEY", "").strip()
+        lines = ["asking Gemini first" if key else "no Gemini key, so asking Sarvam"]
+        for name in ("sales", "software"):
+            role, started = ROLES[name], time.monotonic()
+            questions = await write_questions(role.job, role.field, role.subjects, client, settings, key)
+            lines += [f"{role.name}, after {time.monotonic() - started:.1f}s:", *(f"      {q}" for q in questions)]
+        return "\n      ".join(lines)
+
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
@@ -181,6 +194,7 @@ async def main(only: str) -> None:
         "Last time's phrase, in a new question (105B)": asking_again,
         "Last time's phrase, right this time? (Prism)": recalling,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
+        "Interview questions (Gemini or 105B)": interviewing,
     }
     report = Report("check")
     for name, check in checks.items():
