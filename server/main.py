@@ -2,6 +2,7 @@
 
 import logging
 import os
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from urllib.parse import urlparse
@@ -15,13 +16,15 @@ from sarvamai import AsyncSarvamAI
 from . import chatlog
 from .coach import OPENINGS
 from .config import Settings
+from .limits import Limits, Refused, from_environment
 from .session import Session
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_BUILD = ROOT / "web" / "dist"
 
 
-def create_app(client: AsyncSarvamAI, settings: Settings = Settings()) -> FastAPI:
+def create_app(client: AsyncSarvamAI, settings: Settings = Settings(), limits: Limits | None = None) -> FastAPI:
+    limits = limits or Limits()
     app = FastAPI(title="Uchaarit", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.websocket("/talk/{mode}")
@@ -32,7 +35,12 @@ def create_app(client: AsyncSarvamAI, settings: Settings = Settings()) -> FastAP
             await browser.close(code=1008)
             return
         await browser.accept()
-        await Session(browser, client, settings, mode).run()
+        try:
+            async with limits.chat(settings.max_session_seconds) as seconds:
+                await Session(browser, client, replace(settings, max_session_seconds=seconds), mode).run()
+        except Refused as refused:
+            await browser.send_json({"type": "ended", "message": str(refused)})
+            await browser.close()
 
     if WEB_BUILD.exists():
         app.mount("/", StaticFiles(directory=WEB_BUILD, html=True))
@@ -56,7 +64,7 @@ def _app() -> FastAPI:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     if os.getenv("CHAT_LOG"):
         print(f"Saving this log in {chatlog.turn_on().relative_to(ROOT)}")
-    return create_app(load_client())
+    return create_app(load_client(), *from_environment())
 
 
 def __getattr__(name: str):

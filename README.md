@@ -78,10 +78,34 @@ conversation. The API key stays on the server.
 | `server/fixes.py` | Compares an answer with its corrected version |
 | `server/delivery.py` | Counts pauses and fillers |
 | `server/voice.py` | Text to speech |
+| `server/limits.py` | The time limits for the public website |
 | `server/care.py` | What the coach says to someone in distress |
 | `server/voice_tests.py` | The spoken tests for `bash start.sh test` |
 | `server/chatlog.py` | The live log for `bash start.sh logs` |
 | `web/src/` | The React screen |
+
+## Put it online
+
+`deploy.sh` puts the app on Google Cloud Run in Mumbai. It needs a Google Cloud project with billing turned on.
+
+1. Open [Cloud Shell](https://shell.cloud.google.com), a Terminal in your browser that is already signed in to Google.
+2. Run:
+
+   ```
+   git clone https://github.com/AnkitaKumariii/Uchaarit.git
+   cd Uchaarit
+   bash deploy.sh your-project-id
+   ```
+
+3. Paste your Sarvam key when it asks. It is kept in Google's Secret Manager, not in the code.
+
+It prints the public address at the end. To put a newer version online, run `git pull` and `bash deploy.sh your-project-id`
+again. It keeps the key.
+
+Visitors can talk for 5 minutes per chat and 120 minutes a day in total, and 4 people can talk at the same time. The
+next visitor is asked to try again in a few minutes, because Sarvam's basic plan allows 60 requests a minute. To change
+the limits, run it like this: `CHAT_MINUTES=8 DAILY_MINUTES=200 MAX_CHATS=12 bash deploy.sh your-project-id`. To take the website down, run
+`gcloud run services delete uchaarit --region asia-south1 --project your-project-id`.
 
 ## Work on it
 
