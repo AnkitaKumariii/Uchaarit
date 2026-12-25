@@ -1,5 +1,6 @@
 """Run with: uvicorn server.main:app"""
 
+import asyncio
 import logging
 import os
 from dataclasses import replace
@@ -9,11 +10,12 @@ from urllib.parse import urlparse
 
 import certifi
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
 from . import chatlog
+from .bring_back import Phrase, read_phrase
 from .coach import OPENINGS
 from .config import Settings
 from .limits import Limits, Refused, from_environment
@@ -21,6 +23,7 @@ from .session import Session
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_BUILD = ROOT / "web" / "dist"
+WAIT_FOR_PHRASE = 5  # Seconds.
 
 
 def create_app(client: AsyncSarvamAI, settings: Settings = Settings(), limits: Limits | None = None) -> FastAPI:
@@ -37,7 +40,10 @@ def create_app(client: AsyncSarvamAI, settings: Settings = Settings(), limits: L
         await browser.accept()
         try:
             async with limits.chat(settings.max_session_seconds) as seconds:
-                await Session(browser, client, replace(settings, max_session_seconds=seconds), mode).run()
+                phrase = await phrase_from(browser)
+                await Session(browser, client, replace(settings, max_session_seconds=seconds), mode, phrase=phrase).run()
+        except WebSocketDisconnect:
+            pass  # They left before the chat began.
         except Refused as refused:
             await browser.send_json({"type": "ended", "message": str(refused)})
             await browser.close()
@@ -45,6 +51,17 @@ def create_app(client: AsyncSarvamAI, settings: Settings = Settings(), limits: L
     if WEB_BUILD.exists():
         app.mount("/", StaticFiles(directory=WEB_BUILD, html=True))
     return app
+
+
+async def phrase_from(browser: WebSocket) -> Phrase | None:
+    """A page with a phrase to practise says so in its address, then sends it first. The phrase itself is not
+    in the address, because servers keep addresses in their logs."""
+    if "phrase" not in browser.query_params:
+        return None
+    try:
+        return read_phrase(await asyncio.wait_for(browser.receive_text(), WAIT_FOR_PHRASE))
+    except (asyncio.TimeoutError, KeyError):  # Nothing came, or it was sound.
+        return None
 
 
 def load_client() -> AsyncSarvamAI:

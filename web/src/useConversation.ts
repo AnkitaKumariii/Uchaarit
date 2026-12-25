@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Level, Mic, Speaker } from './audio'
+import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import { Tape } from './tape'
 
 export type Mode = 'everyday' | 'interview'
 export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking'
 
 // said is null when nothing was wrong, and better is a fuller way to say the whole answer.
-export type Fix = { said: string | null; better: string; why: string }
+// aloud is the better words in their sentence.
+export type Fix = { said: string | null; better: string; why: string; aloud: string }
 
 export type Delivery = {
   words: number
@@ -25,6 +27,7 @@ export type Answer = {
   first: Take
   second?: Take
   fixed?: boolean | null // Did the second take use the fix? null when they said something else.
+  recalled?: boolean // They got the phrase from last time right.
   fix?: Fix | null // undefined while we wait, null when there is nothing to fix.
 }
 
@@ -35,6 +38,7 @@ type Message<T> =
   | { type: 'coach' | 'you' | 'hint' | 'notice'; text: string }
   | { type: 'answer'; number: number; take: T; reply_seconds: number | null }
   | { type: 'fix'; number: number; fix: Fix | null }
+  | { type: 'recalled'; number: number }
   | { type: 'again'; question: string | null }
   | { type: 'second_take'; number: number; take: T; fixed: boolean | null }
   | { type: 'own_language'; language: string | null; question: string } // null when they are back in English.
@@ -90,6 +94,8 @@ function update(view: View, message: Message<Take>): View {
     }
     case 'fix':
       return { ...view, answers: change(message.number, { fix: message.fix }) }
+    case 'recalled':
+      return { ...view, answers: change(message.number, { recalled: true }) }
     case 'again':
       return { ...view, again: message.question, you: '', hint: '', notice: '', said: '' }
     case 'own_language': {
@@ -150,7 +156,7 @@ export function useConversation() {
   }, [])
 
   const start = useCallback(
-    async (chosen: Mode) => {
+    async (chosen: Mode, phrase: Phrase | undefined = due()) => {
       const speaker = new Speaker()
       const tape = new Tape()
       const session: Live = { speaker, tape }
@@ -184,10 +190,13 @@ export function useConversation() {
       }
 
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-      const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}`)
+      const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}${phrase ? '?phrase' : ''}`)
       session.socket = socket
       socket.binaryType = 'arraybuffer'
-      socket.onopen = () => session.mic && send(session.mic.describe())
+      socket.onopen = () => {
+        if (phrase) send(bringBack(phrase))
+        if (session.mic) send(session.mic.describe())
+      }
       socket.onclose = () => stop('The coach is not reachable. Check that the server is still running.')
       socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
         if (typeof data !== 'string') return speaker.play(data)
@@ -196,6 +205,9 @@ export function useConversation() {
         else if (message.type === 'audio_end') speaker.whenFinished(() => send('playback_ended'))
         else {
           if (message.type === 'interrupted' || message.type === 'again') speaker.stop()
+          if (message.type === 'answer') answered(phrase)
+          if (message.type === 'fix' && message.fix) remember(message.fix, chosen)
+          if (message.type === 'recalled' && phrase) recalled(phrase)
           // Cut the tape here and not in update, which React may run twice.
           const ready = 'take' in message ? { ...message, take: keep(message.take) } : message
           setView((now) => update(now, ready))

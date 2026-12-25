@@ -21,6 +21,9 @@ Skill" track.
 - **Say it in your language.** When you are stuck, say the thought in Hindi, Bengali, Gujarati, Kannada, Malayalam,
   Marathi, Odia, Punjabi, Tamil or Telugu. The coach gives you one simple English sentence, you say it aloud, and the
   conversation carries on.
+- **Tomorrow's question, from today's mistake.** A mistake you put right comes back the next day in a new question. Get
+  it right and it returns after 3 days, then 7, then it is learned. One spoken answer keeps your streak, and a missed day
+  is covered.
 
 We are still building it.
 
@@ -39,7 +42,8 @@ bash start.sh
 Open http://localhost:8000. The first start takes longer, because it installs what the app needs.
 
 `bash start.sh check` tries each Sarvam service once, using a few credits, and tells you what works.
-`bash start.sh check language` runs only the check of the 10 languages.
+`bash start.sh check language` runs only the check of the 10 languages, and `bash start.sh check phrase` only the
+questions about last time's mistakes.
 
 `bash start.sh test` speaks a list of realistic answers to the coach, with their pauses, fillers and mistakes, and checks
 what it does. Write your own cases in `notes/real_world_test_list.md`. `server/voice_tests.py` explains the format.
@@ -73,7 +77,8 @@ The fix is found by comparing your answer with its corrected version in code. Th
 mistake, so it cannot quote one you did not make.
 
 Your voice goes to Sarvam to be understood. Your takes stay in your browser tab and are gone when you end the
-conversation. The API key stays on the server.
+conversation. The mistakes you put right and your streak are kept in your browser, with a button to forget them. When one
+comes back, it is sent to the server and Sarvam for that chat. The API key stays on the server.
 
 ## Find your way around
 
@@ -85,6 +90,7 @@ conversation. The API key stays on the server.
 | `server/coach.py` | What the coach says, and the one fix |
 | `server/fixes.py` | Compares an answer with its corrected version |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
+| `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/delivery.py` | Counts pauses and fillers |
 | `server/voice.py` | Text to speech |
 | `server/limits.py` | The time limits for the public website |
@@ -92,6 +98,7 @@ conversation. The API key stays on the server.
 | `server/voice_tests.py` | The spoken tests for `bash start.sh test` |
 | `server/chatlog.py` | The live log for `bash start.sh logs` |
 | `web/src/` | The React screen |
+| `web/src/memory.ts` | The phrases and the streak, kept in the browser |
 
 ## Put it online
 
@@ -141,6 +148,7 @@ The tests use a stand-in for Sarvam, so they need no key and cost nothing:
 ```
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
+(cd web && npm test)
 ```
 
 To edit the screen with live reload, keep `bash start.sh` running and, in a second Terminal, run

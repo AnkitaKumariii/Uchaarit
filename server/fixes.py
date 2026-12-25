@@ -19,6 +19,7 @@ _LENGTH_OF_TIME = re.compile(
 CLOSE_ENOUGH = 0.7  # How much of a fuller sentence they must repeat, from 0 to 1.
 LONGEST_SPOKEN = 14  # Words. In a longer answer, the coach says only the part that changed.
 LINKS = {"and", "but", "so", "because", "then"}  # Where one part of a long answer ends and the next begins.
+SOUNDS_LIKE_A_LETTER = {"and", "are", "be", "bee", "ex", "eye", "in", "jay", "kay", "oh", "sea", "see", "tea", "why", "you"}
 LAUGHS = {"ha", "haha", "hahaha", "heh", "hehe"}
 LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
 
@@ -44,7 +45,7 @@ class Fix:
         return f"Small fix: {self.aloud or self.better}."
 
     def as_dict(self) -> dict:
-        return {"said": self.said, "better": self.better, "why": self.why}
+        return {"said": self.said, "better": self.better, "why": self.why, "aloud": self.aloud or self.better}
 
 
 def changes(answer: str, corrected: str) -> list[Change]:
@@ -82,6 +83,19 @@ def _clause(words: list[str], start: int, end: int) -> str:
 def since_to_for(text: str) -> str:
     """The model often leaves "since five years" alone. A length of time always takes "for"."""
     return _LENGTH_OF_TIME.sub(r"for \1", text)
+
+
+def spelled_out(question: str, answer: str) -> bool:
+    """Did they say single letters? Saaras writes some of them as words, such as "and" for N and "why" for Y."""
+    about_spelling = "spell" in f"{question} {answer}".lower()
+    needed = 3 if about_spelling else 4
+    row = 0
+    for word in re.findall(r"[\w']+", answer.lower()):
+        is_letter = len(word) == 1 and word.isalpha() or about_spelling and word in SOUNDS_LIKE_A_LETTER
+        row = row + 1 if is_letter else 0
+        if row >= needed:
+            return True
+    return False
 
 
 def used(fix: Fix, answer: str) -> bool | None:

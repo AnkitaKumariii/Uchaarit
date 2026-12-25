@@ -286,3 +286,29 @@ footer {
   list-style: none;
   text-align: left;
 }
+
+/* Next time */
+
+.next {
+  border-block: 1px solid var(--rule);
+  padding-block: 1.1rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.next strong {
+  color: var(--pen);
+  font-weight: 600;
+}
+
+.next div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin-top: 0.4rem;
+}
+
+.recalled {
+  color: var(--pen);
+  font-weight: 600;
+}

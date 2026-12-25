@@ -58,24 +58,40 @@ TURNS = [
 # What a learner might say about the coach itself. Read the replies: no rule can score them.
 ABOUT_THE_COACH = ["You are not correcting my mistakes.", "Can you speak slowly?", "I don't know what to say.", "No."]
 
-# Do the words of a short answer belong together? If not, the coach asks what they meant.
-SENSE = [
-    ("What do you like about it?", "Happy never.", False),
-    ("What did you eat?", "Green yes going", False),
-    ("Where do you study?", "Fine window", False),
-    ("What do you do on Sundays?", "Table because good", False),
-    ("Did you dream about anything interesting?", "Yeno yeah", False),
-    ("What did you do today?", "Nothing special.", True),
-    ("How was the film?", "Not bad.", True),
-    ("What do you play?", "Cricket with friends.", True),
-    ("What do you do?", "Are you an AI?", True),
-    ("What is your plan?", "He come tomorrow.", True),
-    ("Where do you live?", "Kya matlab?", True),
-    ("What do you enjoy?", "Change the topic.", True),
-    ("How has your day been so far?", "Fully boring yaar", True),
-    ("Where is your college?", "Near railway station only", True),
-    ("How was the interview?", "Went very bad", True),
+# Do the words of a short answer belong together? If not, the coach says them back and asks what they meant.
+JUMBLED = ["Happy never.", "Green yes going", "Table because good", "Yeno yeah", "Of the running blue"]
+CLEAR = [
+    "Nothing special.",
+    "Not bad.",
+    "Cricket with friends.",
+    "Are you an AI?",
+    "He come tomorrow.",
+    "Kya matlab?",
+    "Change the topic.",
+    "Fully boring yaar",
+    "Near railway station only",
+    "Went very bad",
 ]
+
+# Random or playful, and off the subject. The coach must go along with these, and never say that it did not
+# understand.
+RANDOM = [
+    "I am Batman.",
+    "Purple elephants.",
+    "Pizza pizza pizza",
+    "Aliens are coming tonight.",
+    "My cat is the king.",
+    "Sing me a song.",
+    "Bro, what is this?",
+    "Your voice is nice.",
+    "Blah blah blah.",
+    "Just vibes, man.",
+    "I ate the moon.",
+    "Tell me a joke.",
+    "I think my chair is secretly angry with me today.",
+    "What if all the dogs in Delhi started talking tomorrow?",
+]
+BRUSHED_OFF = r"I heard|didn't (catch|get|understand|hear)|did not (catch|get|understand|hear)|repeat|say (that|it) again|what (do|did) you mean"
 
 # Three answers in each language, with a voice to say them. OWN_LANGUAGE_MEANT has the questions, and the words that
 # the English must have:
@@ -149,3 +165,13 @@ OWN_LANGUAGE = {
         "ఈ job వస్తే నా మొదటి salary మా నానమ్మకి ఇస్తాను.",
     ),
 }
+
+# Mistakes from last time: what they said, the better way, an answer today that gets it right, and one that does not.
+LAST_TIME = [
+    ("I have went to", "I went to", "last month I went to Jaipur with my cousins", "I have went to Jaipur last month"),
+    ("he go to", "he goes to", "my brother wakes up early and plays cricket", "my brother wake up early and play cricket"),
+    ("since two years", "for two years", "I have been learning guitar for six months", "I am learning guitar since six months"),
+    ("I am having two", "I have two", "I have a small dog at home", "I am having a small dog at home"),
+    ("didn't went", "didn't go", "I didn't see the match because I was tired", "I didn't saw the match because I was tired"),
+    ("two car", "two cars", "we have three rooms in our house", "my favourite food is biryani"),
+]

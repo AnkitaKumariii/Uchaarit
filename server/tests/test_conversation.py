@@ -11,7 +11,7 @@ import websockets
 from sarvamai import AsyncSarvamAI
 from sarvamai.environment import SarvamAIEnvironment
 
-from server.coach import ASK_AGAIN, Coach
+from server.coach import I_HEARD, Coach
 from server.config import Patience, Settings
 from server.limits import BUSY, USED_UP, Limits
 from server.main import create_app
@@ -90,8 +90,9 @@ class Browser:
 
 
 @asynccontextmanager
-async def conversation(script, settings=SETTINGS, limits=None):
+async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False):
     fake = create_fake(script)
+    fake.state.fail_chat = fail_chat
     async with serve(fake) as sarvam_port:
         client = AsyncSarvamAI(
             api_subscription_key="test",
@@ -103,7 +104,10 @@ async def conversation(script, settings=SETTINGS, limits=None):
         )
         async with serve(create_app(client, settings, limits)) as port:
             host = f"127.0.0.1:{port}"
-            async with websockets.connect(f"ws://{host}/talk/everyday", origin=f"http://{host}") as socket:
+            address = f"ws://{host}/talk/everyday{'?phrase' if phrase else ''}"
+            async with websockets.connect(address, origin=f"http://{host}") as socket:
+                if phrase:
+                    await socket.send(phrase)
                 browser = Browser(socket)
                 tasks = [asyncio.create_task(browser.mic()), asyncio.create_task(browser.listen())]
                 try:
@@ -259,7 +263,7 @@ async def test_a_short_answer_gets_a_fuller_one():
         await browser.until(type="state", state="listening")
         await browser.speak()
         fix = browser.log[await browser.until(type="fix")]["fix"]
-        assert fix == {"said": None, "better": "I mostly slept today.", "why": ""}
+        assert fix == {"said": None, "better": "I mostly slept today.", "why": "", "aloud": "I mostly slept today."}
         await browser.until(type="audio_end", after=await browser.until(type="fix"))
         assert sarvam.speech[-1].startswith("You could say: I mostly slept today.")
 
@@ -301,12 +305,14 @@ async def test_someone_in_distress_gets_help_and_no_correction():
 
 
 async def test_the_coach_asks_again_when_it_makes_no_sense():
-    async with conversation(["Blue have went blah."]) as (browser, sarvam):
+    async with conversation(["Blue have went blah.", "Green blah."]) as (browser, sarvam):
         await browser.until(type="state", state="listening")
         await browser.speak()
         assert browser.log[await browser.until(type="fix")]["fix"] is None
-        await browser.until(type="coach", text=ASK_AGAIN)
-        assert sarvam.speech[-1] == ASK_AGAIN
+        await browser.until(type="coach", text=f"{I_HEARD}Blue have went blah. What do you mean by that?")
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        await browser.until(type="coach", text="That sounds fun. What did you do there?")
 
 
 async def test_false_starts_do_not_make_the_coach_wait_for_long():

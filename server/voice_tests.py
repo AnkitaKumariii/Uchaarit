@@ -257,8 +257,8 @@ async def main(only: list[str]) -> int:
     cases = [case for case in every_case if not only or case.id.startswith(tuple(only))]
     minutes = (len(cases) * START_EVERY + 180) / 60
     print(f"Running {len(cases)} cases by voice. This takes about {minutes:.0f} minutes, to stay under Sarvam's limits.\n")
-    limited = LimitCounter()
-    logging.getLogger("server").addHandler(limited)
+    problems = Problems()
+    logging.getLogger("server").addHandler(problems)
 
     async def talk(number: int, case: Case) -> list[Turn] | str:
         await asyncio.sleep(number * START_EVERY)
@@ -279,24 +279,26 @@ async def main(only: list[str]) -> int:
                 broken = [describe(error)]
         if broken:
             failed.append(case.id)
-            limited.count += any("429" in reason for reason in broken)
+            problems.refused += any("429" in reason for reason in broken)
         report.add(f"{'FAIL' if broken else 'pass'}  {case.id}  {'; '.join(broken)}")
         report.add(details(case, turns), quiet=not broken)
 
     report.add(f"\n{len(cases) - len(failed)} of {len(cases)} passed. {' '.join(failed)}")
-    if limited.count:
-        report.add(f"Sarvam refused {limited.count} requests for coming too fast, so this run does not count.")
+    if problems.refused:
+        report.add(f"Sarvam refused {problems.refused} requests for coming too fast, so this run does not count.")
     report.saved()
     return bool(failed)
 
 
-class LimitCounter(logging.Handler):
-    """Counts the requests Sarvam refused, because a missing fix may then not be the coach's fault."""
+class Problems(logging.Handler):
+    """Prints each problem, and counts the requests Sarvam refused. A missing fix may then not be the coach's fault."""
 
-    count = 0
+    refused = 0
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.count += bool(re.search("429|TooManyRequests", record.getMessage()))
+        problem = record.getMessage()
+        print(f"      {record.levelname}: {problem}")
+        self.refused += bool(re.search("429|TooManyRequests", problem))
 
 
 def details(case: Case, turns: list[Turn]) -> str:

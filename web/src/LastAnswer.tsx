@@ -12,11 +12,12 @@ type Props = {
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
 export function LastAnswer({ answer, again, canAct, canPlay, onAgain, onPlaying }: Props) {
-  const { fix, first, second, fixed } = answer
-  if (fix === undefined && !second) return null
+  const { fix, first, second, fixed, recalled } = answer
+  if (fix === undefined && !second && !recalled) return null
 
   return (
     <section className="last" aria-label="Your last answer">
+      {recalled && <p className="recalled">You got last time's phrase right.</p>}
       {fix ? (
         <div>
           <p className="fix">
@@ -25,7 +26,7 @@ export function LastAnswer({ answer, again, canAct, canPlay, onAgain, onPlaying 
           <p className="small">{second && fixed ? 'You said it the better way this time.' : fix.why}</p>
         </div>
       ) : (
-        <p>Nothing to fix there.</p>
+        fix === null && !recalled && <p>Nothing to fix there.</p>
       )}
       {second && <Takes first={first} second={second} canPlay={canPlay} onPlaying={onPlaying} />}
       {!again && (
