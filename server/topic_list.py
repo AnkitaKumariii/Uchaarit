@@ -168,7 +168,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
             ),
             (
                 "Why should developers test their code before users see it?",
-                ["Mistakes found early are usually cheaper to fix", "Users lose trust when an app fails", "Tests also show that older features still work"],
+                ["Mistakes found early are often easier to fix", "Users lose trust when an app fails", "Tests also help to show that older features still work"],
                 ["test case: one thing you check", "release: give a new version to users", "regression: something that worked before and is now broken"],
             ),
         ],
@@ -228,7 +228,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
         HARD: [
             (
                 "Two things rise together. Does one cause the other?",
-                ["Not always, it can be chance", "A third thing can cause both: hot weather raises ice cream sales and sunburn", "A fair experiment is a good way to find out"],
+                ["Not always, it can be chance", "A third thing can cause both: hot weather makes people buy more ice cream and more sunscreen", "A fair experiment is a good way to find out"],
                 ["correlation: two things changing together", "cause: make something happen", "experiment: a planned test"],
             ),
             (
@@ -274,7 +274,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
             ),
             (
                 "Why do businesses work hard to keep the customers they have?",
-                ["They already know and trust you, so selling to them is often cheaper", "They can buy again and again", "Happy customers tell their friends"],
+                ["They already know and trust you, so selling to them is often cheaper", "They can buy again and again", "Happy customers often tell their friends"],
                 ["loyalty: staying with one company", "referral: a customer sent by another customer", "retention: keeping your customers"],
             ),
         ],
@@ -305,7 +305,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
             ),
             (
                 "How did you last pay for something, and why that way?",
-                ["UPI is quick, and the money goes straight from your bank account", "Cash works without a phone or a network", "What made your way the best one that time"],
+                ["UPI is quick, and the money usually goes straight from your bank account", "Cash works without a phone or a network", "What made your way the best one that time"],
                 ["transaction: one payment or movement of money", "PIN: a secret number that only you know", "receipt: proof that you paid"],
             ),
             (
@@ -322,12 +322,12 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
             ),
             (
                 "Why do banks ask for KYC documents?",
-                ["KYC means Know Your Customer", "The documents show who you are and where you live", "This makes it harder to open accounts for fraud"],
+                ["KYC means Know Your Customer", "The documents show who you are and where you live", "This helps to stop banks being used for money laundering"],
                 ["identity: who you are", "fraud: tricking people to get money", "money laundering: hiding where illegal money came from"],
             ),
             (
                 "A customer gave their OTP to a stranger. What should they do?",
-                ["Call the bank at once, to block the card or account", "Report it on 1930, the cyber crime helpline, or at cybercrime.gov.in", "Remember that real bank staff never ask for an OTP"],
+                ["Call the bank at once, to block the card or account", "Report it on 1930, the cyber crime helpline, and at cybercrime.gov.in", "Remember that real bank staff never ask for an OTP"],
                 ["OTP: a password that works only once", "block: stop it from being used", "scam: a dishonest trick to get money"],
             ),
         ],
@@ -445,7 +445,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
             ),
             (
                 "Is it right to advertise to children?",
-                ["Young children often cannot tell an advertisement from a story", "It can make them push their parents to buy", "Advertisements can also teach good habits"],
+                ["Most children under 7 or 8 do not see that an advertisement wants to sell them something", "It can make them push their parents to buy", "Advertisements can also teach good habits"],
                 ["influence: change how someone thinks", "vulnerable: easy to hurt or trick", "responsible: thinking about the effects"],
             ),
             (
@@ -469,7 +469,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
             ),
             (
                 "Why is listening important at work?",
-                ["It prevents mistakes and misunderstandings", "People who feel heard share problems earlier", "Repeating it in your own words shows that you understood"],
+                ["It can prevent mistakes and misunderstandings", "People who feel heard may share problems earlier", "Repeating it in your own words shows that you understood"],
                 ["misunderstanding: when someone gets the wrong meaning", "clarify: make clear", "respect: showing that someone matters"],
             ),
         ],
@@ -498,7 +498,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
             ),
             (
                 "Does working from home make a team weaker?",
-                ["It saves travel time and can help people focus", "New people learn less by watching others", "Many companies mix both, with some days in the office"],
+                ["It saves travel time and can help people focus", "New people may get less feedback from the others", "Many companies mix both, with some days in the office"],
                 ["hybrid: a mix of home and office", "isolated: alone and cut off", "flexible: easy to change"],
             ),
             (
@@ -529,8 +529,8 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
         MEDIUM: [
             (
                 "Explain GST to a new shopkeeper in simple words.",
-                ["It is a tax on the goods and services that people buy", "A registered shop collects it from customers and pays it to the government", "The shop can usually take off the GST it paid on its own purchases"],
-                ["GST: Goods and Services Tax", "input tax credit: GST already paid that you can take off", "return: the form that tells the government your figures"],
+                ["It is a tax on most goods and services that people buy", "A regular registered shop collects it and pays it to the government, but a shop on the composition scheme cannot charge it", "A regular shop can usually take off the GST it paid on its own purchases"],
+                ["GST: Goods and Services Tax", "input tax credit: GST already paid that a regular shop can take off", "return: the form that tells the government your figures"],
             ),
             (
                 "What is the difference between profit and cash?",
@@ -556,7 +556,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
             ),
             (
                 "Will software replace accountants?",
-                ["Software is quick at entries and sums", "People are still needed for judgement and advice", "The work is moving from typing to checking and explaining"],
+                ["Software is quick at entries and sums", "People are still needed for judgement and advice", "More of the work may become checking and explaining"],
                 ["automate: make a machine do it", "judgement: deciding wisely", "adapt: change to fit something new"],
             ),
         ],
@@ -599,12 +599,12 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
         HARD: [
             (
                 "Should phones be allowed in class?",
-                ["They can help with research and quick quizzes", "Messages and games distract people, even those sitting nearby", "They could be used only when the teacher asks"],
+                ["They can help with research and quick quizzes", "Messages and games distract people, and even having a phone nearby can", "They could be used only when the teacher asks"],
                 ["distract: take someone's attention away", "ban: not allow", "research: looking for information"],
             ),
             (
                 "Are exams a fair way to judge students?",
-                ["Everyone gets the same questions and the same time", "They miss skills such as teamwork and speaking", "Projects and exams together show more"],
+                ["Everyone gets the same questions and the same time", "Written exams can miss skills such as teamwork and speaking", "Projects and exams together can show more"],
                 ["assess: judge how well someone is doing", "memorise: learn by heart", "fair: treating everyone equally"],
             ),
             (
