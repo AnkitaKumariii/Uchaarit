@@ -1,9 +1,7 @@
-import { useState } from 'react'
 import { forget, next, type Phrase, streak, today } from './memory'
 
 /** Why to come back: the streak, and the mistake that returns in a new question. */
-export function NextTime({ onTry }: { onTry: (phrase: Phrase) => void }) {
-  const [, setForgotten] = useState(false)
+export function NextTime({ onTry, onForget }: { onTry: (phrase: Phrase) => void; onForget: () => void }) {
   const phrase = next()
   const { days, covered } = streak()
   if (!phrase && !days) return null
@@ -31,7 +29,7 @@ export function NextTime({ onTry }: { onTry: (phrase: Phrase) => void }) {
           className="quiet"
           onClick={() => {
             forget()
-            setForgotten(true)
+            onForget()
           }}
         >
           Forget my phrases and streak

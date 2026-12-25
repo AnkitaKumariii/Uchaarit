@@ -64,6 +64,7 @@ class Settings:
 
     # How long the coach's reply waits for the correction, in seconds. It is usually ready first.
     wait_for_fix: float = 1.0
+    wait_for_first_fix: float = 3.0  # In the first win, the fix is the reply.
 
     # Silence that closes one piece of speech. This is not the end of the
     # answer: turns.py decides that.

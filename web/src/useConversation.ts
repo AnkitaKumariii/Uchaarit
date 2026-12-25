@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Level, Mic, Speaker } from './audio'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import { Tape } from './tape'
+import type { Goal } from './Welcome'
 
 export type Mode = 'everyday' | 'interview'
 export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking'
@@ -40,7 +41,8 @@ type Message<T> =
   | { type: 'fix'; number: number; fix: Fix | null }
   | { type: 'recalled'; number: number }
   | { type: 'again'; question: string | null }
-  | { type: 'second_take'; number: number; take: T; fixed: boolean | null }
+  | { type: 'second_take'; number: number; take: T; fixed: boolean | null; waiting: boolean }
+  | { type: 'starters'; texts: string[] }
   | { type: 'own_language'; language: string | null; question: string } // null when they are back in English.
   | { type: 'sentence'; said: string } // What they said in their language. The coach says it in English next.
   | { type: 'interrupted'; number: number | null } // The answer with this number goes on.
@@ -56,6 +58,8 @@ export type View = {
   again: string | null // The question being answered a second time.
   language: string | null // The language they are using to get unstuck.
   said: string // What they said in it. Set while they have its English sentence to say.
+  starters: string[] // Ways to begin the first answer of a new visitor.
+  comparing: boolean // The coach waits while they listen to both takes.
   answers: Answer[]
 }
 
@@ -68,6 +72,8 @@ const START: View = {
   again: null,
   language: null,
   said: '',
+  starters: [],
+  comparing: false,
   answers: [],
 }
 
@@ -89,6 +95,8 @@ function update(view: View, message: Message<Take>): View {
         you: '',
         hint: '',
         said: '',
+        starters: [],
+        comparing: false,
         answers: [...view.answers, { number, replySeconds, first: message.take }],
       }
     }
@@ -97,7 +105,7 @@ function update(view: View, message: Message<Take>): View {
     case 'recalled':
       return { ...view, answers: change(message.number, { recalled: true }) }
     case 'again':
-      return { ...view, again: message.question, you: '', hint: '', notice: '', said: '' }
+      return { ...view, again: message.question, comparing: false, you: '', hint: '', notice: '', said: '' }
     case 'own_language': {
       const { language, question: coach } = message
       return { ...view, language, coach, you: '', hint: '', notice: '', said: '' }
@@ -108,16 +116,24 @@ function update(view: View, message: Message<Take>): View {
       return {
         ...view,
         again: null,
+        comparing: message.waiting,
         you: '',
         hint: '',
         answers: change(message.number, { second: message.take, fixed: message.fixed }),
       }
     case 'interrupted': {
       const goesOn = view.answers.find((a) => a.number === message.number)
-      return { ...view, you: goesOn?.first.text ?? '', answers: view.answers.filter((a) => a !== goesOn) }
+      return {
+        ...view,
+        you: goesOn?.first.text ?? '',
+        again: goesOn ? null : view.again,
+        answers: view.answers.filter((a) => a !== goesOn),
+      }
     }
     case 'hint':
       return { ...view, hint: message.text }
+    case 'starters':
+      return { ...view, starters: message.texts }
     case 'notice':
       return { ...view, notice: message.text }
     default:
@@ -156,7 +172,7 @@ export function useConversation() {
   }, [])
 
   const start = useCallback(
-    async (chosen: Mode, phrase: Phrase | undefined = due()) => {
+    async (chosen: Mode, { phrase = due(), goal }: { phrase?: Phrase; goal?: Goal } = {}) => {
       const speaker = new Speaker()
       const tape = new Tape()
       const session: Live = { speaker, tape }
@@ -190,7 +206,8 @@ export function useConversation() {
       }
 
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-      const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}${phrase ? '?phrase' : ''}`)
+      const asked = phrase ? '?phrase' : goal ? `?first=${goal}` : ''
+      const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}${asked}`)
       session.socket = socket
       socket.binaryType = 'arraybuffer'
       socket.onopen = () => {

@@ -90,7 +90,7 @@ class Browser:
 
 
 @asynccontextmanager
-async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False):
+async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None):
     fake = create_fake(script)
     fake.state.fail_chat = fail_chat
     async with serve(fake) as sarvam_port:
@@ -104,7 +104,8 @@ async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail
         )
         async with serve(create_app(client, settings, limits)) as port:
             host = f"127.0.0.1:{port}"
-            address = f"ws://{host}/talk/everyday{'?phrase' if phrase else ''}"
+            asked = "?phrase" if phrase else f"?first={first}" if first else ""
+            address = f"ws://{host}/talk/everyday{asked}"
             async with websockets.connect(address, origin=f"http://{host}") as socket:
                 if phrase:
                     await socket.send(phrase)

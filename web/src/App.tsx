@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { LastAnswer } from './LastAnswer'
 import { nameOf } from './languages'
-import type { Phrase } from './memory'
+import { isNew, type Phrase } from './memory'
 import { NextTime } from './NextTime'
 import { OwnLanguage } from './OwnLanguage'
 import { type Answer, type Mode, type Turn, type View, useConversation } from './useConversation'
 import { VoiceLine } from './VoiceLine'
+import { type Goal, Welcome } from './Welcome'
 
 const STATUS: Record<Turn, string> = {
   connecting: 'Connecting',
@@ -37,14 +38,22 @@ export default function App() {
       <section className="stage">
         <div className="coach">
           {view.said && <p className="said">{view.said}</p>}
-          <p>{view.again ?? view.coach}</p>
+          <p>{(view.turn !== 'speaking' && view.again) || view.coach}</p>
         </div>
         <VoiceLine level={talk.level} />
         <div className="you">
           <p>{view.you}</p>
-          {view.hint && <Hint text={view.hint} carryOn={!!view.you} />}
+          {view.hint ? (
+            <Hint text={view.hint} carryOn={!!view.you} />
+          ) : (
+            view.starters.length > 0 && !view.language && !view.said && <Starters texts={view.starters} />
+          )}
         </div>
-        {(view.again || view.language) && idle ? (
+        {view.comparing && idle ? (
+          <button className="main" onClick={talk.skip}>
+            Keep talking
+          </button>
+        ) : (view.again || view.language) && idle ? (
           <button className="quiet" onClick={talk.skip}>
             {view.again ? 'Skip this' : 'Back to English'}
           </button>
@@ -53,7 +62,7 @@ export default function App() {
             I'm done
           </button>
         )}
-        <OwnLanguage disabled={!listening || !!view.again || !!view.language} onChoose={talk.sayIn} />
+        <OwnLanguage disabled={!listening || !!view.again || !!view.language || view.comparing} onChoose={talk.sayIn} />
         {view.notice && (
           <p className="notice" role="alert">
             {view.notice} {view.you && `Your answer is still here, so press "I'm done" to retry.`}
@@ -68,6 +77,7 @@ export default function App() {
           again={view.again !== null}
           canAct={idle || view.turn === 'speaking'}
           canPlay={idle}
+          playBoth={view.comparing}
           onAgain={talk.again}
           onPlaying={talk.setDeaf}
         />
@@ -77,13 +87,17 @@ export default function App() {
   )
 }
 
-function yourTurn({ again, language, said }: View): string {
+function yourTurn({ again, language, said, comparing }: View): string {
+  if (comparing) return 'Hear the difference.'
   if (language) return `Say it in ${nameOf(language)}. Take your time.`
   if (said) return 'Now you say it. Take your time.'
   return again ? 'Say it again. Take your time.' : STATUS.listening
 }
 
-function Start({ message, onStart }: { message: string; onStart: (mode: Mode, phrase?: Phrase) => void }) {
+type OnStart = (mode: Mode, options?: { phrase?: Phrase; goal?: Goal }) => void
+
+function Start({ message, onStart }: { message: string; onStart: OnStart }) {
+  const [, setForgotten] = useState(false)
   return (
     <main className="start">
       <h1>Uchaarit</h1>
@@ -93,16 +107,35 @@ function Start({ message, onStart }: { message: string; onStart: (mode: Mode, ph
           {message}
         </p>
       )}
-      <nav aria-label="Choose a conversation">
-        <button onClick={() => onStart('everyday')}>Everyday chat</button>
-        <button onClick={() => onStart('interview')}>Job interview</button>
-      </nav>
-      <NextTime onTry={(phrase) => onStart(phrase.mode, phrase)} />
+      {isNew() ? (
+        <Welcome onStart={(mode, goal) => onStart(mode, { goal })} />
+      ) : (
+        <>
+          <nav aria-label="Choose a conversation">
+            <button className="main" onClick={() => onStart('everyday')}>
+              Everyday chat
+            </button>
+            <button onClick={() => onStart('interview')}>Job interview</button>
+          </nav>
+          <NextTime onForget={() => setForgotten(true)} onTry={(phrase) => onStart(phrase.mode, { phrase })} />
+        </>
+      )}
       <p className="small">
-        Your browser will ask to use the microphone. Your voice is sent to Sarvam to be understood. Your takes stay in
+        Your voice is sent to Sarvam to be understood. Your takes stay in
         this tab and are gone when you end the conversation. Only this browser remembers your phrases and streak.
       </p>
     </main>
+  )
+}
+
+function Starters({ texts }: { texts: string[] }) {
+  return (
+    <p className="hint starters">
+      You could start with:
+      {texts.map((text) => (
+        <em key={text}>{text}</em>
+      ))}
+    </p>
   )
 }
 
