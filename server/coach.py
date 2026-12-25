@@ -54,9 +54,10 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - "No" is a real answer. Accept it and ask about something else.
 - If they want to stop or say goodbye, say goodbye warmly and ask nothing.
 - Use plain, natural English. No lists, symbols, emojis or stage directions.
-- Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. If the
-  words do not fit together, do not guess: ask what they meant. Letters they spell out are often heard
-  as short words, so ask them to say the whole word instead.
+- If they say something random, playful, strange or off the subject, go along with it like a friend: react
+  to it, and ask about it. Never say that you did not hear, catch or understand them, and never ask them to
+  repeat it.
+- Ignore "um", "uh" and repeated words. The text comes from speech recognition, so a word can be wrong.
 - Indian English is correct English.
 """.strip()
 
@@ -97,8 +98,9 @@ _LOST = re.compile(
     re.IGNORECASE,
 )
 _STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
-# Fixed, because the model tended to guess a meaning and move on.
-ASK_AGAIN = "Sorry, I didn't catch that. What did you mean?"
+# For words that are jumbled. Saying them back shows that the coach listened, and lets the learner notice a
+# word that was heard wrong. "I didn't catch that" felt like being ignored.
+I_HEARD = "I heard: "
 SAY_THE_WORD = "Sorry, I don't catch single letters well. Could you say the whole word?"
 LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 
@@ -227,8 +229,9 @@ class Coach:
         if spelled_out(self.last_question, answer):
             yield SAY_THE_WORD
             return
-        if not await self.makes_sense(self.last_question, answer):
-            yield ASK_AGAIN
+        asked_already = self.last_question.startswith(I_HEARD)  # Once is enough. After that, go along with it.
+        if not asked_already and not await self.makes_sense(answer):
+            yield f"{I_HEARD}{without_fillers(answer).rstrip(' .?!')}. What do you mean by that?"
             return
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
@@ -257,23 +260,27 @@ class Coach:
             return _EXAMPLE, before[-2]["content"]
         return _EASIER, self.last_question
 
-    async def makes_sense(self, question: str, answer: str) -> bool:
+    async def makes_sense(self, answer: str) -> bool:
         """Only short answers are checked. In a longer one, some of it is nearly always clear."""
         answer = without_fillers(answer)
         if not 2 <= len(answer.split()) <= self._settings.sense_check or _only_polite(answer):
             return True
-        fits = (
-            "An answer was transcribed from speech. Do its words fit together as one thought?",
-            "its words belong together, even with bad grammar or in an Indian language",
-            "its words clash or have nothing to do with each other, so they were probably heard wrong",
-        )
         try:
-            chance = (await self._judge({"question": question, "answer": answer}, fits=fits))["fits"]
+            chance = await self.chance_of_sense(answer)
         except Exception as error:  # Better to chat on than to stop.
             log.warning("Sense check failed (%s).", type(error).__name__)
             return True
         note("HEARD", f"chance it makes sense: {chance:.2f}")
         return chance >= self._settings.sure_of_sense
+
+    async def chance_of_sense(self, answer: str) -> float:
+        # Prism does not see the question. With it, anything random or off the subject scored low too.
+        fits = (
+            "An answer was transcribed from speech. Do its words fit together as one thought?",
+            "its words belong together, even with bad grammar or in an Indian language",
+            "its words clash or have nothing to do with each other, so they were probably heard wrong",
+        )
+        return (await self._judge({"answer": answer}, fits=fits))["fits"]
 
     async def chance_finished(self, question: str, answer: str) -> float:
         """Is it the coach's turn now? 1 is a sure yes."""
@@ -333,7 +340,7 @@ class Coach:
 
     async def improve(self, question: str, answer: str) -> Fix | None:
         """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
-        if spelled_out(question, answer) or not await self.makes_sense(question, answer):
+        if spelled_out(question, answer) or not await self.makes_sense(answer):
             return None
         if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
             return await self.mistake(question, answer)

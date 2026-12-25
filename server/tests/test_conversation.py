@@ -11,7 +11,7 @@ import websockets
 from sarvamai import AsyncSarvamAI
 from sarvamai.environment import SarvamAIEnvironment
 
-from server.coach import ASK_AGAIN, Coach
+from server.coach import I_HEARD, Coach
 from server.config import Patience, Settings
 from server.limits import BUSY, USED_UP, Limits
 from server.main import create_app
@@ -301,12 +301,14 @@ async def test_someone_in_distress_gets_help_and_no_correction():
 
 
 async def test_the_coach_asks_again_when_it_makes_no_sense():
-    async with conversation(["Blue have went blah."]) as (browser, sarvam):
+    async with conversation(["Blue have went blah.", "Green blah."]) as (browser, sarvam):
         await browser.until(type="state", state="listening")
         await browser.speak()
         assert browser.log[await browser.until(type="fix")]["fix"] is None
-        await browser.until(type="coach", text=ASK_AGAIN)
-        assert sarvam.speech[-1] == ASK_AGAIN
+        await browser.until(type="coach", text=f"{I_HEARD}Blue have went blah. What do you mean by that?")
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        await browser.until(type="coach", text="That sounds fun. What did you do there?")
 
 
 async def test_false_starts_do_not_make_the_coach_wait_for_long():
