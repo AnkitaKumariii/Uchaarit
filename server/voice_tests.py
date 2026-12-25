@@ -215,24 +215,23 @@ def has_one_of(text: str, wanted: str) -> bool:
 
 async def judge(client, settings: Settings, chat: list[str], wanted: str) -> str:
     """Ask 105B, with thinking on, because these need more judgement than Prism's quick yes or no."""
-    response = await client.chat.completions(
-        model=settings.think_model,
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "You check one thing about the coach's last message in a chat with an English learner. "
-                    "Read the description. If it fits the coach's last message, answer YES. If it does not, "
-                    "answer NO. Then give the reason in one short sentence."
-                ),
-            },
-            {"role": "user", "content": "\n".join([*chat, "", f"Description: the coach's last message {wanted}"])},
-        ],
-        reasoning_effort="medium",
-        temperature=0,
-        max_tokens=2000,
+    instructions = (
+        "You check one thing about the coach's last message in a chat with an English learner. Read the "
+        "description. If it fits the coach's last message, answer YES. If it does not, answer NO. Then give "
+        "the reason in one short sentence."
     )
-    return " ".join((response.choices[0].message.content or "NO. The judge said nothing.").split())
+    asked = "\n".join([*chat, "", f"Description: the coach's last message {wanted}"])
+    for effort in ("medium", "low", None):  # It sometimes thinks for so long that no answer comes.
+        response = await client.chat.completions(
+            model=settings.think_model,
+            messages=[{"role": "system", "content": instructions}, {"role": "user", "content": asked}],
+            reasoning_effort=effort,
+            temperature=0,
+            max_tokens=3000,
+        )
+        if verdict := response.choices[0].message.content:
+            return " ".join(verdict.split())
+    raise RuntimeError("The judge gave no answer, so this case was not checked")
 
 
 async def main(only: list[str]) -> int:
@@ -265,8 +264,9 @@ async def main(only: list[str]) -> int:
 def details(case: Case, turns: list[Turn]) -> str:
     lines = [f"      asked:  {case.question}"]
     for answer, turn in zip(case.answers, turns):
+        sure = f", fix {turn.fix.chance:.2f} sure" if turn.fix else ""
         speed = "cut in" if turn.cut_off else f"{turn.waited:.1f}s after the last word"
-        lines += [f"      said:   {answer}", f"      heard:  {turn.heard}", f"      coach:  {turn.aloud}  ({speed})"]
+        lines += [f"      said:   {answer}", f"      heard:  {turn.heard}", f"      coach:  {turn.aloud}  ({speed}{sure})"]
     return "\n".join(lines)
 
 

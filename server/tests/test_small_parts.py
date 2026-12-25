@@ -114,6 +114,11 @@ def test_short_forms_count_as_the_long_ones():
     assert used(Fix("didn't got", "didn't get"), "I did not get the bus") is True
 
 
+def test_the_part_said_aloud_is_not_cut_short():
+    answer = "I answered all of them but I was nervous so I forget my own project name"
+    assert [c.phrase for c in changes(answer, answer.replace("forget", "forgot"))] == ["I forgot my own project name"]
+
+
 def test_the_part_said_aloud_leaves_out_other_mistakes():
     answer = "my father have a shop and my mother do not work outside"
     corrected = "my father has a shop and my mother does not work outside"

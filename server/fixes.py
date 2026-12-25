@@ -12,7 +12,7 @@ from .delivery import is_filler
 
 CLOSE_ENOUGH = 0.7  # How much of a fuller sentence they must repeat, from 0 to 1.
 LONGEST_SPOKEN = 12  # Words. In a longer answer, the coach says only the part that changed.
-LINKS = {"and", "but", "so", "because", "then"}  # A phrase said aloud should not start or end on these.
+LINKS = {"and", "but", "so", "because", "then"}  # Where one part of a long answer ends and the next begins.
 LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
 
 
@@ -28,6 +28,7 @@ class Fix:
     said: str | None  # None when nothing was wrong, and better is a fuller way to say it all.
     better: str
     why: str = ""
+    chance: float = 1.0  # How sure Prism was that it is right.
     aloud: str = ""  # What the coach says: the whole answer put right, or the part that changed.
 
     def spoken(self) -> str:
@@ -54,20 +55,21 @@ def changes(answer: str, corrected: str) -> list[Change]:
             spans.append([a1, a2, b1, b2])
 
     found = []
-    for i, (a1, a2, b1, b2) in enumerate(spans):
-        # Stop before the next change: that one may be wrong, or a second mistake to leave for later.
-        starts = max(b1 - 3, spans[i - 1][3] if i else 0)
-        ends = min(b2 + 3, spans[i + 1][2] if i + 1 < len(spans) else len(after))
+    for a1, a2, b1, b2 in spans:
         said = before[max(0, a1 - 1) : a2 + 1]
         better = after[max(0, b1 - 1) : b2 + 1]
         if len(said) <= LONGEST_FIX and len(better) <= LONGEST_FIX:
-            phrase = after[starts:ends]
-            while phrase and phrase[0].lower() in LINKS:
-                phrase.pop(0)
-            while phrase and phrase[-1].lower() in LINKS:
-                phrase.pop()
-            found.append(Change(" ".join(said), " ".join(better), " ".join(phrase)))
+            found.append(Change(" ".join(said), " ".join(better), _clause(after, b1, b2)))
     return found
+
+
+def _clause(words: list[str], start: int, end: int) -> str:
+    """The part of a sentence around words[start:end], from one linking word to the next."""
+    while start > 0 and words[start - 1].lower() not in LINKS:
+        start -= 1
+    while end < len(words) and words[end].lower() not in LINKS:
+        end += 1
+    return " ".join(words[start:end])
 
 
 def used(fix: Fix, answer: str) -> bool | None:

@@ -45,7 +45,7 @@ class Settings:
     sure_of_fix: float = 0.8
 
     # The same, for a fuller way to say a short answer. Lower, because it is only a suggestion.
-    sure_of_fuller: float = 0.6
+    sure_of_fuller: float = 0.75
 
     # An answer of this many words or fewer also gets a fuller way to say it. Longer ones are
     # usually whole sentences already.
