@@ -9,6 +9,7 @@ The cases are table rows in notes/real_world_test_list.md: ID | question | answe
 
 import asyncio
 import hashlib
+import os
 import re
 import sys
 import time
@@ -26,6 +27,7 @@ CASES = ROOT / "notes" / "real_world_test_list.md"
 VOICES = ("rohan_en_recovery", "ishita_en_social", "dev_en_conversational", "neha_en_customer")
 AT_ONCE = 6  # Conversations. Many more could hit Sarvam's rate limits.
 INTERVIEW = re.compile(r"yourself|strength|weakness|job|apply|project|internship|challenge|team|conflict|work", re.I)
+JUDGES = 3  # Most of them must say yes, because one alone sometimes gets it wrong.
 LONGEST_CASE = 90  # Seconds.
 
 VOICE_RATE = Settings().voice_rate
@@ -59,7 +61,7 @@ class Turn:
     heard: str = ""
     fix: Fix | None = None
     reply: str = ""
-    clear: float = 1.0
+    clear: bool = True
     waited: float = 0.0  # Seconds from the last word to the coach's voice.
     cut_off: bool = False  # The coach spoke before the last word.
 
@@ -200,8 +202,10 @@ async def broken_rules(client, settings: Settings, case: Case, turns: list[Turn]
             ok = last.fix is not None and has_one_of(last.fix.better, wanted)
         elif name == "reply":
             chat = [line for turn in turns for line in (f"Learner: {turn.heard}", f"Coach: {turn.aloud}")]
-            verdict = await judge(client, settings, [f"Coach: {case.question}", *chat], wanted)
-            ok = verdict.upper().startswith("YES")
+            chat.insert(0, f"Coach: {case.question}")
+            verdicts = await asyncio.gather(*(judge(client, settings, chat, wanted) for _ in range(JUDGES)))
+            against = [verdict for verdict in verdicts if not verdict.upper().startswith("YES")]
+            ok, verdict = len(against) <= JUDGES // 2, "; ".join(against)
             rule = f"{rule} ({verdict})"
         else:
             raise ValueError(f"This test does not know the rule: {rule}")
@@ -218,8 +222,8 @@ async def judge(client, settings: Settings, chat: list[str], wanted: str) -> str
     """Ask 105B, with thinking on, because these need more judgement than Prism's quick yes or no."""
     instructions = (
         "You check one thing about the coach's last message in a chat with an English learner. Read the "
-        "description. If it fits the coach's last message, answer YES. If it does not, answer NO. Then give "
-        "the reason in one short sentence."
+        "description. If it fits the coach's last message, answer YES. If it does not, answer NO. Go by the "
+        "ordinary meaning of the words, as a sensible person would. Then give the reason in one short sentence."
     )
     asked = "\n".join([*chat, "", f"Description: the coach's last message {wanted}"])
     for effort in ("medium", "low", None):  # It sometimes thinks for so long that no answer comes.
@@ -227,7 +231,7 @@ async def judge(client, settings: Settings, chat: list[str], wanted: str) -> str
             model=settings.think_model,
             messages=[{"role": "system", "content": instructions}, {"role": "user", "content": asked}],
             reasoning_effort=effort,
-            temperature=0,
+            temperature=0.3,
             max_tokens=3000,
         )
         if verdict := response.choices[0].message.content:
@@ -238,7 +242,8 @@ async def judge(client, settings: Settings, chat: list[str], wanted: str) -> str
 async def main(only: list[str]) -> int:
     if not CASES.exists():
         sys.exit(f"Put the list of cases in {CASES.relative_to(ROOT)} and run this again.")
-    client, settings, report = load_client(), Settings(), Report("test")
+    client, report = load_client(), Report("test")
+    settings = replace(Settings(), talk_model=os.getenv("TALK_MODEL", Settings.talk_model))  # To compare models.
     cases = [c for c in read_cases(CASES.read_text(encoding="utf-8")) if not only or c.id.startswith(tuple(only))]
     print(f"Running {len(cases)} cases by voice, {AT_ONCE} at a time. This takes a few minutes.\n")
     free, failed = asyncio.Semaphore(AT_ONCE), []
@@ -267,7 +272,12 @@ def details(case: Case, turns: list[Turn]) -> str:
     for answer, turn in zip(case.answers, turns):
         sure = f", fix {turn.fix.chance:.2f} sure" if turn.fix else ""
         speed = "cut in" if turn.cut_off else f"{turn.waited:.1f}s after the last word"
-        lines += [f"      said:   {answer}", f"      heard:  {turn.heard}  (clear {turn.clear:.2f})", f"      coach:  {turn.aloud}  ({speed}{sure})"]
+        sense = "" if turn.clear else "  (made no sense)"
+        lines += [
+            f"      said:   {answer}",
+            f"      heard:  {turn.heard}{sense}",
+            f"      coach:  {turn.aloud}  ({speed}{sure})",
+        ]
     return "\n".join(lines)
 
 

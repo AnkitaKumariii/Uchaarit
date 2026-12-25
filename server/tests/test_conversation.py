@@ -11,6 +11,7 @@ import websockets
 from sarvamai import AsyncSarvamAI
 from sarvamai.environment import SarvamAIEnvironment
 
+from server.coach import ASK_AGAIN
 from server.config import Patience, Settings
 from server.main import create_app
 from server.tests.fake_sarvam import create_fake
@@ -289,5 +290,5 @@ async def test_the_coach_asks_again_when_it_makes_no_sense():
         await browser.until(type="state", state="listening")
         await browser.speak()
         assert browser.log[await browser.until(type="fix")]["fix"] is None
-        reply = [chat for chat in sarvam.chats if chat.get("stream")][-1]
-        assert "ask what they meant" in reply["messages"][0]["content"]
+        await browser.until(type="coach", text=ASK_AGAIN)
+        assert sarvam.speech[-1] == ASK_AGAIN

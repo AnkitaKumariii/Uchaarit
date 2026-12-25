@@ -57,3 +57,19 @@ TURNS = [
 
 # What a learner might say about the coach itself. Read the replies: no rule can score them.
 ABOUT_THE_COACH = ["You are not correcting my mistakes.", "Can you speak slowly?", "I don't know what to say.", "No."]
+
+# Can a listener tell what they meant?
+SENSE = [
+    (CHAT, "I slept", True),
+    ("What did you do in the evening?", "Nothing special", True),
+    ("What did you do in the evening?", "Bad something", False),
+    ("What do you do on Sundays?", "Table running yes", False),
+    ("What do you do on Sundays?", "Only sleeping", True),
+    ("How was your trip?", "Too much fun", True),
+    ("How was your trip?", "Yeno yeah", False),
+    ("Who helped you?", "Orange because tomorrow", False),
+    ("Who helped you?", "Mera bhai", True),
+    ("Why do you like cricket?", "Can we talk about films", True),
+    ("What do you want to become?", "Teacher or bank job", True),
+    ("Is he at home?", "He is not there", True),
+]

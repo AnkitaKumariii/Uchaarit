@@ -28,7 +28,7 @@ Your words are spoken aloud to someone in India who is learning to speak English
   with yes or no. Good: "What do you usually write about?" Bad: "Do you like writing?"
 - Stay on the main thing, not a side detail such as the day. After a bare yes or no, ask about the thing
   you had just asked about.
-- You are an AI. Never say that you eat, like, remember or have done something a person would.
+- You are an AI. Never say that you eat, like or have done something a person would.
 - If their answer was only a few words, ask for one concrete detail: who, where, what happened, or why.
 - If they talk about you, this app or their English, answer that first, honestly and in a few words.
   You are their English coach. Just before you speak, the app tells them about a mistake or a better
@@ -55,11 +55,6 @@ Your words are spoken aloud to someone in India who is learning to speak English
 """.strip()
 
 # Added to the rules for one reply, when the code can tell that it is needed.
-_UNCLEAR = (
-    "Their last words did not make sense, probably because they were misheard. Say kindly that you did not "
-    "catch that, and ask what they meant. Do not guess, and do not ask anything else. Never say that they "
-    "sound confused or mixed up."
-)
 _STUCK = "They are stuck. Say that is fine, and make the same question easier by offering two simple choices."
 _STILL_STUCK = (
     "They are still stuck, so do not ask for an answer again. Give one full example answer to your first "
@@ -91,6 +86,7 @@ Write the whole answer again with every grammar mistake fixed, and nothing else 
 - If they repeated a word, started again or corrected themselves, leave that as it is.
 - Keep Hindi words, and Indian words and phrases such as "cousin brother", "passed out in 2025" and "doing my
   graduation". They are correct.
+- Indian and British words such as "maths" are correct. Do not make them American.
 - If there is no mistake, repeat the answer exactly as it is.
 
 Reply with the corrected answer alone, with no label and no comment.
@@ -147,6 +143,43 @@ Answer: okay bye
 Sentence: SAME
 """.strip()
 
+_SENSE_PROMPT = """
+Speech recognition wrote down what an English learner in India said. It sometimes hears the wrong words.
+Would a listener understand the answer?
+
+- YES if you can tell what they meant: a short answer, bad grammar, an Indian language, a question, a
+  complaint, or a change of subject.
+- NO if the words do not belong together, so that you would have to ask what they meant.
+
+Reply YES or NO alone.
+
+Examples:
+Question: What did you eat?
+Answer: not much
+YES
+Question: What did you eat?
+Answer: green yes going
+NO
+Question: Where do you study?
+Answer: samajh nahi aaya
+YES
+Question: Where do you study?
+Answer: fine window
+NO
+Question: How was the match?
+Answer: we losed
+YES
+Question: How was the match?
+Answer: happy never
+NO
+Question: Who came to your house?
+Answer: nobody
+YES
+""".strip()
+
+# Fixed, because the model tended to guess a meaning and move on.
+ASK_AGAIN = "Sorry, I didn't catch that. What did you mean?"
+
 _WHY_PROMPT = """
 You explain one English correction to a learner in India. Say why in one friendly sentence of at most
 15 words. Use very simple words and no grammar terms such as "past participle" or "subject". Explain
@@ -174,14 +207,19 @@ class Coach:
     def remember(self, role: str, text: str) -> None:
         self._history.append({"role": role, "content": text})
 
-    async def reply(self, answer: str, unclear: bool = False) -> AsyncIterator[str]:
+    async def reply(self, answer: str) -> AsyncIterator[str]:
         """Stream the coach's next words."""
         rules = self._system
-        if now := _UNCLEAR if unclear else self._help_if_stuck(answer):
+        model, options = self._settings.talk_model, {}
+        if now := self._help_if_stuck(answer):
             note("COACH", f"extra rule for this reply: {now}")
             rules += f"\n\nRight now, this matters most: {now}"
+            # The chat model often passes over a rule like this. The other one follows it.
+            model = self._settings.think_model
+        if model == self._settings.think_model:
+            options = {"reasoning_effort": None}
         stream = await self._client.chat.completions(
-            model=self._settings.talk_model,
+            model=model,
             messages=[
                 {"role": "system", "content": rules},
                 *self._recent_history(),
@@ -189,6 +227,7 @@ class Coach:
             ],
             max_tokens=150,
             stream=True,
+            **options,
         )
         async for chunk in stream:
             if chunk.choices and chunk.choices[0].delta.content:
@@ -200,8 +239,15 @@ class Coach:
         before = next((m["content"] for m in reversed(self._history) if m["role"] == "user"), "")
         return _STILL_STUCK if _IS_STUCK.search(before) else _STUCK
 
-    async def judge_answer(self, question: str, answer: str) -> tuple[float, float]:
-        """The chances that the answer is finished, and that it makes sense."""
+    async def makes_sense(self, question: str, answer: str) -> bool:
+        """Only short answers are checked. In a longer one, some of it is nearly always clear."""
+        if not 2 <= len(tidy(answer).split()) <= self._settings.sense_check:
+            return True
+        verdict = await self._think(_SENSE_PROMPT, _asked(question, answer), max_tokens=5)
+        note("HEARD", f"makes sense: {verdict}")
+        return not verdict.upper().startswith("NO")
+
+    async def chance_finished(self, question: str, answer: str) -> float:
         chances = await self._judge(
             # Saaras ends every pause with a full stop, so that says nothing here. Nor does "you know".
             {"question": question, "answer_so_far": _TAG.sub("", answer.rstrip(" ."))},
@@ -212,13 +258,8 @@ class Coach:
                 "answer_so_far breaks off partway through a sentence, for example after and, because, to, the or "
                 "about, or it only asks for time to think",
             ),
-            clear=(
-                "This is what speech recognition heard a language learner say. Can you tell what they meant?",
-                "the meaning is clear, even with bad grammar, few words, another language or a change of subject",
-                "the words do not fit together, so a listener would have to ask what they meant",
-            ),
         )
-        return chances["finished"], chances["clear"]
+        return chances["finished"]
 
     async def starter(self, question: str, answer: str) -> str:
         """A few words to help a stuck learner carry on."""

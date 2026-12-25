@@ -47,8 +47,8 @@ class Settings:
     # The same, for a fuller way to say a short answer. Lower, because it is only a suggestion.
     sure_of_fuller: float = 0.75
 
-    # Below this chance that an answer makes sense, the coach asks what they meant (0 to 1).
-    makes_sense: float = 0.3
+    # Answers of up to this many words are checked for sense, because they are misheard most.
+    sense_check: int = 5
 
     # An answer of this many words or fewer also gets a fuller way to say it. Longer ones are
     # usually whole sentences already.
