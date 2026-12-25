@@ -20,7 +20,7 @@ from .delivery import Word, measure
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
 from .report import Report
-from .samples import ABOUT_THE_COACH, NEW, OWN_LANGUAGE, OWN_LANGUAGE_QUESTION, SEEN, SENSE, SHORT, TURNS
+from .samples import ABOUT_THE_COACH, NEW, OWN_LANGUAGE, OWN_LANGUAGE_MEANT, SEEN, SENSE, SHORT, TURNS
 from .session import describe
 from .sound import to_16k
 from .turns import breaks_off
@@ -94,27 +94,36 @@ async def main(only: str) -> None:
 
     async def own_language() -> str:
         """All of it, as in a real chat: a voice says it, and it is heard, translated and made simple."""
+        few_at_once = asyncio.Semaphore(4)
 
-        async def rescue(code: str, voice: str, said: str) -> tuple[str, str]:
+        async def rescue(code: str, voice: str, question: str, said: str) -> tuple[str, str]:
             async def text():
                 yield said
 
             language = LANGUAGES[code]
             speaker = replace(settings, voice=voice)
-            sound = b"".join([chunk async for chunk in speak(client, speaker, text(), code)])
-            heard, _ = await transcribe(client, settings, sound, language)
+            async with few_at_once:
+                sound = b"".join([chunk async for chunk in speak(client, speaker, text(), code)])
+                heard, _ = await transcribe(client, settings, sound, language)
             translation = await translate(client, settings, heard, language)
-            return f"{heard}\n            {translation}", await coach.simply(OWN_LANGUAGE_QUESTION, "", translation)
+            return f"{heard}\n            {translation}", await coach.simply(question, "", heard, translation)
 
-        results = []
-        for code, voice, said in OWN_LANGUAGE:
+        async def result(code: str, voice: str, said: str, question: str, wanted: list[str]) -> tuple[bool, str, str]:
+            asked = f"{LANGUAGES[code].name}: {said}"
             try:
-                middle, english = await rescue(code, voice, said)
+                middle, english = await rescue(code, voice, question, said)
             except Exception as error:
-                results.append((False, f"{LANGUAGES[code].name}: {said}", describe(error)))
-                continue
-            right = bool(re.search(r"\b(mother|mom|mum)", english, re.I) and re.search("ill|sick|well|health", english, re.I))
-            results.append((right, f"{LANGUAGES[code].name}: {said}", f"{middle}\n            {english}"))
+                return False, asked, describe(error)
+            right = all(re.search(words, english, re.IGNORECASE) for words in wanted)
+            return right, asked, f"{middle}\n            {english}"
+
+        results = await asyncio.gather(
+            *(
+                result(code, voice, said, *meant)
+                for code, (voice, *answers) in OWN_LANGUAGE.items()
+                for said, meant in zip(answers, OWN_LANGUAGE_MEANT)
+            )
+        )
         return score(results)
 
     checks = {
@@ -125,7 +134,7 @@ async def main(only: str) -> None:
         "Is it finished? (Prism)": judging,
         "Does it make sense? (Prism)": understanding,
         "Something better to say (105B)": improving,
-        "Say it in your language (Saaras, Mayura, 105B)": own_language,
+        "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
     }
     report = Report("check")
     for name, check in checks.items():

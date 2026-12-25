@@ -311,9 +311,12 @@ class Coach:
         )
         return (response.choices[0].message.content or "").strip().strip('"')
 
-    async def simply(self, question: str, started: str, translation: str) -> str:
-        """What they said in their own language, as one English sentence that is easy to say."""
-        return await self._think(SIMPLE_PROMPT, to_simplify(question, started, translation), max_tokens=80)
+    async def simply(self, question: str, started: str, said: str, translation: str) -> str:
+        """What they said in their own language, as one English sentence that is easy to say.
+
+        It needs their own words too: the translation alone sometimes turned "my mother was sick" into "I was sick".
+        """
+        return await self._think(SIMPLE_PROMPT, to_simplify(question, started, said, translation), max_tokens=80)
 
     async def improve(self, question: str, answer: str) -> Fix | None:
         """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""

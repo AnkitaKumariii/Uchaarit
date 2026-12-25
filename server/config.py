@@ -36,7 +36,7 @@ class Settings:
     think_model: str = "sarvam-105b"
     judge_model: str = "sarvam-prism"
     voice_model: str = "bulbul:v4-flash"
-    translate_model: str = "mayura:v1"
+    translate_model: str = "sarvam-translate:v1"
 
     voice: str = "roopa_en_conversational"
     voice_pace: float = 0.95

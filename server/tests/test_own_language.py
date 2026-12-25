@@ -17,7 +17,7 @@ async def test_they_get_a_sentence_and_the_conversation_goes_on():
         await browser.speak()
         given = await browser.until(type="sentence", said=HINDI)
         assert sarvam.translations[0]["input"] == HINDI
-        assert sarvam.translations[0]["model"] == "mayura:v1"
+        assert sarvam.translations[0]["model"] == "sarvam-translate:v1"
         await browser.until(after=given, type="coach", text=ENGLISH)
         assert sarvam.speech[-1] == f"You can say: {ENGLISH}"
         assert not [m for m in browser.log if m["type"] == "answer"]  # Only English counts as an answer.

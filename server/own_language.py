@@ -11,7 +11,7 @@ from .config import Settings
 @dataclass(frozen=True)
 class Language:
     name: str
-    code: str  # For Mayura and Bulbul.
+    code: str  # For Sarvam Translate and Bulbul.
     heard_as: str = ""  # For Saaras, where its code is different.
 
     @property
@@ -36,13 +36,15 @@ LANGUAGES = {
     )
 }
 
-LONGEST = 1000  # Letters. Mayura takes no more.
+LONGEST = 2000  # Letters. Sarvam Translate takes no more.
 
 SIMPLE_PROMPT = """
 You help someone in India who is learning to speak English. They got stuck, so they said their answer in their own
-language. You get an English translation of it. Turn it into one sentence that they can easily say aloud.
+language. You get their own words, and an English translation that may have mistakes. Where the two differ, trust their
+own words. Give them one English sentence that they can easily say aloud.
 
-- Keep their meaning. Never add a fact, a reason or a feeling that is not in the translation.
+- Keep their meaning, above all who did what, and to whom. Never add a fact, a reason or a feeling.
+- Keep every person they mention.
 - At most 15 words. If they said a lot, keep the main point.
 - Use short, everyday words and correct spoken English. No idioms, and nothing formal.
 - Keep names of people, places, food and festivals.
@@ -52,22 +54,27 @@ language. You get an English translation of it. Turn it into one sentence that t
 Reply with the sentence alone.
 
 Examples:
-Question: Why were you absent yesterday?
-Translation: Due to my mother's ill health, I was unable to attend college yesterday.
-Sentence: I missed college yesterday because my mother was sick.
+Question: How was the match on Sunday?
+Their own words: भाई की शादी थी तो मैं match खेलने नहीं जा पाया
+Translation: Due to the wedding, my brother was unable to attend the match.
+Sentence: I missed the match because it was my brother's wedding.
 Question: What did you learn from the project?
 Started: I learned that
+Their own words: सब लोग मिलकर काम करें तो time पर पूरा हो जाता है
 Translation: If everyone divides the work amongst themselves, then the work gets completed on time.
 Sentence: I learned that we finish on time when we share the work.
 Question: What do you do in the evening?
+Their own words: என்ன சொல்வது என்று தெரியவில்லை
 Translation: I do not understand what I should say.
 Sentence: I don't know what to say.
 """.strip()
 
 
-def to_simplify(question: str, started: str, translation: str) -> str:
-    lines = [f"Question: {question}", f"Started: {started}" if started else "", f"Translation: {translation}"]
-    return "\n".join(line for line in lines if line)
+def to_simplify(question: str, started: str, said: str, translation: str) -> str:
+    beginning = [f"Started: {started}"] if started else []
+    return "\n".join(
+        [f"Question: {question}", *beginning, f"Their own words: {said}", f"Translation: {translation}"]
+    )
 
 
 async def translate(client: AsyncSarvamAI, settings: Settings, text: str, language: Language) -> str:
@@ -76,7 +83,6 @@ async def translate(client: AsyncSarvamAI, settings: Settings, text: str, langua
         source_language_code=language.code,
         target_language_code="en-IN",
         model=settings.translate_model,
-        mode="modern-colloquial",
     )
     english = response.translated_text.strip()
     note("OWN", f'{language.name}: "{text}" means "{english}"')

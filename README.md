@@ -58,7 +58,7 @@ Browser ── your voice ──► Python server ──► Saaras: words, fille
                                └──► Sarvam 105B: a corrected answer ──► code finds what changed
                                                                          ──► Prism: "is this fix right?"
 
-Stuck?    your language ──► Saaras ──► Mayura: English ──► Sarvam 105B: a simple sentence ──► Bulbul ──► you say it
+Stuck?    your language ──► Saaras ──► Sarvam Translate ──► Sarvam 105B: a simple sentence ──► Bulbul ──► you say it
 ```
 
 | Sarvam product | What we use it for |
@@ -66,7 +66,7 @@ Stuck?    your language ──► Saaras ──► Mayura: English ──► Sar
 | Saaras v4 (`saaras:v4`) | Live speech to text. Verbatim mode keeps "um" and "uh", and word times give us pauses. |
 | Sarvam 105B (`sarvam-105b`, `sarvam-105b-conversations`) | The conversation, and the corrected answer |
 | Sarvam Prism (`sarvam-prism`) | Deciding when you have finished, and rejecting wrong corrections |
-| Mayura (`mayura:v1`) | Turning what you say in your own language into English |
+| Sarvam Translate (`sarvam-translate:v1`) | Turning what you say in your own language into English |
 | Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice |
 
 The fix is found by comparing your answer with its corrected version in code. The model does not get to describe your

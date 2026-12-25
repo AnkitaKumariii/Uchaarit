@@ -77,17 +77,75 @@ SENSE = [
     ("How was the interview?", "Went very bad", True),
 ]
 
-# "I could not go to college yesterday because my mother was ill", in each language, with a voice to say it.
-OWN_LANGUAGE_QUESTION = "Why were you absent yesterday?"
-OWN_LANGUAGE = [
-    ("hi-IN", "simran_hi_conversation", "कल मैं कॉलेज नहीं जा पाया क्योंकि मेरी माँ बीमार थीं।"),
-    ("bn-IN", "roopa_bn_conversational", "গতকাল আমি কলেজে যেতে পারিনি কারণ আমার মা অসুস্থ ছিলেন।"),
-    ("gu-IN", "pooja_gu_conversational", "ગઈકાલે હું કોલેજ જઈ શક્યો નહીં કારણ કે મારી મમ્મી બીમાર હતી."),
-    ("kn-IN", "chaitra_kn_conversation", "ನಿನ್ನೆ ನನ್ನ ಅಮ್ಮನಿಗೆ ಹುಷಾರಿರಲಿಲ್ಲ, ಅದಕ್ಕೆ ನಾನು ಕಾಲೇಜಿಗೆ ಹೋಗಲು ಆಗಲಿಲ್ಲ."),
-    ("ml-IN", "simran_hi_conversation", "ഇന്നലെ അമ്മയ്ക്ക് സുഖമില്ലാത്തതുകൊണ്ട് എനിക്ക് കോളേജിൽ പോകാൻ പറ്റിയില്ല."),
-    ("mr-IN", "ishita_mr_conversational", "काल माझी आई आजारी होती म्हणून मी कॉलेजला जाऊ शकलो नाही."),
-    ("od-IN", "simran_hi_conversation", "କାଲି ମୋ ମାଆଙ୍କ ଦେହ ଖରାପ ଥିଲା, ସେଥିପାଇଁ ମୁଁ କଲେଜ ଯାଇପାରିଲି ନାହିଁ।"),
-    ("pa-IN", "anand_pa_conversation", "ਕੱਲ੍ਹ ਮੇਰੀ ਮਾਂ ਬਿਮਾਰ ਸੀ, ਇਸ ਲਈ ਮੈਂ ਕਾਲਜ ਨਹੀਂ ਜਾ ਸਕਿਆ।"),
-    ("ta-IN", "gokul_ta_narration", "நேற்று என் அம்மாவுக்கு உடம்பு சரியில்லை, அதனால் நான் காலேஜுக்குப் போக முடியவில்லை."),
-    ("te-IN", "kavitha_te_conversation", "నిన్న మా అమ్మకి ఒంట్లో బాగాలేదు, అందుకే నేను కాలేజీకి వెళ్ళలేకపోయాను."),
+# Three answers in each language, with a voice to say them. OWN_LANGUAGE_MEANT has the questions, and the words that
+# the English must have:
+#   I could not go to college yesterday because my mother was ill.
+#   My brother taught me to cook last year, but I still don't like it.
+#   If I get this job, I will give my first salary to my grandmother.
+OWN_LANGUAGE_MEANT = [
+    ("Why were you absent yesterday?", [r"\bmy (mother|mom|mum)", r"\b(ill|sick|well)\b"]),
+    ("What did you learn last year?", ["brother", "cook", "taught|learn", "still|not|n't"]),
+    ("What will you do with your first salary?", ["job", "my first|first salary", "to my grand|my grandmother my"]),
 ]
+OWN_LANGUAGE = {
+    "hi-IN": (
+        "simran_hi_conversation",
+        "कल मैं कॉलेज नहीं जा पाया क्योंकि मेरी माँ बीमार थीं।",
+        "पिछले साल मेरे भाई ने मुझे खाना बनाना सिखाया, लेकिन मुझे अब भी पसंद नहीं है।",
+        "अगर मुझे यह job मिली, तो मैं अपनी पहली salary अपनी दादी को दूँगा।",
+    ),
+    "bn-IN": (
+        "roopa_bn_conversational",
+        "গতকাল আমি কলেজে যেতে পারিনি কারণ আমার মা অসুস্থ ছিলেন।",
+        "গত বছর আমার ভাই আমাকে রান্না শিখিয়েছিল, কিন্তু আমার এখনও ভালো লাগে না।",
+        "এই job-টা পেলে আমি আমার প্রথম salary ঠাকুমাকে দেব।",
+    ),
+    "gu-IN": (
+        "pooja_gu_conversational",
+        "ગઈકાલે હું કોલેજ જઈ શક્યો નહીં કારણ કે મારી મમ્મી બીમાર હતી.",
+        "ગયા વર્ષે મારા ભાઈએ મને રસોઈ શીખવી, પણ મને હજુ પણ ગમતું નથી.",
+        "જો મને આ job મળશે, તો હું મારો પહેલો salary મારા દાદીને આપીશ.",
+    ),
+    "kn-IN": (
+        "chaitra_kn_conversation",
+        "ನಿನ್ನೆ ನನ್ನ ಅಮ್ಮನಿಗೆ ಹುಷಾರಿರಲಿಲ್ಲ, ಅದಕ್ಕೆ ನಾನು ಕಾಲೇಜಿಗೆ ಹೋಗಲು ಆಗಲಿಲ್ಲ.",
+        "ಕಳೆದ ವರ್ಷ ನನ್ನ ಅಣ್ಣ ನನಗೆ ಅಡುಗೆ ಮಾಡಲು ಕಲಿಸಿದ, ಆದರೆ ನನಗೆ ಇನ್ನೂ ಇಷ್ಟವಿಲ್ಲ.",
+        "ಈ job ಸಿಕ್ಕಿದರೆ ನನ್ನ ಮೊದಲ salary ನನ್ನ ಅಜ್ಜಿಗೆ ಕೊಡುತ್ತೇನೆ.",
+    ),
+    "ml-IN": (
+        "simran_hi_conversation",
+        "ഇന്നലെ അമ്മയ്ക്ക് സുഖമില്ലാത്തതുകൊണ്ട് എനിക്ക് കോളേജിൽ പോകാൻ പറ്റിയില്ല.",
+        "കഴിഞ്ഞ വർഷം എന്റെ ചേട്ടൻ എന്നെ പാചകം പഠിപ്പിച്ചു, പക്ഷേ എനിക്ക് ഇപ്പോഴും ഇഷ്ടമല്ല.",
+        "ഈ job കിട്ടിയാൽ എന്റെ ആദ്യത്തെ salary ഞാൻ അമ്മൂമ്മയ്ക്ക് കൊടുക്കും.",
+    ),
+    "mr-IN": (
+        "ishita_mr_conversational",
+        "काल माझी आई आजारी होती म्हणून मी कॉलेजला जाऊ शकलो नाही.",
+        "गेल्या वर्षी माझ्या भावाने मला स्वयंपाक शिकवला, पण मला अजूनही आवडत नाही.",
+        "मला हा job मिळाला तर माझा पहिला salary मी माझ्या आजीला देईन.",
+    ),
+    "od-IN": (
+        "simran_hi_conversation",
+        "କାଲି ମୋ ମାଆଙ୍କ ଦେହ ଖରାପ ଥିଲା, ସେଥିପାଇଁ ମୁଁ କଲେଜ ଯାଇପାରିଲି ନାହିଁ।",
+        "ଗତ ବର୍ଷ ମୋ ଭାଇ ମୋତେ ରୋଷେଇ ଶିଖାଇଥିଲା, କିନ୍ତୁ ମୋତେ ଏବେ ବି ଭଲ ଲାଗେ ନାହିଁ।",
+        "ମୋତେ ଏହି job ମିଳିଲେ ମୁଁ ମୋ ପ୍ରଥମ salary ମୋ ଜେଜେମାଙ୍କୁ ଦେବି।",
+    ),
+    "pa-IN": (
+        "anand_pa_conversation",
+        "ਕੱਲ੍ਹ ਮੇਰੀ ਮਾਂ ਬਿਮਾਰ ਸੀ, ਇਸ ਲਈ ਮੈਂ ਕਾਲਜ ਨਹੀਂ ਜਾ ਸਕਿਆ।",
+        "ਪਿਛਲੇ ਸਾਲ ਮੇਰੇ ਭਰਾ ਨੇ ਮੈਨੂੰ ਖਾਣਾ ਬਣਾਉਣਾ ਸਿਖਾਇਆ, ਪਰ ਮੈਨੂੰ ਅਜੇ ਵੀ ਪਸੰਦ ਨਹੀਂ।",
+        "ਜੇ ਮੈਨੂੰ ਇਹ job ਮਿਲੀ, ਤਾਂ ਮੈਂ ਆਪਣੀ ਪਹਿਲੀ salary ਆਪਣੀ ਦਾਦੀ ਨੂੰ ਦੇਵਾਂਗਾ।",
+    ),
+    "ta-IN": (
+        "gokul_ta_narration",
+        "நேற்று என் அம்மாவுக்கு உடம்பு சரியில்லை, அதனால் நான் காலேஜுக்குப் போக முடியவில்லை.",
+        "போன வருஷம் என் அண்ணன் எனக்கு சமைக்கக் கற்றுக் கொடுத்தார், ஆனால் எனக்கு இன்னும் பிடிக்கவில்லை.",
+        "இந்த job கிடைத்தால் என் முதல் salary-ஐ என் பாட்டிக்குக் கொடுப்பேன்.",
+    ),
+    "te-IN": (
+        "kavitha_te_conversation",
+        "నిన్న మా అమ్మకి ఒంట్లో బాగాలేదు, అందుకే నేను కాలేజీకి వెళ్ళలేకపోయాను.",
+        "పోయిన సంవత్సరం మా అన్నయ్య నాకు వంట నేర్పించాడు, కానీ నాకు ఇప్పటికీ ఇష్టం లేదు.",
+        "ఈ job వస్తే నా మొదటి salary మా నానమ్మకి ఇస్తాను.",
+    ),
+}

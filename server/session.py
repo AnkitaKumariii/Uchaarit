@@ -350,7 +350,7 @@ class Session:
         self._has_sentence = False
         self._turns.clear()
         note("OWN", f"listening in {language.name}")
-        await self._listen_in(language.listen_code, mode="codemix")  # Mayura knows English words in a sentence.
+        await self._listen_in(language.listen_code, mode="codemix")  # English words stay in English letters.
         await self._send(type="own_language", language=language.code, question=self._question)
         self._turns.invite()
 
@@ -383,9 +383,10 @@ class Session:
         async def introduce() -> str:
             nonlocal translation, english
             translation = await translate(self._client, self._settings, said, rescue.language)
-            if needs_care(translation) or needs_care(said):
+            english = await self._coach.simply(self._question, rescue.started, said, translation)
+            if any(map(needs_care, (said, translation, english))):
+                english = ""
                 return ""
-            english = await self._coach.simply(self._question, rescue.started, translation)
             return "You can say:"
 
         async def sentence() -> AsyncIterator[str]:
