@@ -252,7 +252,9 @@ async def main(only: list[str]) -> int:
         sys.exit(f"Put the list of cases in {CASES.relative_to(ROOT)} and run this again.")
     client, report = load_client(), Report("test")
     settings = replace(Settings(), talk_model=os.getenv("TALK_MODEL", Settings.talk_model))  # To compare models.
-    cases = [c for c in read_cases(CASES.read_text(encoding="utf-8")) if not only or c.id.startswith(tuple(only))]
+    every_case = read_cases(CASES.read_text(encoding="utf-8"))
+    voices = {case.id: VOICES[i % len(VOICES)] for i, case in enumerate(every_case)}  # The same one in every run.
+    cases = [case for case in every_case if not only or case.id.startswith(tuple(only))]
     minutes = (len(cases) * START_EVERY + 180) / 60
     print(f"Running {len(cases)} cases by voice. This takes about {minutes:.0f} minutes, to stay under Sarvam's limits.\n")
     limited = LimitCounter()
@@ -261,7 +263,7 @@ async def main(only: list[str]) -> int:
     async def talk(number: int, case: Case) -> list[Turn] | str:
         await asyncio.sleep(number * START_EVERY)
         try:
-            return await run(client, settings, case, VOICES[number % len(VOICES)])
+            return await run(client, settings, case, voices[case.id])
         except Exception as error:
             return describe(error)
 

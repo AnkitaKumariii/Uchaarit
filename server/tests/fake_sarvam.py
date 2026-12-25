@@ -126,7 +126,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     async def judge(request: Request):
         body = await request.json()
         so_far = body["state"].get("answer_so_far", "")
-        chance = 0.05 if so_far.rstrip().endswith(("and", "because", "to")) else 0.95
+        unfinished = so_far.rstrip().endswith(("and", "because", "to"))
+        chance = 0.05 if unfinished or "blah" in body["state"].get("answer", "") else 0.95
         return {
             "model": body["model"],
             "answers": {name: {"type": "noul", "noul": chance} for name in body["questions"]},

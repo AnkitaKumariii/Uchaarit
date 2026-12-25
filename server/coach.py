@@ -1,6 +1,7 @@
 """What the coach says and how it picks the one thing to fix."""
 
 import asyncio
+import logging
 import re
 from collections.abc import AsyncIterator
 
@@ -8,7 +9,9 @@ from sarvamai import AsyncSarvamAI
 
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, plain, since_to_for, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, since_to_for, tidy, without_fillers
+
+log = logging.getLogger(__name__)
 
 OPENINGS = {
     "everyday": "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
@@ -24,8 +27,8 @@ Your words are spoken aloud to someone in India who is learning to speak English
   Under 20 words in total. Never ask two things at once.
 - Always start with a short, natural reaction to the main thing they said, above all if it is a feeling
   or a worry. Then ask about that same thing.
-- Ask questions that start with what, how, why or "tell me about". Never ask one that can be answered
-  with yes or no, so not one that starts with do, did, is, are, can or have.
+- Ask open questions, mostly with what, how, why, who or which. Never ask one that can be answered with
+  yes or no.
 - Stay on the main thing, not a side detail such as the day. After a bare yes or no, ask about the thing
   you had just asked about.
 - You are an AI. Never say that you eat, like or have done something a person would.
@@ -92,6 +95,8 @@ _LOST = re.compile(
     re.IGNORECASE,
 )
 _STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
+# Fixed, because the model tended to guess a meaning and move on.
+ASK_AGAIN = "Sorry, I didn't catch that. What did you mean?"
 LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 
 _ROLES = {
@@ -208,6 +213,9 @@ class Coach:
             instructions, question = helping
             yield await self._think(instructions, f"Question: {question}", max_tokens=100)
             return
+        if not await self.makes_sense(self.last_question, answer):
+            yield ASK_AGAIN
+            return
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
@@ -235,10 +243,40 @@ class Coach:
             return _EXAMPLE, before[-2]["content"]
         return _EASIER, self.last_question
 
+    async def makes_sense(self, question: str, answer: str) -> bool:
+        """Only short answers are checked. In a longer one, some of it is nearly always clear."""
+        answer = without_fillers(answer)
+        if not 2 <= len(answer.split()) <= self._settings.sense_check or _only_polite(answer):
+            return True
+        fits = (
+            "An answer was transcribed from speech. Do its words fit together as one thought?",
+            "its words belong together, even with bad grammar or in an Indian language",
+            "its words clash or have nothing to do with each other, so they were probably heard wrong",
+        )
+        try:
+            chance = (await self._judge({"question": question, "answer": answer}, fits=fits))["fits"]
+        except Exception as error:  # Better to chat on than to stop.
+            log.warning("Sense check failed (%s).", type(error).__name__)
+            return True
+        note("HEARD", f"chance it makes sense: {chance:.2f}")
+        return chance >= self._settings.sure_of_sense
+
     async def chance_finished(self, question: str, answer: str) -> float:
+        """Is it the coach's turn now? 1 is a sure yes."""
+        # Saaras ends every pause with a full stop, so that says nothing here. Nor does "you know".
+        answer = _TAG.sub("", answer.rstrip(" ."))
+        chance = await self._chance_finished(question, answer)
+        ending = answer.split()[-ENDING:]
+        if chance >= self._settings.patience.unfinished or len(answer.split()) <= ENDING:
+            return chance
+        # False starts early on make a whole answer look unfinished. If the end of it sounds whole, we can't tell.
+        if await self._chance_finished(question, " ".join(ending)) >= self._settings.patience.finished:
+            return self._settings.patience.unfinished
+        return chance
+
+    async def _chance_finished(self, question: str, answer: str) -> float:
         chances = await self._judge(
-            # Saaras ends every pause with a full stop, so that says nothing here. Nor does "you know".
-            {"question": question, "answer_so_far": _TAG.sub("", answer.rstrip(" ."))},
+            {"question": question, "answer_so_far": answer},
             finished=(
                 "A language learner is answering a question out loud and has just gone quiet. "
                 "Is it the coach's turn to speak now?",
@@ -274,8 +312,9 @@ class Coach:
 
     async def improve(self, question: str, answer: str) -> Fix | None:
         """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
-        words = tidy(answer).lower().split()
-        if len(words) > self._settings.short_answer or POLITE.issuperset(words):
+        if not await self.makes_sense(question, answer):
+            return None
+        if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
             return await self.mistake(question, answer)
         mistake, fuller = await asyncio.gather(self.mistake(question, answer), self._fuller(question, answer))
         return mistake or fuller
@@ -310,9 +349,6 @@ class Coach:
     async def _fuller(self, question: str, answer: str) -> Fix | None:
         text = await self._think(_FULLER_PROMPT, _asked(question, answer), max_tokens=60)
         if text.upper().startswith("SAME") or tidy(text).lower() == tidy(answer).lower():
-            return None
-        if not keeps_words(answer, text):
-            note("FIX", f'fuller answer left out some of their words: "{text}"')
             return None
         fair = (
             "A teacher put a learner's short answer into a full sentence. Is fuller a fair version of it?",
@@ -377,12 +413,12 @@ class Coach:
         return self._history[-20:]
 
 
+ENDING = 7  # Words.
 _TAG = re.compile(r"[ ,]+(you know|yaar|na|right)$", re.IGNORECASE)
 
 
-def keeps_words(answer: str, fuller: str) -> bool:
-    """A fuller answer without some of their words is a guess at what they meant."""
-    return set(plain(answer).split()) - POLITE <= set(plain(fuller).split())
+def _only_polite(answer: str) -> bool:
+    return POLITE.issuperset(tidy(answer).lower().split())
 
 
 def is_lost(pattern: re.Pattern, answer: str) -> bool:

@@ -23,6 +23,8 @@ SHORT_ANSWER_CHANCE = 0.5  # See at_least().
 
 
 def breaks_off(text: str) -> bool:
+    if text.lower().rstrip(" .,").endswith("and then"):
+        return True
     last = (text.lower().split() or [""])[-1]
     return last.strip(".,?!") in UNFINISHED_ENDINGS or is_filler(last)
 

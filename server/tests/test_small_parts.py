@@ -5,7 +5,7 @@ from sarvamai import RealtimeTranscriptFinal
 
 from server import chatlog
 from server.care import needs_care
-from server.coach import _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, keeps_words
+from server.coach import _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost
 from server.config import Settings
 from server.delivery import Word, clip, measure
 from server.fixes import Change, Fix, changes, since_to_for, tidy, used
@@ -147,11 +147,6 @@ def test_someone_stuck_twice_gets_an_example_for_the_first_question():
     coach.remember("user", "I don't know")
     coach.remember("assistant", "That's fine. Music or sport?")
     assert coach._help_if_lost("I don't know") == (_EXAMPLE, "What do you enjoy?")
-
-
-def test_a_fuller_answer_keeps_their_words():
-    assert keeps_words("Yeah, I'm tired", "I am feeling tired today.")
-    assert not keeps_words("happy never", "I am never sad.")
 
 
 def test_the_part_said_aloud_leaves_out_other_mistakes():

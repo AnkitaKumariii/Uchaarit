@@ -15,9 +15,10 @@ from .config import Settings
 from .delivery import Word, measure
 from .main import load_client
 from .report import Report
-from .samples import ABOUT_THE_COACH, NEW, SEEN, SHORT, TURNS
+from .samples import ABOUT_THE_COACH, NEW, SEEN, SENSE, SHORT, TURNS
 from .session import describe
 from .sound import to_16k
+from .turns import breaks_off
 from .voice import speak
 
 SENTENCE = "Um, yesterday I have went to, uh, my college. Then I was meeting my friends."
@@ -65,9 +66,16 @@ async def main() -> None:
         patience = settings.patience
         results = []
         for (_, answer, finished), chance in zip(TURNS, chances):
+            chance = 0.0 if breaks_off(answer) else chance  # As in a real chat.
             right = chance >= patience.finished if finished else chance < patience.unfinished
             results.append((right, answer, f"{chance:.2f}, should be {'finished' if finished else 'unfinished'}"))
         return score(results)
+
+    async def understanding() -> str:
+        answers = await asyncio.gather(*(coach.makes_sense(asked, answer) for asked, answer, _ in SENSE))
+        return score(
+            [(got == wanted, answer, "makes sense" if got else "asks what it means") for (_, answer, wanted), got in zip(SENSE, answers)]
+        )
 
     async def improving() -> str:
         samples = [(coach.opening, answer, wanted) for answer, wanted in SEEN + NEW] + SHORT
@@ -85,6 +93,7 @@ async def main() -> None:
         "Talking (105B Conversations)": talking,
         "Talking about the coach": replying,
         "Is it finished? (Prism)": judging,
+        "Does it make sense? (Prism)": understanding,
         "Something better to say (105B)": improving,
     }
     report = Report("check")
