@@ -251,7 +251,8 @@ async def main(only: list[str]) -> int:
     if not CASES.exists():
         sys.exit(f"Put the list of cases in {CASES.relative_to(ROOT)} and run this again.")
     client, report = load_client(), Report("test")
-    settings = replace(Settings(), talk_model=os.getenv("TALK_MODEL", Settings.talk_model))  # To compare models.
+    # The cases check the fix itself, so the coach says it at once.
+    settings = replace(Settings(), ask_first=False, talk_model=os.getenv("TALK_MODEL", Settings.talk_model))  # To compare models.
     every_case = read_cases(CASES.read_text(encoding="utf-8"))
     voices = {case.id: VOICES[i % len(VOICES)] for i, case in enumerate(every_case)}  # The same one in every run.
     cases = [case for case in every_case if not only or case.id.startswith(tuple(only))]

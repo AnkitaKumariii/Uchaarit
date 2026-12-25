@@ -61,16 +61,16 @@ export default function App() {
           <button className="main" onClick={talk.skip}>
             Keep talking
           </button>
-        ) : (view.again || view.language) && idle ? (
+        ) : (view.again || view.language || view.nudge) && idle ? (
           <button className="quiet" onClick={talk.skip}>
-            {view.again ? 'Skip this' : 'Back to English'}
+            {view.nudge ? 'Tell me the answer' : view.again ? 'Skip this' : 'Back to English'}
           </button>
         ) : (
           <button className="main done" onClick={talk.done} disabled={!listening || !view.you}>
             I'm done
           </button>
         )}
-        <OwnLanguage disabled={!listening || !!view.again || !!view.language || view.comparing} onChoose={talk.sayIn} />
+        <OwnLanguage disabled={!listening || !!view.again || !!view.language || view.comparing || !!view.nudge} onChoose={talk.sayIn} />
         {view.notice && (
           <p className="notice" role="alert">
             {view.notice} {view.you && `Your answer is still here, so press "I'm done" to retry.`}
@@ -82,6 +82,7 @@ export default function App() {
         <LastAnswer
           key={latest.number}
           answer={latest}
+          fixing={view.nudge === latest.number}
           again={view.again !== null}
           canAct={idle || view.turn === 'speaking'}
           canPlay={idle}
@@ -95,8 +96,9 @@ export default function App() {
   )
 }
 
-function yourTurn({ again, language, said, comparing }: View): string {
+function yourTurn({ again, language, said, comparing, nudge }: View): string {
   if (comparing) return 'Hear the difference.'
+  if (nudge) return 'You fix it. Take your time.'
   if (language) return `Say it in ${nameOf(language)}. Take your time.`
   if (said) return 'Now you say it. Take your time.'
   return again ? 'Say it again. Take your time.' : STATUS.listening

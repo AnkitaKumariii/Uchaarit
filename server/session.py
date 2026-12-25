@@ -25,6 +25,7 @@ from sarvamai import (
 )
 from sarvamai.core.api_error import ApiError
 
+from .advice import Advice
 from .bring_back import Phrase
 from .care import MESSAGE, needs_care
 from .chatlog import MicMeter, note
@@ -33,6 +34,7 @@ from .config import Settings
 from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, ask_for_second_take, compare
 from .fixes import Fix, tidy, used
+from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate
 from .turns import TurnTaker
 from .voice import ahead, speak
@@ -58,6 +60,8 @@ class Answer:
     used_fix: bool | None = None  # Did the second take use the fix? None if it had neither.
     self_fixed: bool = False  # They put the mistake right before being told the answer.
     advice: str = ""  # One thing about the answer itself, such as a missing example.
+    asked: Advice | None = None  # The same advice, which the next answer may follow.
+    stopped: bool = False  # The coach stopped to work on this answer, so it lets the next one go on.
 
 
 @dataclass
@@ -113,6 +117,7 @@ class Session:
         self._phrase = phrase  # From last time, to practise again.
         self._first = first  # None once they have had their first win. See first_win.py.
         self._on_first_answer = on_first_answer  # None once it has been called.
+        self._nudge: Nudge | None = None  # The mistake they are putting right themselves. See nudge.py.
         self._over = asyncio.Event()  # Set it to end the chat with a report.
         self._win: Answer | None = None  # The first win's answer, until the coach asks about it.
 
@@ -173,17 +178,19 @@ class Session:
             self._playback_ended.set()
         elif command == "done" and self._state == LISTENING:
             self._turns.done()
-        elif command == "again" and self._answers and self._state != THINKING:
+        elif command == "again" and self._answers and self._state != THINKING and not self._nudge:
             await self._start_again(self._answers[-1])
         elif command == "skip" and self._win and self._state == LISTENING:
             await self._end_first_win(self._win)
         elif command == "skip" and self._again and self._state == LISTENING:
             await self._start_again(None)
+        elif command == "skip" and self._nudge and self._state == LISTENING:
+            await self._start_nudge_turn(gives_up=True)
         elif command == "skip" and self._rescue and self._state == LISTENING:
             await self._end_rescue()
             self._turns.clear()
             self._turns.invite()
-        elif command in LANGUAGES and self._state == LISTENING and not (self._again or self._rescue or self._win):
+        elif command in LANGUAGES and self._state == LISTENING and not (self._again or self._rescue or self._win or self._nudge):
             await self._start_rescue(LANGUAGES[command])
 
     async def _time_limit(self) -> None:
@@ -240,7 +247,10 @@ class Session:
         if still_answering:
             self._answers.remove(answer)
             self._win = self._again = None
-            self._coach.forget_last_exchange()
+            if self._nudge:  # The coach has not kept the answer yet.
+                self._nudge = None
+            else:
+                self._coach.forget_last_exchange()
             self._turns.take_back(answer.text, words)
         await self._send(type="interrupted", number=answer.number if still_answering else None)
         await self._set_state(LISTENING)
@@ -271,6 +281,8 @@ class Session:
         if self._state == LISTENING:
             if self._rescue:
                 turn = self._say_in_english(self._rescue)
+            elif self._nudge:
+                turn = self._hear_own_fix(self._nudge)
             else:
                 turn = self._compare_takes() if self._again else self._reply()
             self._speech = asyncio.create_task(turn)
@@ -278,9 +290,12 @@ class Session:
     @property
     def _question(self) -> str:
         """What the learner is answering now."""
+        if self._nudge:
+            return self._nudge.words
         return self._again.question if self._again else self._coach.last_question
 
-    async def _reply(self) -> None:
+    async def _reply(self, lead: str = "") -> None:
+        """The lead is said before anything else."""
         await self._set_state(THINKING)
         words = list(self._turns.words)
         question = asked_in(self._question) if self._first else self._question
@@ -291,17 +306,43 @@ class Session:
             return
         fixing = self._in_background(self._find_fix(answer))
         recalling = self._in_background(self._check_recall(answer, fixing))
+        previous = self._answers[-1] if self._answers else None
+        may_stop = not self._first and not (previous and previous.stopped)
+        advising = asyncio.create_task(self._find_advice(answer) if may_stop else nothing())
+        following = asyncio.create_task(self._praise_for_following(previous, answer))
+        stop: Advice | Nudge | None = None
 
         async def correction() -> str:
-            await asyncio.wait([fixing, recalling], timeout=self._settings.wait_for_fix)
+            nonlocal stop
+            checks = [fixing, recalling, advising, following]
+            await asyncio.wait(checks, timeout=self._settings.wait_for_fix)
             praise = "Well done, you got last time's phrase right." if answer.recalled else ""
-            return join(praise, answer.fix.spoken() if answer.fix else "")
+            praise = join(lead, praise, following.result() if following.done() else "")
+            # One thing at a time. What is missing from the answer matters more than its grammar.
+            if advising.done():
+                stop = advising.result()
+            if not stop and may_stop and self._settings.ask_first and worth_asking(answer.fix):
+                stop = Nudge(answer.fix, answer.text, answer.number)
+            return praise if stop else join(praise, answer.fix.spoken() if answer.fix else "")
+
+        async def next_words(reply: AsyncIterator[str]) -> AsyncIterator[str]:
+            if isinstance(stop, Advice):
+                yield stop.asks
+            elif stop:
+                yield stop.words
+            else:
+                async for piece in reply:
+                    yield piece
 
         async def answer_is_over() -> None:
             self._turns.clear()
             self._has_sentence = False
             self._keep(answer)
-            self._coach.remember("user", answer.text)
+            answer.stopped = bool(stop)
+            if isinstance(stop, Nudge):
+                self._nudge = stop  # The coach replies to the answer after it.
+            else:
+                self._coach.remember("user", answer.text)
             await self._send(
                 type="answer",
                 number=answer.number,
@@ -309,6 +350,11 @@ class Session:
                 reply_seconds=self._seconds_since_speech(),
             )
             self._replying_to = (answer, words)
+            if isinstance(stop, Advice):
+                answer.asked, answer.advice = stop, stop.note
+                await self._send(type="advice", number=answer.number, text=stop.note)
+            elif stop:
+                await self._send(type="nudge", number=answer.number)
             self._in_background(self._show_fix(answer, fixing))
             self._in_background(self._show_recall(answer, recalling))
             if first_win:
@@ -326,7 +372,7 @@ class Session:
                 return
             async with ahead(self._coach.reply(answer.text)) as reply:
                 await self._say(
-                    reply,
+                    next_words(reply),
                     before_first_sound=answer_is_over,
                     say_first=correction,
                     not_before=self._take_a_breath(answer),
@@ -335,6 +381,27 @@ class Session:
             if answer not in self._answers:  # They carried on, so this was not their whole answer.
                 fixing.cancel()
                 recalling.cancel()
+            advising.cancel()
+            following.cancel()
+
+    async def _find_advice(self, answer: Answer) -> Advice | None:
+        if self._mode != "interview":
+            return None
+        try:
+            return await self._coach.advise(answer.question, answer.text)
+        except Exception as error:
+            log.warning("No advice on the answer (%s).", type(error).__name__)
+            return None
+
+    async def _praise_for_following(self, previous: Answer | None, answer: Answer) -> str:
+        """Empty unless they were asked to add something, and have."""
+        if not previous or not previous.asked:
+            return ""
+        try:
+            return previous.asked.praise if await self._coach.added(previous.asked, answer.text) else ""
+        except Exception as error:
+            log.warning("Could not check for what was missing (%s).", type(error).__name__)
+            return ""
 
     async def _care(self, answer: Answer, words: list[Word]) -> None:
         """No correction and no next question. See care.py."""
@@ -364,6 +431,73 @@ class Session:
         if hurry or not self._last_speech_end or len(answer.text.split()) < patience.breath_after_words:
             return 0.0
         return self._last_speech_end + patience.breath
+
+    # --- Fixing it themselves ----------------------------------------------
+
+    async def _start_nudge_turn(self, gives_up: bool = False) -> None:
+        await cancel(self._speech)
+        self._turns.clear()
+        self._speech = asyncio.create_task(self._hear_own_fix(self._nudge, gives_up))
+
+    async def _hear_own_fix(self, nudge: Nudge, gives_up: bool = False) -> None:
+        """They tried, stayed silent or gave up. Help them once more, or go on with the conversation."""
+        await self._set_state(THINKING)
+        attempt = self._turns.text
+        if needs_care(attempt) or nudge.talks_on(attempt):
+            await self._talk_on(nudge)
+            return
+        self._hurry = False
+        answer = self._answers[-1]
+        over = right = False
+
+        async def verdict() -> str:
+            nonlocal over, right
+            right = not gives_up and await self._fixed(nudge, attempt)
+            over = right or gives_up or nudge.choosing
+            note("FIX", f'tried "{attempt}" for "{nudge.fix.better}", right: {right}')
+            if not over:
+                return ""
+            return nudge.praise() if right else nudge.tell()
+
+        async def next_words() -> AsyncIterator[str]:
+            if over:
+                async for piece in self._coach.reply(answer.text):
+                    yield piece
+            else:
+                yield replace(nudge, choosing=True).words
+
+        async def attempt_is_over() -> None:
+            self._turns.clear()
+            await self._send(type="you", text="")
+            if not over:
+                nudge.choosing = True
+                return
+            answer.self_fixed = right and not nudge.choosing
+            self._nudge = None
+            self._coach.remember("user", answer.text)
+            await self._send(type="nudged", number=answer.number, right=answer.self_fixed)
+
+        await self._say(next_words(), before_first_sound=attempt_is_over, say_first=verdict)
+
+    async def _fixed(self, nudge: Nudge, attempt: str) -> bool:
+        if not attempt:
+            return False
+        if (picked := nudge.picked(attempt)) is not None:
+            return picked
+        try:
+            return await self._coach.got_right(Phrase(nudge.fix.said, nudge.fix.better, ""), attempt)
+        except Exception as error:
+            log.warning("Could not check their own fix (%s).", type(error).__name__)
+            return False
+
+    async def _talk_on(self, nudge: Nudge) -> None:
+        """They went on with something new, so that is their next answer."""
+        self._nudge = None
+        answer = self._answers[-1]
+        self._coach.remember("user", answer.text)
+        self._coach.remember("assistant", answer.question)
+        await self._send(type="nudged", number=answer.number, right=False)
+        await self._reply(lead=nudge.tell())
 
     # --- The first win ----------------------------------------------------
 
@@ -564,7 +698,7 @@ class Session:
         finally:
             # Also when "Say it again" cuts the coach short.
             note("COACH", f'said: "{"".join(spoken).strip()}"')
-            if spoken and started and remember:
+            if spoken and started and remember and not self._nudge:
                 self._coach.remember("assistant", "".join(spoken).strip())
 
         await self._send(type="coach", text="".join(spoken).strip())
@@ -591,7 +725,7 @@ class Session:
 
     async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
         await asyncio.wait([fixing])
-        if answer not in self._answers:  # It was not over, so it was taken back.
+        if answer not in self._answers or answer.asked:  # It was taken back, or there is advice instead.
             return
         fix = answer.fix
         if fix and fix.said:
@@ -615,6 +749,10 @@ class Session:
 
     def _start_hint(self) -> None:
         if self._rescue or self._has_sentence:  # A few English words would not help here.
+            return
+        if self._nudge:  # Say more, instead of showing how to start.
+            if not self._turns.text and self._state == LISTENING:
+                self._speech = asyncio.create_task(self._hear_own_fix(self._nudge))
             return
         if self._win and not self._again:  # They are listening to their two takes.
             return
@@ -738,6 +876,10 @@ def interrupts(text: str, coach_words: str) -> bool:
         return True
     said_by_coach = set(tidy(coach_words).lower().split())
     return len(words) >= 2 and sum(w in said_by_coach for w in words) / len(words) < 0.7
+
+
+async def nothing() -> None:
+    return None
 
 
 def join(*parts: str) -> str:

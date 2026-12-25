@@ -3,6 +3,7 @@ import type { Answer, Delivery, Take } from './useConversation'
 
 type Props = {
   answer: Answer
+  fixing: boolean // They are putting the mistake right themselves, so do not show the answer.
   again: boolean // They are saying it again right now.
   canAct: boolean // Not while the learner is talking or the coach is thinking.
   canPlay: boolean
@@ -12,19 +13,27 @@ type Props = {
 }
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
-export function LastAnswer({ answer, again, canAct, canPlay, playBoth, onAgain, onPlaying }: Props) {
-  const { fix, first, second, fixed, recalled } = answer
-  if (fix === undefined && !second && !recalled) return null
+export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, onAgain, onPlaying }: Props) {
+  const { fix, first, second, fixed, recalled, selfFixed, advice } = answer
+  if (fixing || (fix === undefined && !advice && !second && !recalled)) return null
 
   return (
     <section className="last" aria-label="Your last answer">
       {recalled && <p className="recalled">You got last time's phrase right.</p>}
+      {advice && (
+        <div>
+          <p className="fix">Make the answer stronger</p>
+          <p className="small">{advice}</p>
+        </div>
+      )}
       {fix ? (
         <div>
           <p className="fix">
             {fix.said ? <s>{fix.said}</s> : 'You could say:'} <mark>{fix.better}</mark>
           </p>
-          <p className="small">{second && fixed ? 'You said it the better way this time.' : fix.why}</p>
+          <p className="small">
+            {second && fixed ? 'You said it the better way this time.' : selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}
+          </p>
         </div>
       ) : (
         fix === null && !recalled && <p>Nothing to fix there.</p>
@@ -39,7 +48,7 @@ export function LastAnswer({ answer, again, canAct, canPlay, playBoth, onAgain, 
           onPlaying={onPlaying}
         />
       )}
-      {!again && (
+      {!again && !advice && (
         <button onClick={onAgain} disabled={!canAct}>
           {second ? 'Try once more' : 'Say it again'}
         </button>

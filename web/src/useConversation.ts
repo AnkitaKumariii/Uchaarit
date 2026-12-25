@@ -29,6 +29,8 @@ export type Answer = {
   second?: Take
   fixed?: boolean | null // Did the second take use the fix? null when they said something else.
   recalled?: boolean // They got the phrase from last time right.
+  selfFixed?: boolean // They put the mistake right before they heard the answer.
+  advice?: string // What was missing from an interview answer.
   fix?: Fix | null // undefined while we wait, null when there is nothing to fix.
 }
 
@@ -40,6 +42,9 @@ type Message<T> =
   | { type: 'answer'; number: number; take: T; reply_seconds: number | null }
   | { type: 'fix'; number: number; fix: Fix | null }
   | { type: 'recalled'; number: number }
+  | { type: 'nudge'; number: number } // The coach asks them to fix it. The page must not show the answer yet.
+  | { type: 'nudged'; number: number; right: boolean }
+  | { type: 'advice'; number: number; text: string }
   | { type: 'again'; question: string | null }
   | { type: 'second_take'; number: number; take: T; fixed: boolean | null; waiting: boolean }
   | { type: 'starters'; texts: string[] }
@@ -60,6 +65,7 @@ export type View = {
   said: string // What they said in it. Set while they have its English sentence to say.
   starters: string[] // Ways to begin the first answer of a new visitor.
   comparing: boolean // The coach waits while they listen to both takes.
+  nudge: number | null // The answer whose mistake they are putting right themselves.
   answers: Answer[]
 }
 
@@ -74,6 +80,7 @@ const START: View = {
   said: '',
   starters: [],
   comparing: false,
+  nudge: null,
   answers: [],
 }
 
@@ -104,6 +111,12 @@ function update(view: View, message: Message<Take>): View {
       return { ...view, answers: change(message.number, { fix: message.fix }) }
     case 'recalled':
       return { ...view, answers: change(message.number, { recalled: true }) }
+    case 'nudge':
+      return { ...view, nudge: message.number }
+    case 'nudged':
+      return { ...view, nudge: null, answers: change(message.number, { selfFixed: message.right }) }
+    case 'advice':
+      return { ...view, answers: change(message.number, { advice: message.text }) }
     case 'again':
       return { ...view, again: message.question, comparing: false, you: '', hint: '', notice: '', said: '' }
     case 'own_language': {
@@ -127,6 +140,7 @@ function update(view: View, message: Message<Take>): View {
         ...view,
         you: goesOn?.first.text ?? '',
         again: goesOn ? null : view.again,
+        nudge: goesOn ? null : view.nudge,
         answers: view.answers.filter((a) => a !== goesOn),
       }
     }
