@@ -151,11 +151,12 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         chance = 0.05 if unfinished or "went" not in new_answer or "blah" in body["state"].get("answer", "") else 0.95
         chances = dict.fromkeys(body["questions"], chance)
         answer = body["state"].get("answer", "")
-        for name, missing in (("own_part", "We made" in answer), ("example", "hard-working" in answer), ("result", False)):
-            if name in chances:
-                chances[name] = 0.95 if missing else 0.05
-        if "asked_for" in body["state"]:
-            chances["added"] = 0.95
+        needs = {"own_part_needed": "We made" in answer, "example_needed": "hard-working" in answer, "result_needed": False}
+        for name in chances:
+            if name.endswith("_needed"):
+                chances[name] = 0.95 if needs[name] else 0.05
+            elif name.endswith("_there"):
+                chances[name] = 0.05
         return {
             "model": body["model"],
             "answers": {name: {"type": "noul", "noul": chance} for name, chance in chances.items()},

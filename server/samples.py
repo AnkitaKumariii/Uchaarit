@@ -192,7 +192,7 @@ ADDED_ANSWERS = [
 # Tries at a mistake, after the coach asked how to say it better: what they said, the better way, the try, is it right?
 TRIES = [
     ("I have went to", "I went to", "I went", True),
-    ("I have went to", "I went to", "yesterday I went college", True),
+    ("I have went to", "I went to", "yesterday I went college", False),
     ("I have went to", "I went to", "I have gone to", False),
     ("he go to", "he goes to", "goes", True),
     ("he go to", "he goes to", "he going to", False),

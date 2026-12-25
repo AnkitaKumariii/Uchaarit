@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 
 from sarvamai import AsyncSarvamAI
 
-from .advice import ADDED, ADVICE, Advice
+from .advice import ADVICE, Advice
 from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chatlog import note
 from .config import Settings
@@ -243,15 +243,26 @@ class Coach:
         """What is missing from an interview answer, apart from its grammar."""
         if len(tidy(answer).split()) < self._settings.advise_after_words or not await self.worth_repeating(answer):
             return None
-        missing = {name: advice.missing for name, advice in ADVICE.items()}
-        chances = await self._judge({"question": question, "answer": without_fillers(answer)}, **missing)
-        note("ADVICE", ", ".join(f"{name} missing: {chance:.2f}" for name, chance in chances.items()))
-        return next((ADVICE[name] for name in ADVICE if chances[name] >= self._settings.sure_of_advice), None)
+        chances = await self.chances_missing(question, answer)
+        note("ADVICE", ", ".join(f"{name} needed {needed:.2f}, there {there:.2f}" for name, (needed, there) in chances.items()))
+        s = self._settings
+        missing = (name for name, (needed, there) in chances.items() if needed >= s.sure_of_need and there <= s.surely_missing)
+        return ADVICE.get(next(missing, ""))
+
+    async def chances_missing(self, question: str, answer: str) -> dict[str, tuple[float, float]]:
+        """For each kind of advice, the chance that the answer needs it, and that it is already there."""
+        asked = {f"{name}_needed": advice.needed for name, advice in ADVICE.items()}
+        asked |= {f"{name}_there": advice.there for name, advice in ADVICE.items()}
+        chances = await self._judge({"question": question, "answer": without_fillers(answer)}, **asked)
+        return {name: (chances[f"{name}_needed"], chances[f"{name}_there"]) for name in ADVICE}
 
     async def added(self, advice: Advice, answer: str) -> bool:
         """Did they add what the advice asked for?"""
-        state = {"asked_for": advice.asks, "new_answer": without_fillers(answer)}
-        return (await self._judge(state, added=ADDED))["added"] >= self._settings.sure_of_advice
+        return await self.chance_added(advice, answer) >= self._settings.sure_of_added
+
+    async def chance_added(self, advice: Advice, answer: str) -> float:
+        state = {"question": advice.asks, "answer": without_fillers(answer)}
+        return (await self._judge(state, there=advice.there))["there"]
 
     def forget_last_exchange(self) -> None:
         """The last answer was not over, so it and the reply to it never happened."""

@@ -6,23 +6,32 @@ an ordinary answer. The words are fixed, and Prism only decides whether somethin
 
 from dataclasses import dataclass
 
+Question = tuple[str, str, str]  # For Prism: the question, when it is yes, and when it is no.
+
 
 @dataclass(frozen=True)
 class Advice:
-    missing: tuple[str, str, str]  # For Prism: the question, when it is yes, and when it is no.
+    """Prism gets two simple questions, because it was often wrong about one that asked if something is missing."""
+
+    needed: Question
+    there: Question
     asks: str
     note: str  # For the page and the report.
     praise: str  # Once they have added it.
 
 
-# The first one that is missing is the one they hear about. An answer without them in it is the biggest problem.
+# The first one that is missing is the one they hear about.
 ADVICE = {
     "own_part": Advice(
         (
-            "A candidate is answering an interview question aloud. Does answer leave out what the candidate did personally?",
-            "answer describes work done by a team, or a project, and only says what we, our team or the project did",
-            "answer says what the candidate did, for example I built, I wrote or my part was, or it is not about work "
-            "done with others",
+            "Is answer about work that a team or a group did together?",
+            "answer says that we, our team or a group made or did something",
+            "answer is only about the speaker, or it is not about work that was done",
+        ),
+        (
+            "Does the speaker say what they did personally?",
+            "answer has something that I did, such as I built, I wrote, I called or my part was",
+            "answer only says what we or the team did, or that everyone did it together",
         ),
         "I can see what the team did, but not what you did. What was your own part?",
         "Say what you did yourself, not only what the team did.",
@@ -30,12 +39,15 @@ ADVICE = {
     ),
     "example": Advice(
         (
-            "A candidate is answering an interview question aloud. Does answer make a claim about the candidate with "
-            "nothing to back it up?",
-            "answer claims a strength, a skill or a quality, such as hard-working or a good leader, and gives no "
-            "example, detail or fact that shows it",
-            "answer gives an example, a detail or a fact, or it claims no strength, skill or quality, such as an "
-            "introduction, a plan or small talk",
+            "Does the speaker praise themselves by naming a strength, a skill or a quality?",
+            "answer says that the speaker is or has something good, such as hardworking, honest, a quick learner or "
+            "leadership skills",
+            "answer names no strength of the speaker, for example an introduction, a plan, a reason or a story",
+        ),
+        (
+            "Does the speaker tell about something that really happened?",
+            "answer has a real event or action, such as last year I taught my cousin, or I stayed late to finish it",
+            "answer only has general statements about what the speaker is like",
         ),
         "One real example would make me believe that. Tell me about a time that shows it.",
         "Give one real example that shows it.",
@@ -43,19 +55,18 @@ ADVICE = {
     ),
     "result": Advice(
         (
-            "A candidate is telling an interviewer aloud about something they did. Does the story stop before its ending?",
-            "answer tells what the candidate did about a problem or in a project, and says nothing about how it "
-            "ended or what changed",
-            "answer says how it ended, what changed or what they learned, or it is not a story about something they did",
+            "Does the speaker tell how they worked on a problem or a project?",
+            "answer tells about a past problem or project, and the steps that were taken",
+            "answer is an introduction, an opinion, a plan or a general statement",
+        ),
+        (
+            "Does the speaker say how it ended?",
+            "answer says what happened in the end, such as it worked, it never crashed again, we won, people use it, "
+            "or they learned something",
+            "answer stops at the steps that were taken, with nothing about what happened after them",
         ),
         "That story needs its ending. What changed because of what you did?",
         "Say how it ended, or what changed because of you.",
         "Good, now the story has an ending.",
     ),
 }
-
-ADDED = (
-    "An interviewer asked a candidate to add something to their answer. Does new_answer give what was asked for?",
-    "new_answer gives something that fits asked_for, even with bad grammar or in few words",
-    "new_answer is about something else, says they do not know, or is still only general",
-)

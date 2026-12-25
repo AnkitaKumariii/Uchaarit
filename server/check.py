@@ -148,14 +148,15 @@ async def main(only: str) -> None:
 
     async def advising() -> str:
         found = await asyncio.gather(*(coach.advise(asked, answer) for asked, answer, _ in INTERVIEW_ANSWERS))
+        chances = await asyncio.gather(*(coach.chances_missing(asked, answer) for asked, answer, _ in INTERVIEW_ANSWERS))
         names = {advice: name for name, advice in ADVICE.items()} | {None: "nothing"}
         results = [
-            (advice is ADVICE.get(missing), answer, f"{names[advice]} missing, should be {missing or 'nothing'}")
-            for (_, answer, missing), advice in zip(INTERVIEW_ANSWERS, found)
+            (advice is ADVICE.get(missing), answer, f"{names[advice]} missing, should be {missing or 'nothing'}. {numbers}")
+            for (_, answer, missing), advice, numbers in zip(INTERVIEW_ANSWERS, found, chances)
         ]
-        added = await asyncio.gather(*(coach.added(ADVICE[name], answer) for name, answer, _ in ADDED_ANSWERS))
+        added = await asyncio.gather(*(coach.chance_added(ADVICE[name], answer) for name, answer, _ in ADDED_ANSWERS))
         for (name, answer, wanted), got in zip(ADDED_ANSWERS, added):
-            results.append((got == wanted, f"{name}: {answer}", "added" if got else "not added"))
+            results.append(((got >= settings.sure_of_added) == wanted, f"{name}: {answer}", f"{got:.2f}, should be {'added' if wanted else 'not added'}"))
         return score(results)
 
     async def own_language() -> str:

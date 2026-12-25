@@ -61,9 +61,12 @@ class Settings:
     # Ask them to put a mistake right themselves before they hear the answer. See nudge.py.
     ask_first: bool = True
 
-    # How sure Prism must be that something is missing from an interview answer, and how long the answer must be.
-    # See advice.py. Not yet tuned with real answers.
-    sure_of_advice: float = 0.8
+    # When an interview answer needs something that is missing: at least this chance that it is needed, and at most
+    # this chance that it is there. Then the chance that they have added it, and the shortest answer to check.
+    # See advice.py.
+    sure_of_need: float = 0.7
+    surely_missing: float = 0.3
+    sure_of_added: float = 0.7
     advise_after_words: int = 4
 
     # An answer of this many words or fewer also gets a fuller way to say it. Longer ones are
