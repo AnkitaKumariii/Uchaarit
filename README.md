@@ -102,8 +102,9 @@ conversation. The API key stays on the server.
 It prints the public address at the end. To put a newer version online, run `git pull` and `bash deploy.sh your-project-id`
 again. It keeps the key.
 
-Visitors can talk for 5 minutes per chat and 120 minutes a day in total. To change that, run it like this:
-`CHAT_MINUTES=8 DAILY_MINUTES=200 bash deploy.sh your-project-id`. To take the website down, run
+Visitors can talk for 5 minutes per chat and 120 minutes a day in total, and 4 people can talk at the same time. The
+next visitor is asked to try again in a few minutes, because Sarvam's basic plan allows 60 requests a minute. To change
+the limits, run it like this: `CHAT_MINUTES=8 DAILY_MINUTES=200 MAX_CHATS=12 bash deploy.sh your-project-id`. To take the website down, run
 `gcloud run services delete uchaarit --region asia-south1 --project your-project-id`.
 
 ## Work on it

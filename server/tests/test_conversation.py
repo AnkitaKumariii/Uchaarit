@@ -12,7 +12,7 @@ from sarvamai import AsyncSarvamAI
 from sarvamai.environment import SarvamAIEnvironment
 
 from server.config import Patience, Settings
-from server.limits import USED_UP, DailyLimit
+from server.limits import BUSY, USED_UP, Limits
 from server.main import create_app
 from server.tests.fake_sarvam import create_fake
 
@@ -89,7 +89,7 @@ class Browser:
 
 
 @asynccontextmanager
-async def conversation(script, settings=SETTINGS, daily=None):
+async def conversation(script, settings=SETTINGS, limits=None):
     fake = create_fake(script)
     async with serve(fake) as sarvam_port:
         client = AsyncSarvamAI(
@@ -100,7 +100,7 @@ async def conversation(script, settings=SETTINGS, daily=None):
                 production=f"ws://127.0.0.1:{sarvam_port}",
             ),
         )
-        async with serve(create_app(client, settings, daily)) as port:
+        async with serve(create_app(client, settings, limits)) as port:
             host = f"127.0.0.1:{port}"
             async with websockets.connect(f"ws://{host}/talk/everyday", origin=f"http://{host}") as socket:
                 browser = Browser(socket)
@@ -224,9 +224,16 @@ async def test_session_ends_at_the_time_limit():
 
 
 async def test_no_chat_starts_when_todays_time_is_used_up():
-    async with conversation([], daily=DailyLimit(seconds=60)) as (browser, _):
+    async with conversation([], limits=Limits(daily_seconds=60)) as (browser, _):
         ended = await browser.until(type="ended")
         assert browser.log[ended]["message"] == USED_UP
+        assert not [m for m in browser.log if m["type"] == "coach"]
+
+
+async def test_a_visitor_is_told_when_the_coach_is_busy():
+    async with conversation([], limits=Limits(max_chats=0)) as (browser, _):
+        ended = await browser.until(type="ended")
+        assert browser.log[ended]["message"] == BUSY
         assert not [m for m in browser.log if m["type"] == "coach"]
 
 

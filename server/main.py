@@ -16,15 +16,15 @@ from sarvamai import AsyncSarvamAI
 from . import chatlog
 from .coach import OPENINGS
 from .config import Settings
-from .limits import USED_UP, DailyLimit, from_environment
+from .limits import Limits, Refused, from_environment
 from .session import Session
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_BUILD = ROOT / "web" / "dist"
 
 
-def create_app(client: AsyncSarvamAI, settings: Settings = Settings(), daily: DailyLimit | None = None) -> FastAPI:
-    daily = daily or DailyLimit()
+def create_app(client: AsyncSarvamAI, settings: Settings = Settings(), limits: Limits | None = None) -> FastAPI:
+    limits = limits or Limits()
     app = FastAPI(title="Uchaarit", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.websocket("/talk/{mode}")
@@ -35,12 +35,12 @@ def create_app(client: AsyncSarvamAI, settings: Settings = Settings(), daily: Da
             await browser.close(code=1008)
             return
         await browser.accept()
-        async with daily.chat(settings.max_session_seconds) as seconds:
-            if not seconds:
-                await browser.send_json({"type": "ended", "message": USED_UP})
-                await browser.close()
-                return
-            await Session(browser, client, replace(settings, max_session_seconds=seconds), mode).run()
+        try:
+            async with limits.chat(settings.max_session_seconds) as seconds:
+                await Session(browser, client, replace(settings, max_session_seconds=seconds), mode).run()
+        except Refused as refused:
+            await browser.send_json({"type": "ended", "message": str(refused)})
+            await browser.close()
 
     if WEB_BUILD.exists():
         app.mount("/", StaticFiles(directory=WEB_BUILD, html=True))
