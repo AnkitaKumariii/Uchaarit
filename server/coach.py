@@ -463,9 +463,12 @@ class Coach:
         better = await self._think(prompt, _asked(question, answer), max_tokens=300)
         if tidy(better).lower() == tidy(answer).lower():
             return ""
-        chance = (await self._judge({"question": question, "answer": answer, "better": better}, same=SAME_FACTS))["same"]
+        chance = await self.chance_of_same_facts(question, answer, better)
         note("REPORT", f'stronger answer: "{better}", chance it is only what they said: {chance:.2f}')
-        return better if chance >= self._settings.sure_of_fuller else ""
+        return better if chance >= self._settings.sure_of_same_facts else ""
+
+    async def chance_of_same_facts(self, question: str, answer: str, better: str) -> float:
+        return (await self._judge({"question": question, "answer": answer, "better": better}, same=SAME_FACTS))["same"]
 
     async def mistake(self, question: str, answer: str) -> Fix | None:
         return next(iter(await self.mistakes(question, answer)), None)

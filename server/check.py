@@ -240,8 +240,15 @@ async def main(only: str) -> None:
         )
 
     async def stronger() -> str:
-        better = await asyncio.gather(*(coach.stronger(asked, answer) for asked, answer in WHOLE_ANSWERS))
-        return score([(bool(b), answer, b or "left out") for (_, answer), b in zip(WHOLE_ANSWERS, better)])
+        wanted = settings.sure_of_same_facts
+        better = await asyncio.gather(*(coach.stronger(asked, answer) for asked, answer, _ in WHOLE_ANSWERS))
+        results = [(bool(b), answer, b or "left out") for (_, answer, _), b in zip(WHOLE_ANSWERS, better)]
+        texts = [(asked, answer, b, True) for (asked, answer, _), b in zip(WHOLE_ANSWERS, better) if b]
+        texts += [(*sample, False) for sample in WHOLE_ANSWERS]
+        chances = await asyncio.gather(*(coach.chance_of_same_facts(*text) for *text, _ in texts))
+        for (_, _, text, same), chance in zip(texts, chances):
+            results.append(((chance >= wanted) == same, text, f"{chance:.2f}, should be {'the same facts' if same else 'changed facts'}"))
+        return score(results)
 
     checks = {
         "Voice (Bulbul)": voice,

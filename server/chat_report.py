@@ -75,7 +75,8 @@ You help someone in India who is learning to speak English. You get a question a
 for word. {setting} Write how a confident speaker would give the same answer aloud.
 
 - Use only what they said. Never add a fact, a name, a number, a reason, a result or a feeling.
-- Put the main point first. Cut repeated words, false starts and side details.
+- Go through their answer in order, one thought at a time. Keep each opinion or feeling with the thing they said it about.
+- Leave out repeated words and false starts. If you are not sure what a part means, leave it out too.
 - Correct the English, but keep it simple and spoken. Keep their own words where they are good.
 - At most 4 short sentences, and no longer than their answer.
 - Indian English is correct English.
@@ -86,8 +87,8 @@ Reply with the answer alone.
 # For Prism: the question, when it is yes, and when it is no.
 SAME_FACTS = (
     "A teacher put a learner's spoken answer into better English. Does better say only what the learner said?",
-    "every fact, reason and feeling in better is also in answer",
-    "better adds something that the learner did not say, or changes who did what",
+    "every fact, reason and feeling in better is also in answer, about the same thing",
+    "better adds something, changes who did what, or puts a feeling or an opinion on a different thing",
 )
 
 Text = Annotated[str, Field(max_length=2000)]
