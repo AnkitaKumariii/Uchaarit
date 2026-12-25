@@ -115,7 +115,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 
 ## Put it online
 
-Visitors can talk for 5 minutes per chat and 120 minutes a day in total, and 4 people can talk at the same time. The
+Visitors can talk for 5 minutes per chat and 90 minutes a day in total, and 4 people can talk at the same time. The
 next visitor is asked to try again in a few minutes, because Sarvam's basic plan allows 60 requests a minute.
 
 ### With Render
@@ -137,7 +137,7 @@ Without these steps, everything stays open to everyone.
 
 1. In [Supabase](https://supabase.com/dashboard), make a free project in Singapore, near the Render app. Use a database
    password with only letters and numbers. Choose **Connect**, then **Session pooler**, copy the address and put your
-   password in it.
+   password in place of `[YOUR-PASSWORD]`, without the brackets.
 2. In [Google Cloud](https://console.cloud.google.com/auth/clients), set up the sign-in screen for **External** users and
    publish it. Then create a client of the type **Web application**, with your website's address, such as
    `https://uchaarit.onrender.com`, under **Authorized JavaScript origins**. Copy its client ID.
