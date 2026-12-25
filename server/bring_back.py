@@ -20,6 +20,8 @@ new question that they will naturally answer with the same grammar or the same w
 - Start with what, how, who, where, which, why or tell me. Never ask a question that yes or no can answer.
 - Make it about a different event or thing from their sentence, but one that any student could talk about.
 - For a mistake in the past tense, ask about something finished. For one in the present, ask about daily life.
+- For one with "not", such as "didn't" or "can't", ask for one thing they did not do or cannot do.
+- It must make sense to a student or job seeker you know nothing about. Never assume what they did or what is near them.
 - Do not mention grammar, the mistake or the last chat.
 
 Reply with the question alone.
@@ -33,6 +35,10 @@ Setting: an everyday chat
 They said: he go to
 Better: he goes to
 Question: What does your best friend do every morning?
+Setting: an everyday chat
+They said: I can't able to
+Better: I can't
+Question: What is one thing you can't do without your phone?
 Setting: a job interview
 They said: since two years
 Better: for two years
