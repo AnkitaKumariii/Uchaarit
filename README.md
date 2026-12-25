@@ -147,7 +147,7 @@ The app makes its own tables. To turn registration off again, set `REGISTRATION`
 can still talk without an account. Supabase pauses a free project after a week with little use, and you can restore it on
 its page.
 
-`deploy.sh` does not set these up on Google Cloud Run yet.
+On Google Cloud Run, `deploy.sh` asks for the same two values.
 
 ### With Google Cloud Run
 
@@ -163,14 +163,24 @@ turned on.
    bash deploy.sh your-project-id
    ```
 
-3. Paste your Sarvam key when it asks. It is kept in Google's Secret Manager, not in the code.
+3. Paste your Sarvam key when it asks, then the two values for registration, or press Enter to leave registration off.
+   They are kept in Google's Secret Manager, not in the code.
+4. It prints the public address at the end. For registration, add that address to **Authorized JavaScript origins** in
+   your [Google client](https://console.cloud.google.com/auth/clients).
 
-It prints the public address at the end. To put a newer version online, run `git pull` and `bash deploy.sh your-project-id`
-again. It keeps the key.
+To put a newer version online, run `git pull` and `bash deploy.sh your-project-id` again. It keeps the values. To paste
+one again, first delete the old one, for example with
+`gcloud secrets delete uchaarit-database-url --project your-project-id`.
 
 To change the limits, run it like this:
-`CHAT_MINUTES=8 DAILY_MINUTES=200 MAX_CHATS=12 bash deploy.sh your-project-id`. To take the website down, run
+`CHAT_MINUTES=8 DAILY_MINUTES=200 MAX_CHATS=12 bash deploy.sh your-project-id`. `REGISTRATION=off` works
+the same way. To take the website down, run
 `gcloud run services delete uchaarit --region asia-south1 --project your-project-id`.
+
+### Move to a new address
+
+When the new website works, set `MOVED_TO` to its address on the old one. The old one then only sends visitors to the new
+one, so links people already have keep working and it uses no Sarvam credits.
 
 ## Work on it
 
