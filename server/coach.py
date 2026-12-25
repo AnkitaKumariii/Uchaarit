@@ -57,6 +57,7 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - If they say something random, playful, strange or off the subject, go along with it like a friend: react
   to it, and ask about it. Never say that you did not hear, catch or understand them, and never ask them to
   repeat it.
+- If they ask you for something small and fun, such as a joke or a riddle, do it in one short sentence.
 - Ignore "um", "uh" and repeated words. The text comes from speech recognition, so a word can be wrong.
 - Indian English is correct English.
 """.strip()
@@ -101,6 +102,7 @@ _STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the ans
 # For words that are jumbled. Saying them back shows that the coach listened, and lets the learner notice a
 # word that was heard wrong. "I didn't catch that" felt like being ignored.
 I_HEARD = "I heard: "
+_BRUSH_OFF = re.compile(r"\bI (didn't|did not) (quite |really )?(catch|get|understand|hear)\b", re.IGNORECASE)
 SAY_THE_WORD = "Sorry, I don't catch single letters well. Could you say the whole word?"
 LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 
@@ -245,9 +247,9 @@ class Coach:
             stream=True,
             **options,
         )
-        async for chunk in stream:
-            if chunk.choices and chunk.choices[0].delta.content:
-                yield chunk.choices[0].delta.content
+        words = (chunk.choices[0].delta.content or "" async for chunk in stream if chunk.choices)
+        async for piece in without_brush_off(words):
+            yield piece
 
     def _help_if_lost(self, answer: str) -> tuple[str, str] | None:
         """The instructions for this moment, and the question it is about."""
@@ -443,6 +445,23 @@ class Coach:
 
 ENDING = 7  # Words.
 _TAG = re.compile(r"[ ,]+(you know|yaar|na|right)$", re.IGNORECASE)
+
+
+async def without_brush_off(words: AsyncIterator[str]) -> AsyncIterator[str]:
+    """Drop a first sentence such as "I didn't catch that". The model sometimes says it although a rule forbids it."""
+    first = left_out = ""
+    async for piece in words:
+        first += piece
+        if end := re.search(r"[.!?]\s", first):
+            if not _BRUSH_OFF.search(first[: end.end()]):
+                break
+            left_out, first = first[: end.end()], first[end.end() :]
+            note("COACH", f'left out: "{left_out}"')
+    if first.strip() or left_out:
+        yield first if first.strip() else left_out  # It is better than saying nothing at all.
+    async for piece in words:
+        if piece:
+            yield piece
 
 
 def _only_polite(answer: str) -> bool:

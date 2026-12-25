@@ -5,7 +5,7 @@ from sarvamai import RealtimeTranscriptFinal
 
 from server import chatlog
 from server.care import needs_care
-from server.coach import _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost
+from server.coach import _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
 from server.config import Settings
 from server.delivery import Word, clip, measure
 from server.fixes import Change, Fix, changes, since_to_for, spelled_out, tidy, used
@@ -116,6 +116,23 @@ def test_a_length_of_time_takes_for():
     assert since_to_for("I have lived here since five years") == "I have lived here for five years"
     for right in ("I have lived here since 2020", "since last year", "since a week ago"):
         assert since_to_for(right) == right
+
+
+@pytest.mark.parametrize(
+    "said, left",
+    [
+        ("Sorry, I didn't catch that. What did you do today?", "What did you do today?"),
+        ("Nice! Who won? Tell me.", "Nice! Who won? Tell me."),
+        ("Sorry you did not get the job. How are you?", "Sorry you did not get the job. How are you?"),
+        ("Sorry, I did not hear you.", "Sorry, I did not hear you."),
+    ],
+)
+async def test_the_coach_does_not_say_it_did_not_catch_that(said, left):
+    async def words():
+        for word in said.split(" "):
+            yield word + " "
+
+    assert "".join([piece async for piece in without_brush_off(words())]).strip() == left
 
 
 def test_spelled_out_letters_are_noticed():
