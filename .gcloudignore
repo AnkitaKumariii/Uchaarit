@@ -1,0 +1,11 @@
+/*
+!/Dockerfile
+!/.dockerignore
+!/requirements.txt
+!/server
+!/web
+/server/tests
+/web/node_modules
+/web/dist
+__pycache__
+.env*
