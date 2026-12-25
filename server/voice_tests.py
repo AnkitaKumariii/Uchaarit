@@ -59,6 +59,7 @@ class Turn:
     heard: str = ""
     fix: Fix | None = None
     reply: str = ""
+    clear: float = 1.0
     waited: float = 0.0  # Seconds from the last word to the coach's voice.
     cut_off: bool = False  # The coach spoke before the last word.
 
@@ -176,7 +177,7 @@ async def run(client, settings: Settings, case: Case, voice: str) -> list[Turn]:
     turns = learner.turns
     # An answer that was cut off becomes two answers. The fix and the words are those of the last one.
     for turn, answer in zip(reversed(turns), reversed(session.answers)):
-        turn.heard, turn.fix = answer.text, answer.fix
+        turn.heard, turn.fix, turn.clear = answer.text, answer.fix, answer.clear
     if learner.problem or len(turns) < len(case.answers) or not turns[-1].reply:
         raise RuntimeError(learner.problem or "The chat stopped before every answer got a reply")
     return turns
@@ -266,7 +267,7 @@ def details(case: Case, turns: list[Turn]) -> str:
     for answer, turn in zip(case.answers, turns):
         sure = f", fix {turn.fix.chance:.2f} sure" if turn.fix else ""
         speed = "cut in" if turn.cut_off else f"{turn.waited:.1f}s after the last word"
-        lines += [f"      said:   {answer}", f"      heard:  {turn.heard}", f"      coach:  {turn.aloud}  ({speed}{sure})"]
+        lines += [f"      said:   {answer}", f"      heard:  {turn.heard}  (clear {turn.clear:.2f})", f"      coach:  {turn.aloud}  ({speed}{sure})"]
     return "\n".join(lines)
 
 

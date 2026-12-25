@@ -5,6 +5,7 @@ from sarvamai import RealtimeTranscriptFinal
 
 from server import chatlog
 from server.care import needs_care
+from server.coach import _IS_STUCK
 from server.delivery import Word, clip, measure
 from server.fixes import Change, Fix, changes, tidy, used
 from server.session import after_second_take, describe_event, interrupts
@@ -117,6 +118,11 @@ def test_short_forms_count_as_the_long_ones():
 def test_the_part_said_aloud_is_not_cut_short():
     answer = "I answered all of them but I was nervous so I forget my own project name"
     assert [c.phrase for c in changes(answer, answer.replace("forget", "forgot"))] == ["I forgot my own project name"]
+
+
+def test_being_stuck_is_noticed_only_when_it_is_the_whole_point():
+    assert all(map(_IS_STUCK.search, ["I don't know.", "I really do not know", "I do not know what to say."]))
+    assert not any(map(_IS_STUCK.search, ["I don't know much about cricket", "I know Java"]))
 
 
 def test_the_part_said_aloud_leaves_out_other_mistakes():

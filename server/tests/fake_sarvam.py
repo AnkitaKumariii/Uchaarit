@@ -129,7 +129,10 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         chance = 0.05 if so_far.rstrip().endswith(("and", "because", "to")) else 0.95
         return {
             "model": body["model"],
-            "answers": {name: {"type": "noul", "noul": chance} for name in body["questions"]},
+            "answers": {
+                name: {"type": "noul", "noul": 0.05 if name == "clear" and "blah" in so_far else chance}
+                for name in body["questions"]
+            },
             "usage": {"input_tokens": 1, "output_tokens": 0, "total_tokens": 1},
         }
 

@@ -11,7 +11,7 @@ from difflib import SequenceMatcher
 from .delivery import is_filler
 
 CLOSE_ENOUGH = 0.7  # How much of a fuller sentence they must repeat, from 0 to 1.
-LONGEST_SPOKEN = 12  # Words. In a longer answer, the coach says only the part that changed.
+LONGEST_SPOKEN = 14  # Words. In a longer answer, the coach says only the part that changed.
 LINKS = {"and", "but", "so", "because", "then"}  # Where one part of a long answer ends and the next begins.
 LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
 

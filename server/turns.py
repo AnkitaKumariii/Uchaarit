@@ -18,10 +18,20 @@ log = logging.getLogger(__name__)
 # Nobody ends an answer on these. "To", "is" and "so" are missing because of "I want to" and "I think so".
 UNFINISHED_ENDINGS = {"and", "but", "because", "or", "the", "an", "of", "my", "your", "our", "their", "if", "than"}
 
+SHORT_ANSWER_CHANCE = 0.5  # See at_least().
+
 
 def breaks_off(text: str) -> bool:
     last = (text.lower().split() or [""])[-1]
     return last.strip(".,?!") in UNFINISHED_ENDINGS or is_filler(last)
+
+
+def at_least(text: str, chance: float) -> float:
+    """Very short answers are nearly always whole, and Prism is often unsure of them."""
+    words = len(text.split())
+    if words == 1:
+        return 1.0
+    return max(chance, SHORT_ANSWER_CHANCE) if words <= 3 else chance
 
 
 class TurnTaker:
@@ -106,7 +116,7 @@ class TurnTaker:
         broken_off = breaks_off(self.text)
         wait = p.wait_if_broken_off if broken_off else p.wait_if_unfinished
         try:
-            chance = 0.0 if broken_off else await self._chance_finished(self.text)
+            chance = 0.0 if broken_off else at_least(self.text, await self._chance_finished(self.text))
         except Exception as error:
             log.warning("Finished-check failed (%s). Using the unsure wait.", type(error).__name__)
             chance = (p.finished + p.unfinished) / 2

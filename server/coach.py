@@ -26,32 +26,44 @@ Your words are spoken aloud to someone in India who is learning to speak English
   or a worry. Then ask about that same thing.
 - Ask questions that start with what, how, why or "tell me about". Never ask one that can be answered
   with yes or no. Good: "What do you usually write about?" Bad: "Do you like writing?"
+- Stay on the main thing, not a side detail such as the day. After a bare yes or no, ask about the thing
+  you had just asked about.
+- You are an AI. Never say that you eat, like, remember or have done something a person would.
 - If their answer was only a few words, ask for one concrete detail: who, where, what happened, or why.
 - If they talk about you, this app or their English, answer that first, honestly and in a few words.
   You are their English coach. Just before you speak, the app tells them about a mistake or a better
   way to say it, so do not correct them again. If they are unhappy, say sorry and ask what would help.
-  If they want more correction, promise to tell them each mistake you hear. Do not explain how the
+  If they want more correction, promise to point out more from now on. Do not explain how the
   app works.
 - If they did not hear or understand you, ask your last question again, about the same thing, in simpler
   words. Never change the subject then.
-- If they do not know what to say, make the question easier or offer two choices. If they are stuck
-  twice in a row, ask nothing new. Give them one full example answer they could copy, starting "You
-  could say", and invite them to change it to fit them. Never give the same example twice.
 - Never ask a question you have already asked, unless they did not hear or understand it.
 - If they ask what a word means, or how to say something in English, tell them in a few simple words.
   Then go back to your question.
 - They may mix in Hindi or another Indian language. Understand it, and reply in simple English.
-- If they share bad news, be kind about it first. Do not hurry to the next question.
+- If they share bad news, be kind about it first. Then ask gently how they are doing, or what might help.
+  Do not dig into who did what or why.
 - If they do not want a topic, change it at once.
 - If they ask what you are, say you are an AI coach.
 - "No" is a real answer. Accept it and ask about something else.
 - If they want to stop or say goodbye, say goodbye warmly and ask nothing.
 - Use plain, natural English. No lists, symbols, emojis or stage directions.
-- Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. If
-  the words do not fit together, do not guess and do not move on. Ask what they meant. Letters they spell
-  out are often heard as short words.
+- Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. Letters
+  they spell out are often heard as short words.
 - Indian English is correct English.
 """.strip()
+
+# Added to the rules for one reply, when the code can tell that it is needed.
+_UNCLEAR = (
+    "Their last words did not make sense, probably because they were misheard. Say kindly that you did not "
+    "catch that, and ask what they meant. Do not guess, and do not ask anything else."
+)
+_STUCK = "They are stuck. Say that is fine, and make the same question easier by offering two simple choices."
+_STILL_STUCK = (
+    "They are still stuck, so do not ask for an answer again. Give one full example answer to your first "
+    "question that they could copy, starting \"You could say\". Then offer to talk about something else instead."
+)
+_IS_STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
 
 _ROLES = {
     "everyday": "You are a warm, curious friend having an everyday conversation.",
@@ -160,12 +172,16 @@ class Coach:
     def remember(self, role: str, text: str) -> None:
         self._history.append({"role": role, "content": text})
 
-    async def reply(self, answer: str) -> AsyncIterator[str]:
+    async def reply(self, answer: str, unclear: bool = False) -> AsyncIterator[str]:
         """Stream the coach's next words."""
+        rules = self._system
+        if now := _UNCLEAR if unclear else self._help_if_stuck(answer):
+            note("COACH", f"extra rule for this reply: {now}")
+            rules += f"\n\nRight now, this matters most: {now}"
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
             messages=[
-                {"role": "system", "content": self._system},
+                {"role": "system", "content": rules},
                 *self._recent_history(),
                 {"role": "user", "content": answer},
             ],
@@ -176,16 +192,31 @@ class Coach:
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
 
-    async def chance_finished(self, question: str, answer: str) -> float:
-        return await self._judge(
+    def _help_if_stuck(self, answer: str) -> str:
+        if not _IS_STUCK.search(answer):
+            return ""
+        before = next((m["content"] for m in reversed(self._history) if m["role"] == "user"), "")
+        return _STILL_STUCK if _IS_STUCK.search(before) else _STUCK
+
+    async def judge_answer(self, question: str, answer: str) -> tuple[float, float]:
+        """The chances that the answer is finished, and that it makes sense."""
+        chances = await self._judge(
             # Saaras ends every pause with a full stop, so that says nothing here. Nor does "you know".
             {"question": question, "answer_so_far": _TAG.sub("", answer.rstrip(" ."))},
-            "A language learner is answering a question out loud and has just gone quiet. "
-            "Is it the coach's turn to speak now?",
-            yes="answer_so_far works as a reply, even if it is one word such as yes, okay or writing",
-            no="answer_so_far breaks off partway through a sentence, for example after and, because, to, the or "
-            "about, or it only asks for time to think",
+            finished=(
+                "A language learner is answering a question out loud and has just gone quiet. "
+                "Is it the coach's turn to speak now?",
+                "answer_so_far works as a reply, even if it is one word such as yes, okay or writing",
+                "answer_so_far breaks off partway through a sentence, for example after and, because, to, the or "
+                "about, or it only asks for time to think",
+            ),
+            clear=(
+                "This is what speech recognition heard a language learner say. Can you tell what they meant?",
+                "the meaning is clear, even with bad grammar, few words, another language or a change of subject",
+                "the words do not fit together, so a listener would have to ask what they meant",
+            ),
         )
+        return chances["finished"], chances["clear"]
 
     async def starter(self, question: str, answer: str) -> str:
         """A few words to help a stuck learner carry on."""
@@ -240,20 +271,20 @@ class Coach:
         chance, change = max(zip(chances, found), key=lambda pair: pair[0])
         if chance < self._settings.sure_of_fix:
             return None
-        # With other mistakes left in it, the whole answer would teach bad English.
-        whole = tidy(corrected) if len(found) == 1 else ""
+        # The whole answer is only worth saying if every change in it is right.
+        whole = tidy(corrected) if min(chances) >= self._settings.sure_of_fix else ""
         return Fix(change.said, change.better, chance=chance, aloud=whole if 0 < len(whole.split()) <= LONGEST_SPOKEN else change.phrase)
 
     async def _fuller(self, question: str, answer: str) -> Fix | None:
         text = await self._think(_FULLER_PROMPT, _asked(question, answer), max_tokens=60)
         if text.upper().startswith("SAME") or tidy(text).lower() == tidy(answer).lower():
             return None
-        chance = await self._judge(
-            {"question": question, "answer": answer, "fuller": text},
+        fair = (
             "A teacher put a learner's short answer into a full sentence. Is fuller a fair version of it?",
-            yes="fuller says what the learner clearly meant, using only the question and the answer",
-            no="fuller adds something they did not say, or the answer was unclear, a greeting or a question",
+            "fuller says what the learner clearly meant, using only the question and the answer",
+            "fuller adds something they did not say, or the answer was unclear, a greeting or a question",
         )
+        chance = (await self._judge({"question": question, "answer": answer, "fuller": text}, fair=fair))["fair"]
         note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}')
         return Fix(None, text, chance=chance) if chance >= self._settings.sure_of_fuller else None
 
@@ -265,13 +296,16 @@ class Coach:
         before = tidy(answer)
 
         async def ask(change: Change) -> float:
-            return await self._judge(
+            chances = await self._judge(
                 {"before": before, "after": before.replace(change.said, change.better, 1)},
-                "A teacher changed the grammar of a spoken sentence. Was the change needed and right?",
-                yes="before has a grammar mistake, and after puts it right",
-                no="before was already acceptable in Indian English, or the speaker had only repeated or "
-                "corrected themselves, or after is still wrong",
+                right=(
+                    "A teacher changed the grammar of a spoken sentence. Was the change needed and right?",
+                    "before has a grammar mistake, and after puts it right",
+                    "before was already acceptable in Indian English, or the speaker had only repeated or "
+                    "corrected themselves, or after is still wrong",
+                ),
             )
+            return chances["right"]
 
         return await asyncio.gather(*(ask(change) for change in found))
 
@@ -291,14 +325,17 @@ class Coach:
             raise RuntimeError(f"The model sent nothing back (finish reason: {choice.finish_reason})")
         return text
 
-    async def _judge(self, state: dict, question: str, yes: str, no: str) -> float:
-        """How sure Prism is that the answer is yes, from 0 to 1."""
+    async def _judge(self, state: dict, **questions: tuple[str, str, str]) -> dict[str, float]:
+        """Ask Prism some yes or no questions: (question, when it is yes, when it is no). 1 is a sure yes."""
         response = await self._client.decisions.create(
             model=self._settings.judge_model,
             state=state,
-            questions={"it": {"type": "noul", "instructions": question, "criteria": {"true": yes, "false": no}}},
+            questions={
+                name: {"type": "noul", "instructions": asked, "criteria": {"true": yes, "false": no}}
+                for name, (asked, yes, no) in questions.items()
+            },
         )
-        return response.answers["it"].noul
+        return {name: response.answers[name].noul for name in questions}
 
     def _recent_history(self) -> list[dict]:
         return self._history[-20:]

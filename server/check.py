@@ -61,7 +61,8 @@ async def main() -> None:
         return "\n      ".join(f"{answer}\n            {said}" for answer, said in zip(ABOUT_THE_COACH, replies))
 
     async def judging() -> str:
-        chances = await asyncio.gather(*(coach.chance_finished(asked, answer) for asked, answer, _ in TURNS))
+        judged = await asyncio.gather(*(coach.judge_answer(asked, answer) for asked, answer, _ in TURNS))
+        chances = [finished for finished, _ in judged]
         patience = settings.patience
         results = []
         for (_, answer, finished), chance in zip(TURNS, chances):

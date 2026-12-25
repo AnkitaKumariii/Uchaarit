@@ -46,6 +46,7 @@ class Answer:
     number: int
     question: str
     text: str
+    clear: float = 1.0  # The chance that it makes sense.
     fix: Fix | None = None
 
 
@@ -57,7 +58,7 @@ class Session:
         self._coach = Coach(client, settings, mode, opening)
         self._turns = TurnTaker(
             settings.patience,
-            chance_finished=lambda text: self._coach.chance_finished(self._question, text),
+            chance_finished=self._chance_finished,
             reply=self._start_reply,
             hint=self._start_hint,
         )
@@ -71,6 +72,7 @@ class Session:
         self._sending = asyncio.Lock()
         self._mic = MicMeter()
         self._mode = mode
+        self._clear = 1.0  # For the answer so far. See Answer.
         self._hurry = False  # They pressed "I'm done".
         self._speech_started_at: float | None = None  # None while they are quiet.
         self._voice_started_at = 0.0
@@ -215,14 +217,21 @@ class Session:
         """What the learner is answering now."""
         return self._again.question if self._again else self._coach.last_question
 
+    async def _chance_finished(self, text: str) -> float:
+        finished, self._clear = await self._coach.judge_answer(self._question, text)
+        note("WAIT", f"chance it makes sense: {self._clear:.2f}")
+        return finished
+
     async def _reply(self) -> None:
         await self._set_state(THINKING)
         words = list(self._turns.words)
-        answer = Answer(len(self._answers) + 1, self._question, self._turns.text)
+        answer = Answer(len(self._answers) + 1, self._question, self._turns.text, self._clear)
+        self._clear = 1.0
+        unclear = answer.clear < self._settings.makes_sense
         if needs_care(answer.text):
             await self._care(answer, words)
             return
-        fixing = self._in_background(self._find_fix(answer))
+        fixing = self._in_background(asyncio.sleep(0) if unclear else self._find_fix(answer))
 
         async def correction() -> str:
             await asyncio.wait([fixing], timeout=self._settings.wait_for_fix)
@@ -242,7 +251,7 @@ class Session:
             self._in_background(self._show_fix(answer, fixing))
 
         try:
-            async with ahead(self._coach.reply(answer.text)) as reply:
+            async with ahead(self._coach.reply(answer.text, unclear)) as reply:
                 await self._say(
                     reply, before_first_sound=answer_is_over, say_first=correction, not_before=self._take_a_breath(answer)
                 )
