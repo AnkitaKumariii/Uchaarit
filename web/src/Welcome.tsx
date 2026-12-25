@@ -23,6 +23,7 @@ export function Welcome({ onStart }: { onStart: (mode: Mode, goal: Goal) => void
           {GOALS.map((option) => (
             <button key={option.goal} onClick={() => setChosen(option)}>
               {option.name}
+              <span aria-hidden="true">→</span>
             </button>
           ))}
         </nav>

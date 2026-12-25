@@ -22,7 +22,7 @@ export function LastAnswer({ answer, again, canAct, canPlay, playBoth, onAgain, 
       {fix ? (
         <div>
           <p className="fix">
-            {fix.said ? <s>{fix.said}</s> : 'You could say:'} <strong>{fix.better}</strong>
+            {fix.said ? <s>{fix.said}</s> : 'You could say:'} <mark>{fix.better}</mark>
           </p>
           <p className="small">{second && fixed ? 'You said it the better way this time.' : fix.why}</p>
         </div>
@@ -89,7 +89,10 @@ function Takes({ first, second, canPlay, playBoth, onPlaying }: TakesProps) {
                     aria-label={`${current === take.audio ? 'Stop' : 'Play'} take ${i + 1}`}
                     onClick={() => setQueue(current === take.audio ? [] : [take.audio])}
                   >
-                    <span aria-hidden="true">{current === take.audio ? '■' : '▶'}</span> Take {i + 1}
+                    <svg viewBox="0 0 10 10" aria-hidden="true">
+                      <path d={current === take.audio ? 'M1 1h8v8H1z' : 'M1.5 0v10L10 5z'} />
+                    </svg>
+                    Take {i + 1}
                   </button>
                 ) : (
                   `Take ${i + 1}`

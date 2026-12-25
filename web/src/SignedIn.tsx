@@ -1,15 +1,13 @@
 import { useState } from 'react'
 
-type Props = { name: string; email: string; chatsLeft: number; onSignOut: () => void; onDelete: () => void }
+type Props = { name: string; email: string; onSignOut: () => void; onDelete: () => void }
 
-export function SignedIn({ name, email, chatsLeft, onSignOut, onDelete }: Props) {
+export function SignedIn({ name, email, onSignOut, onDelete }: Props) {
   const [deleting, setDeleting] = useState(false)
 
   return (
     <section className="account small" aria-label="Your account">
-      <p title={email}>
-        Signed in as {name}. {chatsLeft === 1 ? '1 chat' : `${chatsLeft} chats`} left today.
-      </p>
+      <p title={email}>Signed in as {name}.</p>
       {deleting ? (
         <>
           <p>This deletes your account, streak and phrases for good.</p>

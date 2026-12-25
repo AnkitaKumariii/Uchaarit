@@ -10,18 +10,18 @@ export function NextTime({ onTry, onForget }: { onTry?: (phrase: Phrase) => void
   return (
     <section className="next" aria-label="Next time">
       {days > 0 && (
-        <p className="small">
+        <p className="streak">
           {days}-day streak{covered && '. You missed yesterday, and it is covered.'}
         </p>
       )}
       {phrase && (
-        <p>
-          {when(wait)}, a new question to practise <strong>{phrase.better}</strong>
+        <p className="question">
+          {when(wait)}, a new question to practise <mark>{phrase.better}</mark>
         </p>
       )}
       <div>
         {phrase && wait > 0 && onTry && (
-          <button className="quiet" onClick={() => onTry(phrase)}>
+          <button onClick={() => onTry(phrase)}>
             Try it now
           </button>
         )}
