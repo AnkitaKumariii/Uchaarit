@@ -1,7 +1,7 @@
 import { forget, next, type Phrase, streak, today } from './memory'
 
 /** Why to come back: the streak, and the mistake that returns in a new question. */
-export function NextTime({ onTry, onForget }: { onTry: (phrase: Phrase) => void; onForget: () => void }) {
+export function NextTime({ onTry, onForget }: { onTry?: (phrase: Phrase) => void; onForget: () => void }) {
   const phrase = next()
   const { days, covered } = streak()
   if (!phrase && !days) return null
@@ -20,7 +20,7 @@ export function NextTime({ onTry, onForget }: { onTry: (phrase: Phrase) => void;
         </p>
       )}
       <div>
-        {phrase && wait > 0 && (
+        {phrase && wait > 0 && onTry && (
           <button className="quiet" onClick={() => onTry(phrase)}>
             Try it now
           </button>

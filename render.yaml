@@ -10,6 +10,7 @@ services:
     envVars:
       - key: SARVAM_API_KEY
         sync: false # Render asks for it, so it never goes in this file.
+      # For registration, add DATABASE_URL and GOOGLE_CLIENT_ID in Render. See README.md.
       # server/limits.py explains these. The free plan keeps no files, so the daily
       # total starts again from zero whenever the app sleeps or restarts.
       - key: CHAT_MINUTES

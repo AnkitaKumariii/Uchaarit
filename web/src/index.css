@@ -333,3 +333,56 @@ footer {
   color: var(--pen);
   font-weight: 600;
 }
+
+/* Register */
+
+a {
+  color: inherit;
+}
+
+.register,
+.invite,
+.account {
+  display: grid;
+  justify-items: start;
+  gap: 0.8rem;
+}
+
+.register label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.register input {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--pen);
+}
+
+.google {
+  color-scheme: light; /* Google's button has no dark version of its frame. */
+  min-height: 44px;
+}
+
+.google[inert] {
+  opacity: 0.4;
+}
+
+.invite div,
+.account div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.75rem;
+}
+
+.sign-in .quiet {
+  color: var(--pen);
+  margin-left: -0.4rem;
+}
+
+.quiet.warn {
+  color: var(--warn);
+}

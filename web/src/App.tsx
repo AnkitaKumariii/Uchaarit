@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
+import { useAccount } from './account'
+import { countFreeChat } from './freeChats'
 import { LastAnswer } from './LastAnswer'
 import { nameOf } from './languages'
-import { isNew, type Phrase } from './memory'
-import { NextTime } from './NextTime'
 import { OwnLanguage } from './OwnLanguage'
-import { type Answer, type Mode, type Turn, type View, useConversation } from './useConversation'
+import { Start } from './Start'
+import { type Answer, type Turn, type View, useConversation } from './useConversation'
 import { VoiceLine } from './VoiceLine'
-import { type Goal, Welcome } from './Welcome'
 
 const STATUS: Record<Turn, string> = {
   connecting: 'Connecting',
@@ -16,8 +16,13 @@ const STATUS: Record<Turn, string> = {
 }
 
 export default function App() {
-  const talk = useConversation()
-  if (!talk.mode) return <Start message={talk.ending} onStart={talk.start} />
+  const people = useAccount()
+  const visitor = people.registration !== null && !people.account
+  const onFirstAnswer = useCallback(() => {
+    if (visitor) countFreeChat()
+  }, [visitor])
+  const talk = useConversation(onFirstAnswer)
+  if (!talk.mode) return <Start message={talk.ending} people={people} onStart={talk.start} />
 
   const { view } = talk
   const latest = view.answers.at(-1)
@@ -92,40 +97,6 @@ function yourTurn({ again, language, said, comparing }: View): string {
   if (language) return `Say it in ${nameOf(language)}. Take your time.`
   if (said) return 'Now you say it. Take your time.'
   return again ? 'Say it again. Take your time.' : STATUS.listening
-}
-
-type OnStart = (mode: Mode, options?: { phrase?: Phrase; goal?: Goal }) => void
-
-function Start({ message, onStart }: { message: string; onStart: OnStart }) {
-  const [, setForgotten] = useState(false)
-  return (
-    <main className="start">
-      <h1>Uchaarit</h1>
-      <p className="lead">Speak English with a coach who lets you finish.</p>
-      {message && (
-        <p className="notice" role="alert">
-          {message}
-        </p>
-      )}
-      {isNew() ? (
-        <Welcome onStart={(mode, goal) => onStart(mode, { goal })} />
-      ) : (
-        <>
-          <nav aria-label="Choose a conversation">
-            <button className="main" onClick={() => onStart('everyday')}>
-              Everyday chat
-            </button>
-            <button onClick={() => onStart('interview')}>Job interview</button>
-          </nav>
-          <NextTime onForget={() => setForgotten(true)} onTry={(phrase) => onStart(phrase.mode, { phrase })} />
-        </>
-      )}
-      <p className="small">
-        Your voice is sent to Sarvam to be understood. Your takes stay in
-        this tab and are gone when you end the conversation. Only this browser remembers your phrases and streak.
-      </p>
-    </main>
-  )
 }
 
 function Starters({ texts }: { texts: string[] }) {

@@ -1,5 +1,7 @@
+asyncpg>=0.32,<0.33
 certifi
 fastapi>=0.168,<1
+google-auth[requests]>=2.63,<3
 python-dotenv>=1.2,<2
 sarvamai>=0.1.52,<0.2
 uvicorn[standard]>=0.58,<1

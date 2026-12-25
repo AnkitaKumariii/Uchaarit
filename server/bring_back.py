@@ -1,7 +1,7 @@
 """Tomorrow's question, from today's mistake: a corrected phrase comes back in a new question.
 
-The web page remembers the phrases, in web/src/memory.ts, because there are no accounts and the free server
-keeps no files. It sends one when a chat starts.
+The web page remembers the phrases, in web/src/memory.ts, and for people who are
+signed in also in their account. It sends one when a chat starts.
 """
 
 import json

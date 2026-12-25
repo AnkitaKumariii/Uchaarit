@@ -4,9 +4,8 @@ import asyncio
 import logging
 import os
 from dataclasses import replace
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
-from urllib.parse import urlparse
 
 import certifi
 from dotenv import load_dotenv
@@ -14,12 +13,13 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
-from . import chatlog
+from . import chatlog, registration
 from .bring_back import Phrase, read_phrase
 from .coach import OPENINGS
 from .config import Settings
 from .first_win import FIRST_QUESTIONS
 from .limits import Limits, Refused, from_environment
+from .registration import DAY_DONE, Registration, same_site
 from .session import Session
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,24 +27,33 @@ WEB_BUILD = ROOT / "web" / "dist"
 WAIT_FOR_PHRASE = 5  # Seconds.
 
 
-def create_app(client: AsyncSarvamAI, settings: Settings = Settings(), limits: Limits | None = None) -> FastAPI:
+def create_app(
+    client: AsyncSarvamAI,
+    settings: Settings = Settings(),
+    limits: Limits | None = None,
+    people: Registration | None = None,
+) -> FastAPI:
     limits = limits or Limits()
     app = FastAPI(title="Uchaarit", docs_url=None, redoc_url=None, openapi_url=None)
+    app.include_router(registration.routes(people))
 
     @app.websocket("/talk/{mode}")
     async def talk(browser: WebSocket, mode: str) -> None:
         # Other websites must not be able to open a session with your key.
-        same_site = urlparse(browser.headers.get("origin", "")).netloc == browser.headers.get("host")
-        if not same_site or mode not in OPENINGS:
+        if not same_site(browser) or mode not in OPENINGS:
             await browser.close(code=1008)
             return
         await browser.accept()
+        account = await people.for_chat(browser) if people else None
+        count = partial(people.count_chat, account) if account else None
         try:
+            if account and not account.chats_left:
+                raise Refused(DAY_DONE)
             async with limits.chat(settings.max_session_seconds) as seconds:
                 phrase = await phrase_from(browser)
                 first = FIRST_QUESTIONS.get(browser.query_params.get("first", ""))
                 timed = replace(settings, max_session_seconds=seconds)
-                await Session(browser, client, timed, mode, phrase=phrase, first=first).run()
+                await Session(browser, client, timed, mode, phrase=phrase, first=first, on_first_answer=count).run()
         except WebSocketDisconnect:
             pass  # They left before the chat began.
         except Refused as refused:
@@ -84,7 +93,7 @@ def _app() -> FastAPI:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     if os.getenv("CHAT_LOG"):
         print(f"Saving this log in {chatlog.turn_on().relative_to(ROOT)}")
-    return create_app(load_client(), *from_environment())
+    return create_app(load_client(), *from_environment(), registration.from_environment())
 
 
 def __getattr__(name: str):
