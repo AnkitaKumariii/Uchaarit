@@ -1,0 +1,287 @@
+"""The report at the end of a chat: what went best, every mistake we were sure of, and how the speaking went.
+
+It holds counts and the learner's own words, never a score. web/src/Report.tsx shows it. For people who are signed in
+it is also kept in their account, and later chats use it to choose what to practise.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+from collections import Counter
+from collections.abc import Iterable
+from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Annotated, Literal
+
+from pydantic import AwareDatetime, BaseModel, Field
+
+from .bring_back import Phrase
+from .fixes import Fix, plain, tidy
+
+if TYPE_CHECKING:
+    from .coach import Coach
+    from .session import Answer
+
+log = logging.getLogger(__name__)
+
+WAIT_FOR_COACH = 8  # Seconds. After this, the report goes out without the parts that a model writes.
+MOST_MISTAKES = 8
+FEWEST_WORDS = 8  # A shorter answer is not worth a stronger version.
+MOST_WORDS = 150
+MANY_PAUSES = 2
+
+# The kinds of mistakes, and the questions that make someone use that grammar. The page names them in web/src/progress.ts.
+TOPICS = {
+    "past": "something that is finished, such as last weekend or their school days",
+    "agreement": "a friend or relative, and what that person does",
+    "articles": "a thing or a place, so that they describe it",
+    "prepositions": "when, where or for how long something happens",
+    "plurals": "several things or people, or how many there are",
+    "verbs": "what they can, can't, want or have to do",
+}
+OTHER = "words"  # The last kind. No question brings it out.
+Topic = Literal["past", "agreement", "articles", "prepositions", "plurals", "verbs", "words"]
+
+RECENT = 5  # Reports that count when choosing what to practise.
+A_HABIT = 2  # This many of them must have the same kind of mistake.
+
+WHY_PROMPT = """
+You explain corrections to someone in India who is learning to speak English. For each numbered correction, write one
+line: its number, its kind and why it is right, with | between them.
+
+The kind is one of these words:
+past - a finished time needs the past tense
+agreement - he, she, it or one person needs a different verb form, as in "he goes"
+articles - a, an or the
+prepositions - a small word such as in, at, on, to, for or since
+plurals - one or many
+verbs - any other verb form, as in "can't able to" or "I am having"
+words - anything else, such as word choice or word order
+
+The reason is one friendly sentence of at most 15 very simple words, with no grammar terms.
+Write only these lines.
+
+Example:
+1. "I have went" to "I went"
+2. "good in maths" to "good at maths"
+Reply:
+1 | past | Yesterday is finished, so we simply say "I went".
+2 | prepositions | We say "good at" for something we do well.
+""".strip()
+
+STRONGER_PROMPT = """
+You help someone in India who is learning to speak English. You get a question and their spoken answer, transcribed word
+for word. {setting} Write how a confident speaker would give the same answer aloud.
+
+- Use only what they said. Never add a fact, a name, a number, a reason, a result or a feeling.
+- Put the main point first. Cut repeated words, false starts and side details.
+- Correct the English, but keep it simple and spoken. Keep their own words where they are good.
+- At most 4 short sentences, and no longer than their answer.
+- Indian English is correct English.
+
+Reply with the answer alone.
+""".strip()
+
+# For Prism: the question, when it is yes, and when it is no.
+SAME_FACTS = (
+    "A teacher put a learner's spoken answer into better English. Does better say only what the learner said?",
+    "every fact, reason and feeling in better is also in answer",
+    "better adds something that the learner did not say, or changes who did what",
+)
+
+Text = Annotated[str, Field(max_length=2000)]
+Count = Annotated[int, Field(ge=0, le=100_000)]
+
+
+class Speech(BaseModel):
+    """Counts from the first take of each answer."""
+
+    words: Count
+    stretches: Count  # Pieces of speech with no long pause inside.
+    long_pauses: Count
+    fillers: Count
+
+
+class Best(BaseModel):
+    """The best thing that really happened. The numbers are long pauses in the two takes."""
+
+    kind: Literal["self_fixed", "used_fix", "recalled", "fewer_pauses"]
+    said: Text = ""
+    better: Text = ""
+    first: Count = 0
+    second: Count = 0
+
+
+class Mistake(BaseModel):
+    said: Text
+    better: Text
+    aloud: Text
+    why: Text = ""
+    topic: Topic = OTHER
+    mentioned: bool  # Did the coach talk about it in the chat?
+    fixed: bool  # Did they say it the better way before the chat ended?
+
+
+class Stronger(BaseModel):
+    question: Text
+    said: Text
+    better: Text
+
+
+class Advice(BaseModel):
+    question: Text
+    advice: Text
+
+
+class Report(BaseModel):
+    made: AwareDatetime
+    mode: Literal["everyday", "interview"]
+    role: Annotated[str, Field(max_length=100)] = ""  # The job, in a mock interview.
+    answers: Count
+    speech: Speech | None
+    best: Best | None
+    mistakes: Annotated[list[Mistake], Field(max_length=MOST_MISTAKES)]
+    stronger: Stronger | None = None
+    advice: Annotated[list[Advice], Field(max_length=20)] = []
+    recalled: Text = ""  # The phrase from an earlier chat that they got right.
+
+
+def asked_in(coach_words: str) -> str:
+    """The question alone, without the reaction before it."""
+    sentences = re.findall(r"[^.!?]+[.!?]", coach_words)
+    questions = [s for s in sentences if s.endswith("?")]
+    return (questions or sentences or [""])[-1].strip()
+
+
+async def write(coach: Coach, answers: list[Answer], mode: str, role: str = "", phrase: Phrase | None = None) -> Report:
+    recalled = phrase.better if phrase and any(a.recalled for a in answers) else ""
+    report = Report(
+        made=datetime.now(timezone.utc),
+        mode=mode,
+        role=role[:100],
+        answers=len(answers),
+        speech=add_up(answers),
+        best=best_of(answers, recalled),
+        mistakes=mistakes_in(answers),
+        advice=[Advice(question=asked_in(a.question)[:2000], advice=a.advice[:500]) for a in answers if a.advice][:20],
+        recalled=recalled,
+    )
+    # Each part can fail alone, and the rest of the report is still true.
+    explained, stronger = await asyncio.gather(
+        _or_nothing(coach.explain_all(report.mistakes)), _or_nothing(make_stronger(coach, answers))
+    )
+    return report.model_copy(update={"mistakes": explained or report.mistakes, "stronger": stronger})
+
+
+async def _or_nothing(work):
+    try:
+        return await asyncio.wait_for(work, WAIT_FOR_COACH)
+    except Exception as error:
+        log.warning("The report is missing a part (%s).", type(error).__name__)
+        return None
+
+
+def add_up(answers: list[Answer]) -> Speech | None:
+    takes = [a.delivery for a in answers if a.delivery]
+    if not takes:
+        return None
+    pauses = sum(d.long_pauses for d in takes)
+    return Speech(
+        words=sum(d.words for d in takes),
+        stretches=pauses + len(takes),
+        long_pauses=pauses,
+        fillers=sum(d.fillers for d in takes),
+    )
+
+
+def best_of(answers: list[Answer], recalled: str) -> Best | None:
+    """Putting your own mistake right teaches the most, so it comes first. None if nothing stood out."""
+    for kind in ("self_fixed", "used_fix"):
+        for a in reversed(answers):
+            if getattr(a, kind) and a.fix and a.fix.said:
+                return Best(kind=kind, said=a.fix.said, better=a.fix.better)
+    if recalled:
+        return Best(kind="recalled", better=recalled)
+    for a in reversed(answers):
+        first, second = a.delivery, a.second
+        if first and second and first.long_pauses >= MANY_PAUSES and second.long_pauses < first.long_pauses:
+            return Best(kind="fewer_pauses", first=first.long_pauses, second=second.long_pauses)
+    return None
+
+
+def mistakes_in(answers: list[Answer]) -> list[Mistake]:
+    """Each mistake once. The ones the coach did not mention come first, because they are news."""
+    found: dict[tuple[str, str], Mistake] = {}
+    for answer in answers:
+        for fix in answer.mistakes:
+            told = _same(fix, answer.fix) and not answer.advice  # With advice, the coach leaves the grammar for later.
+            right = _same(fix, answer.fix) and bool(answer.self_fixed or answer.used_fix)
+            key = (plain(fix.said), plain(fix.better))
+            before = found.get(key)
+            found[key] = Mistake(
+                said=fix.said,
+                better=fix.better,
+                aloud=fix.aloud or fix.better,
+                mentioned=told or bool(before and before.mentioned),
+                fixed=right or bool(before and before.fixed),
+            )
+    return sorted(found.values(), key=lambda m: m.mentioned)[:MOST_MISTAKES]
+
+
+def _same(fix: Fix, other: Fix | None) -> bool:
+    return bool(other) and (fix.said, fix.better) == (other.said, other.better)
+
+
+def explained(mistakes: list[Mistake], reply: str) -> list[Mistake]:
+    """Read the lines that WHY_PROMPT asks for. A mistake whose line is missing or odd stays as it was."""
+    lines = {}
+    for line in reply.splitlines():
+        number, *rest = (part.strip() for part in line.split("|", 2))
+        if len(rest) == 2 and number.rstrip(".").isdecimal():
+            lines[int(number.rstrip("."))] = rest
+    result = []
+    for number, mistake in enumerate(mistakes, 1):
+        topic, why = lines.get(number, ("", ""))
+        known = topic.lower() if topic.lower() in TOPICS else OTHER
+        result.append(mistake.model_copy(update={"topic": known, "why": why[:300]}))
+    return result
+
+
+async def make_stronger(coach: Coach, answers: list[Answer]) -> Stronger | None:
+    """One answer, said better. The answer that got advice, or else the longest one."""
+    enough = [a for a in answers if FEWEST_WORDS <= len(tidy(a.text).split()) <= MOST_WORDS]
+    if not enough:
+        return None
+    answer = max(enough, key=lambda a: (bool(a.advice), len(a.text.split())))
+    better = await coach.stronger(answer.question, answer.text)
+    return Stronger(question=asked_in(answer.question)[:2000], said=answer.text[:2000], better=better) if better else None
+
+
+# --- What to practise next -------------------------------------------------
+
+
+def habit(reports: Iterable[Report]) -> str | None:
+    """The kind of mistake that comes back most in the last few chats. Newest report first."""
+    chats, times = Counter(), Counter()
+    for report in list(reports)[:RECENT]:
+        kinds = [m.topic for m in report.mistakes if m.topic in TOPICS]
+        times.update(kinds)
+        chats.update(set(kinds))
+    habits = [topic for topic in chats if chats[topic] >= A_HABIT]
+    return max(habits, key=lambda topic: (chats[topic], times[topic]), default=None)
+
+
+def practice(reports: list[Report], mode: str) -> str:
+    """For the coach's instructions: what this learner needs, from their own earlier chats. Empty if we can't tell."""
+    lines = []
+    if topic := habit(reports):
+        lines.append(
+            f"In about every second question, ask about {TOPICS[topic]}, if it fits what they just said. "
+            "They need that practice. Never tell them so."
+        )
+    if mode == "interview":
+        given = next((a.advice for report in reports if report.mode == mode for a in report.advice), "")
+        if given:
+            lines.append(f'After an earlier interview they were told: "{given}" If an answer misses that again, ask for it.')
+    return " ".join(lines)

@@ -11,7 +11,7 @@ type Look = { registration: Registration | null; account: Account | null }
 const OPEN: Look = { registration: null, account: null }
 const SAVE_AFTER = 500 // Milliseconds. One answer can change the progress a few times.
 
-async function ask(method: string, path = '', body?: unknown): Promise<Response> {
+export async function ask(method: string, path = '', body?: unknown): Promise<Response> {
   const answer = await fetch(`/account${path}`, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : {},

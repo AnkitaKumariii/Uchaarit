@@ -1,10 +1,14 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useAccount } from './account'
 import { countFreeChat } from './freeChats'
 import { LastAnswer } from './LastAnswer'
 import { nameOf } from './languages'
 import { OwnLanguage } from './OwnLanguage'
+import { Progress } from './Progress'
+import type { Report as Made } from './progress'
+import { Report } from './Report'
 import { Start } from './Start'
+import { useReports } from './useReports'
 import { type Answer, type Turn, type View, useConversation } from './useConversation'
 import { VoiceGrid } from './VoiceGrid'
 
@@ -13,6 +17,7 @@ const STATUS: Record<Turn, string> = {
   speaking: 'Coach is talking',
   listening: 'Your turn. Take your time.',
   thinking: 'Coach is thinking',
+  reporting: 'Chat over',
 }
 
 // Open the page with ?details to see what was measured in each answer.
@@ -25,10 +30,84 @@ export default function App() {
     if (visitor) countFreeChat()
   }, [visitor])
   const talk = useConversation(onFirstAnswer)
-  if (!talk.mode) return <Start message={talk.ending} people={people} onStart={talk.start} />
+  const saved = useReports(people.account?.email)
+  const [page, setPage] = useState<'start' | 'progress' | Made>('start')
+  const [seen, setSeen] = useState<Made | null>(null) // The last chat's report, once they have moved on.
+
+  if (!talk.mode) {
+    const { result } = talk
+    if (result && result.report !== seen) {
+      const go = (next: 'start' | 'progress') => {
+        setSeen(result.report)
+        setPage(next)
+        if (result.kept) saved.load()
+      }
+      return (
+        <Report report={result.report} earlier={saved.reports} fresh message={talk.ending}>
+          <button className="main" onClick={() => go('start')}>
+            Done
+          </button>
+          {result.kept ? (
+            <button onClick={() => go('progress')}>See your progress</button>
+          ) : visitor ? (
+            <button
+              onClick={() => {
+                saved.keep(result.report)
+                go('start')
+              }}
+            >
+              Sign in to keep this report
+            </button>
+          ) : (
+            people.account && <p className="notice">This report could not be saved.</p>
+          )}
+        </Report>
+      )
+    }
+    if (page === 'progress' && people.account)
+      return (
+        <Progress
+          reports={saved.reports}
+          problem={saved.problem}
+          onOpen={setPage}
+          onBack={() => setPage('start')}
+          onDelete={saved.removeAll}
+        />
+      )
+    if (typeof page === 'object')
+      return (
+        <Report report={page} earlier={saved.reports.slice(saved.reports.indexOf(page) + 1)}>
+          <button onClick={() => setPage('progress')}>Back to your progress</button>
+        </Report>
+      )
+    return (
+      <Start
+        message={saved.problem || (seen ? '' : talk.ending)}
+        people={people}
+        keeping={saved.keeping !== null}
+        onNotNow={() => saved.keep(null)}
+        onProgress={() => {
+          setPage('progress')
+          saved.load()
+        }}
+        onStart={talk.start}
+      />
+    )
+  }
 
   const { view } = talk
   const latest = view.answers.at(-1)
+  if (view.turn === 'reporting')
+    return (
+      <main className="talk">
+        <section className="stage" role="status">
+          <div className="coach">
+            <p>Writing your report</p>
+          </div>
+          <VoiceGrid level={talk.level} speaker="coach" />
+        </section>
+      </main>
+    )
   const listening = view.turn === 'listening'
   const idle = listening && !view.you
 
@@ -38,7 +117,7 @@ export default function App() {
         <p className="status" role="status">
           {listening ? yourTurn(view) : STATUS[view.turn]}
         </p>
-        <button className="end" onClick={() => talk.stop()}>
+        <button className="end" onClick={talk.end}>
           End chat
         </button>
       </header>

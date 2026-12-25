@@ -16,6 +16,7 @@ from sarvamai import AsyncSarvamAI
 
 from . import chatlog, registration
 from .bring_back import Phrase, read_phrase
+from .chat_report import practice
 from .coach import OPENINGS
 from .config import Settings
 from .first_win import FIRST_QUESTIONS
@@ -47,6 +48,7 @@ def create_app(
         await browser.accept()
         account = await people.for_chat(browser) if people else None
         count = partial(people.count_chat, account) if account else None
+        keep_report = partial(people.keep_report, account) if account else None  # Visitors only see theirs.
         try:
             if account and not account.chats_left:
                 raise Refused(DAY_DONE)
@@ -54,7 +56,18 @@ def create_app(
                 phrase = await phrase_from(browser)
                 first = FIRST_QUESTIONS.get(browser.query_params.get("first", ""))
                 timed = replace(settings, max_session_seconds=seconds)
-                await Session(browser, client, timed, mode, phrase=phrase, first=first, on_first_answer=count).run()
+                needs = practice(await people.recent_reports(account), mode) if account else ""
+                await Session(
+                    browser,
+                    client,
+                    timed,
+                    mode,
+                    phrase=phrase,
+                    first=first,
+                    on_first_answer=count,
+                    practice=needs,
+                    keep_report=keep_report,
+                ).run()
         except WebSocketDisconnect:
             pass  # They left before the chat began.
         except Refused as refused:

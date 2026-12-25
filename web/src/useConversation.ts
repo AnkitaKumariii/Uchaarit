@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Level, Mic, Speaker } from './audio'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
+import type { Report } from './progress'
 import { Tape } from './tape'
 import type { Goal } from './Welcome'
 
 export type Mode = 'everyday' | 'interview'
-export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking'
+export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'reporting'
 
 // said is null when nothing was wrong, and better is a fuller way to say the whole answer.
 // aloud is the better words in their sentence.
@@ -46,6 +47,7 @@ type Message<T> =
   | { type: 'own_language'; language: string | null; question: string } // null when they are back in English.
   | { type: 'sentence'; said: string } // What they said in their language. The coach says it in English next.
   | { type: 'interrupted'; number: number | null } // The answer with this number goes on.
+  | { type: 'report'; report: Report; kept: boolean } // Kept in their account.
   | { type: 'ended'; message: string }
   | { type: 'audio_end' }
 
@@ -149,16 +151,21 @@ function explain(error: unknown): string {
   return 'The microphone could not start. Try again in Chrome.'
 }
 
-type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean; answered?: boolean }
+type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean; answered?: boolean; result?: Result }
+export type Result = { report: Report; kept: boolean }
+
+const WAIT_FOR_REPORT = 20_000 // Milliseconds.
+const LATER = 2 // Days. A mistake the coach did not mention comes back after the ones it did.
 
 export function useConversation(onFirstAnswer: () => void) {
   const [mode, setMode] = useState<Mode | null>(null)
   const [view, setView] = useState(START)
   const [ending, setEnding] = useState('')
+  const [result, setResult] = useState<Result | null>(null)
   const live = useRef<Live>({})
 
   const stop = useCallback((message = '') => {
-    const { socket, mic, speaker, tape } = live.current
+    const { socket, mic, speaker, tape, result } = live.current
     live.current = {}
     if (socket) {
       socket.onclose = socket.onmessage = null
@@ -169,6 +176,7 @@ export function useConversation(onFirstAnswer: () => void) {
     tape?.erase()
     setMode(null)
     setEnding(message)
+    setResult(result ?? null)
   }, [])
 
   const start = useCallback(
@@ -179,6 +187,7 @@ export function useConversation(onFirstAnswer: () => void) {
       live.current = session
       setView(START)
       setEnding('')
+      setResult(null)
       setMode(chosen)
 
       const send = (data: ArrayBuffer | string) => {
@@ -219,8 +228,19 @@ export function useConversation(onFirstAnswer: () => void) {
         if (typeof data !== 'string') return speaker.play(data)
         const message = JSON.parse(data) as Message<ServerTake>
         if (message.type === 'ended') stop(message.message)
-        else if (message.type === 'audio_end') speaker.whenFinished(() => send('playback_ended'))
+        else if (message.type === 'report') {
+          session.result = message
+          const { mistakes, mode } = message.report
+          for (const mistake of mistakes) if (!mistake.mentioned) remember(mistake, mode, LATER)
+        } else if (message.type === 'audio_end') speaker.whenFinished(() => send('playback_ended'))
         else {
+          if (message.type === 'state' && message.state === 'reporting') {
+            session.mic?.close()
+            session.mic = undefined
+            speaker.stop()
+            socket.onclose = () => stop()
+            setTimeout(() => live.current === session && stop(), WAIT_FOR_REPORT)
+          }
           if (message.type === 'interrupted' || message.type === 'again') speaker.stop()
           if (message.type === 'answer') {
             answered(phrase)
@@ -238,6 +258,12 @@ export function useConversation(onFirstAnswer: () => void) {
     [stop, onFirstAnswer],
   )
 
+  /** With an answer, the server first writes a report. It then says that the chat has ended. */
+  const end = useCallback(() => {
+    const { socket, answered } = live.current
+    if (!answered || socket?.readyState !== WebSocket.OPEN) return stop()
+    socket.send('end')
+  }, [stop])
   const done = useCallback(() => live.current.socket?.send('done'), [])
   const skip = useCallback(() => live.current.socket?.send('skip'), [])
   const sayIn = useCallback((code: string) => live.current.socket?.send(code), [])
@@ -255,5 +281,5 @@ export function useConversation(onFirstAnswer: () => void) {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, view, ending, start, stop, done, again, skip, sayIn, setDeaf, level }
+  return { mode, view, ending, result, start, end, done, again, skip, sayIn, setDeaf, level }
 }

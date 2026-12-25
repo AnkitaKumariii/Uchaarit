@@ -109,7 +109,11 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         if body.get("stream"):
             return StreamingResponse(stream_words(reply, app), media_type="text/event-stream")
         asked = body["messages"][-1]["content"]
-        if "Translation: " in asked:
+        if body["messages"][0]["content"].startswith("You explain corrections"):
+            content = '1 | past | Yesterday is finished, so we say "I went".'
+        elif "how a confident speaker would give the same answer" in body["messages"][0]["content"]:
+            content = "I went to college and met my friends."
+        elif "Translation: " in asked:
             content = "I was sick, so I could not go."
         elif "They said: " in asked and "\nBetter: " in asked:
             content = "Where did you go last weekend?"

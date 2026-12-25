@@ -123,9 +123,9 @@ export function bringBack({ said, better, aloud }: Phrase): string {
 const same = (a: { better: string }, b: { better: string }) => a.better.toLowerCase() === b.better.toLowerCase()
 
 /** Keep a mistake for tomorrow. A fuller way to say a short answer is not a mistake, so it does not come back. */
-export function remember({ said, better, aloud }: Fix, mode: Mode) {
+export function remember({ said, better, aloud }: Pick<Fix, 'said' | 'better' | 'aloud'>, mode: Mode, days = 1) {
   if (!said) return
-  const phrase = { said, better, aloud, mode, due: today() + 1, recalled: 0 }
+  const phrase = { said, better, aloud, mode, due: today() + days, recalled: 0 }
   save({ phrases: [...load().phrases.filter((p) => !same(p, phrase)), phrase].slice(-MOST_PHRASES) })
 }
 

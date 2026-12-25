@@ -26,6 +26,7 @@ from sarvamai import (
 from sarvamai.core.api_error import ApiError
 
 from .bring_back import Phrase
+from .chat_report import Report, asked_in, write
 from .care import MESSAGE, needs_care
 from .chatlog import MicMeter, note
 from .coach import Coach
@@ -40,6 +41,8 @@ from .voice import ahead, speak
 log = logging.getLogger(__name__)
 
 LISTENING, THINKING, SPEAKING = "listening", "thinking", "speaking"
+REPORTING = "reporting"  # The conversation is over.
+WAIT_FOR_LAST_FIX = 3  # Seconds. The last answer may still be being checked.
 
 STOPPING = {"stop", "wait", "hello", "sorry"}
 NODDING = {"okay", "ok", "yeah", "yes", "ya", "yep", "oh", "right", "good", "nice", "sure", "sir", "haan", "achha", "accha"}
@@ -79,11 +82,14 @@ class Session:
         phrase: Phrase | None = None,
         first: FirstQuestion | None = None,
         on_first_answer: Callable[[], Awaitable[None]] | None = None,
+        practice: str = "",
+        keep_report: Callable[[Report], Awaitable[bool]] | None = None,
     ):
         self._browser = browser
         self._client = client
         self._settings = settings
-        self._coach = Coach(client, settings, mode, first.opening if first else opening, first.about if first else "")
+        about = join(first.about if first else "", practice)
+        self._coach = Coach(client, settings, mode, first.opening if first else opening, about)
         self._turns = TurnTaker(
             settings.patience,
             chance_finished=self._chance_finished,
@@ -113,6 +119,11 @@ class Session:
         self._phrase = phrase  # From last time, to practise again.
         self._first = first  # None once they have had their first win. See first_win.py.
         self._on_first_answer = on_first_answer  # None once it has been called.
+        self._keep_report = keep_report  # Saves it, and says if that worked. None for visitors.
+        self._role = ""  # The job, in a mock interview.
+        self._last_words = ""  # For the page, once the chat has ended.
+        self._browser_gone = False
+        self._cared = False  # They were in distress, so there is no report.
         self._over = asyncio.Event()  # Set it to end the chat with a report.
         self._win: Answer | None = None  # The first win's answer, until the coach asks about it.
 
@@ -144,7 +155,10 @@ class Session:
             pass
         except Exception as error:
             log.error("Session stopped: %s", describe(error))
-            await self._send(type="ended", message=friendly(error))
+            self._last_words = friendly(error)
+        try:
+            await self._report()
+            await self._send(type="ended", message=self._last_words)
         finally:
             await self._close()
 
@@ -154,6 +168,7 @@ class Session:
         while True:
             message = await self._browser.receive()
             if message["type"] == "websocket.disconnect":
+                self._browser_gone = True
                 return
             if audio := message.get("bytes"):
                 self._mic.add(audio)
@@ -189,7 +204,24 @@ class Session:
     async def _time_limit(self) -> None:
         await asyncio.sleep(self._settings.max_session_seconds)
         minutes = self._settings.max_session_seconds // 60
-        await self._send(type="ended", message=f"That's {minutes} minutes. Good practice!")
+        self._last_words = f"That's {minutes} minutes. Good practice!"
+
+    async def _report(self) -> None:
+        """If the page has gone, it is still written for people whose reports we keep."""
+        self._turns.close()
+        await cancel(self._speech)
+        if not self._answers or self._cared or (self._browser_gone and not self._keep_report):
+            return
+        await self._set_state(REPORTING)
+        if self._background:
+            await asyncio.wait(self._background, timeout=WAIT_FOR_LAST_FIX)
+        try:
+            report = await write(self._coach, self._answers, self._mode, self._role, self._phrase)
+            kept = bool(self._keep_report) and await self._keep_report(report)
+        except Exception as error:  # The chat itself went well, so end it as usual.
+            log.error("No report: %s", describe(error))
+            return
+        await self._send(type="report", report=report.model_dump(mode="json"), kept=kept)
 
     # --- Sarvam to turns ---------------------------------------------------
 
@@ -338,6 +370,7 @@ class Session:
 
     async def _care(self, answer: Answer, words: list[Word]) -> None:
         """No correction and no next question. See care.py."""
+        self._cared = True
 
         async def message() -> AsyncIterator[str]:
             yield MESSAGE
@@ -478,6 +511,7 @@ class Session:
             english = await self._coach.simply(self._question, rescue.started, said, translation)
             if any(map(needs_care, (said, translation, english))):
                 english = ""
+                self._cared = True
                 return ""
             return "You can say:"
 
@@ -720,13 +754,6 @@ def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> s
     """A reaction, then back to the question that was waiting."""
     reaction = reaction_to(fix, fixed) or "Thank you. Now you can compare both takes."
     return f"{reaction} Let's carry on. {asked_in(last_words)}".strip()
-
-
-def asked_in(coach_words: str) -> str:
-    """The question alone, without the reaction before it."""
-    sentences = re.findall(r"[^.!?]+[.!?]", coach_words)
-    questions = [s for s in sentences if s.endswith("?")]
-    return (questions or sentences or [""])[-1].strip()
 
 
 def interrupts(text: str, coach_words: str) -> bool:

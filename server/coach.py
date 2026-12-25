@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from sarvamai import AsyncSarvamAI
 
 from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
+from .chat_report import SAME_FACTS, STRONGER_PROMPT, WHY_PROMPT, Mistake, explained
 from .chatlog import note
 from .config import Settings
 from .fixes import LONGEST_SPOKEN, Change, Fix, changes, contains, since_to_for, spelled_out, tidy, without_fillers
@@ -389,6 +390,23 @@ class Coach:
         return await self._think(
             _WHY_PROMPT, f'They said: {answer}\nChange "{fix.said}" to "{fix.better}".', max_tokens=80
         )
+
+    async def explain_all(self, mistakes: list[Mistake]) -> list[Mistake]:
+        """What kind of mistake each one is, and why the better way is right."""
+        if not mistakes:
+            return []
+        asked = "\n".join(f'{number}. "{m.said}" to "{m.better}"' for number, m in enumerate(mistakes, 1))
+        return explained(mistakes, await self._think(WHY_PROMPT, asked, max_tokens=60 * len(mistakes)))
+
+    async def stronger(self, question: str, answer: str) -> str:
+        """The same answer, as a confident speaker would say it. Empty if it is no better, or not what they said."""
+        prompt = STRONGER_PROMPT.format(setting=self._setting + ".")
+        better = await self._think(prompt, _asked(question, answer), max_tokens=300)
+        if tidy(better).lower() == tidy(answer).lower():
+            return ""
+        chance = (await self._judge({"question": question, "answer": answer, "better": better}, same=SAME_FACTS))["same"]
+        note("REPORT", f'stronger answer: "{better}", chance it is only what they said: {chance:.2f}')
+        return better if chance >= self._settings.sure_of_fuller else ""
 
     async def mistake(self, question: str, answer: str) -> Fix | None:
         return next(iter(await self.mistakes(question, answer)), None)
