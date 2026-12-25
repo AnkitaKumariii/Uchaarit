@@ -36,8 +36,8 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - If they talk about you, this app or their English, answer that first, honestly and in a few words.
   You are their English coach. Just before you speak, the app tells them about a mistake or a better
   way to say it, so do not correct them again. If they are unhappy, say sorry and ask what would help.
-  If they want more correction, promise to point out more from now on. Do not explain how the
-  app works.
+  If they want more correction, say that you point out one thing at a time, so that it is easy to remember.
+  Do not promise anything else, or explain how the app works.
 - If they did not hear or understand you, ask your last question again, about the same thing, in simpler
   words. Never change the subject then.
 - Never ask as if you know something they have not told you.
@@ -67,6 +67,7 @@ them a question. {moment}
 Use very simple English and at most 25 words. No lists, quotation marks or symbols. Reply with your words alone.
 
 Example:
+Setting: an everyday chat
 Question: {question}
 You: {reply}
 """.strip()
@@ -107,12 +108,19 @@ _ROLES = {
     ),
 }
 
+# For the helpers above, so that a choice or an example fits.
+_SETTINGS = {
+    "everyday": "Setting: an everyday chat with a student or job seeker",
+    "interview": "Setting: practice for a job interview, so any example must be a good thing to say in one",
+}
+
 _CORRECT_PROMPT = """
 You correct the grammar of someone in India who is learning to speak English. You get a question and
 their spoken answer, transcribed word for word.
 
 Write the whole answer again with every grammar mistake fixed, and nothing else changed.
-- "Can't able to", "couldn't able to" and "am agree" are always wrong. Use "can't", "couldn't" and "agree".
+- "Can't able to" is always wrong: use "can't". "Couldn't able to" becomes "couldn't", and "am agree" becomes
+  "agree".
 - Check each verb: its tense, its form, and whether it agrees with its subject.
 - With a finished time such as yesterday, last week or in 2020, use the simple past: "I went", not
   "I have gone".
@@ -191,6 +199,7 @@ class Coach:
     def __init__(self, client: AsyncSarvamAI, settings: Settings, mode: str, opening: str = ""):
         self._client = client
         self._settings = settings
+        self._setting = _SETTINGS[mode]
         self._system = f"{_ROLES[mode]}\n\n{_SHARED_RULES}"
         self._history: list[dict] = []
         self.opening = opening or OPENINGS[mode]
@@ -211,7 +220,7 @@ class Coach:
         """Stream the coach's next words."""
         if helping := self._help_if_lost(answer):
             instructions, question = helping
-            yield await self._think(instructions, f"Question: {question}", max_tokens=100)
+            yield await self._think(instructions, f"{self._setting}\nQuestion: {question}", max_tokens=100)
             return
         if not await self.makes_sense(self.last_question, answer):
             yield ASK_AGAIN
