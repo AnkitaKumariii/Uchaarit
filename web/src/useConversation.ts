@@ -37,21 +37,35 @@ type Message<T> =
   | { type: 'fix'; number: number; fix: Fix | null }
   | { type: 'again'; question: string | null }
   | { type: 'second_take'; number: number; take: T; fixed: boolean | null }
+  | { type: 'own_language'; language: string | null; question: string } // null when they are back in English.
+  | { type: 'sentence'; said: string } // What they said in their language. The coach says it in English next.
   | { type: 'interrupted'; number: number | null } // The answer with this number goes on.
   | { type: 'ended'; message: string }
   | { type: 'audio_end' }
 
-type View = {
+export type View = {
   turn: Turn
   coach: string
   you: string
   hint: string
   notice: string
   again: string | null // The question being answered a second time.
+  language: string | null // The language they are using to get unstuck.
+  said: string // What they said in it. Set while they have its English sentence to say.
   answers: Answer[]
 }
 
-const START: View = { turn: 'connecting', coach: '', you: '', hint: '', notice: '', again: null, answers: [] }
+const START: View = {
+  turn: 'connecting',
+  coach: '',
+  you: '',
+  hint: '',
+  notice: '',
+  again: null,
+  language: null,
+  said: '',
+  answers: [],
+}
 
 function update(view: View, message: Message<Take>): View {
   const change = (number: number, changes: Partial<Answer>) =>
@@ -70,13 +84,20 @@ function update(view: View, message: Message<Take>): View {
         ...view,
         you: '',
         hint: '',
+        said: '',
         answers: [...view.answers, { number, replySeconds, first: message.take }],
       }
     }
     case 'fix':
       return { ...view, answers: change(message.number, { fix: message.fix }) }
     case 'again':
-      return { ...view, again: message.question, you: '', hint: '', notice: '' }
+      return { ...view, again: message.question, you: '', hint: '', notice: '', said: '' }
+    case 'own_language': {
+      const { language, question: coach } = message
+      return { ...view, language, coach, you: '', hint: '', notice: '', said: '' }
+    }
+    case 'sentence':
+      return { ...view, said: message.said }
     case 'second_take':
       return {
         ...view,
@@ -186,6 +207,7 @@ export function useConversation() {
 
   const done = useCallback(() => live.current.socket?.send('done'), [])
   const skip = useCallback(() => live.current.socket?.send('skip'), [])
+  const sayIn = useCallback((code: string) => live.current.socket?.send(code), [])
   const again = useCallback(() => {
     live.current.speaker?.stop()
     live.current.socket?.send('again')
@@ -200,5 +222,5 @@ export function useConversation() {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, view, ending, start, stop, done, again, skip, setDeaf, level }
+  return { mode, view, ending, start, stop, done, again, skip, sayIn, setDeaf, level }
 }

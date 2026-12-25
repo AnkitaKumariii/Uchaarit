@@ -2,7 +2,7 @@
 # Sets everything up the first time, then starts the app at http://localhost:8000
 #   bash start.sh        start the app
 #   bash start.sh logs   start it and show every step of each chat, also saved in results/
-#   bash start.sh check  try each Sarvam service once
+#   bash start.sh check  try each Sarvam service once ("check language" runs only the checks with that word)
 #   bash start.sh test   run every case in notes/real_world_test_list.md by voice
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -33,7 +33,7 @@ echo "Getting things ready..."
 (cd web && npm install --silent --no-fund --no-audit && npm run --silent build >/dev/null)
 
 if [ "${1:-}" = "check" ]; then
-  exec .venv/bin/python -m server.check
+  exec .venv/bin/python -m server.check "${@:2}"
 fi
 
 if [ "${1:-}" = "test" ]; then

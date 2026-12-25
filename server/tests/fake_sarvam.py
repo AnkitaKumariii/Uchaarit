@@ -11,7 +11,7 @@ import math
 from array import array
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 SECOND = 16_000 * 2
 
@@ -22,6 +22,9 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.speech = []
     app.state.reply_delay = 0.0
     app.state.fail_chat = False
+    app.state.switches = []  # Each language the app asked to listen in, and the mode.
+    app.state.translate = lambda text: "Due to ill health I was unable to attend."
+    app.state.translations = []
 
     @app.websocket("/speech-to-text-realtime/ws")
     async def listen(socket: WebSocket) -> None:
@@ -39,6 +42,10 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
                 if message["event"] == "end":
                     await socket.send_json({"event": "session.end", "request_id": "fake"})
                     return
+                if message["event"] == "config.update":
+                    app.state.switches.append((message["language_code"], message["mode"]))
+                    await socket.send_json({"event": "config.updated", "applied": []})
+                    continue
                 samples = array("h", base64.b64decode(message["audio"]))
                 length = len(samples) * 2 / SECOND
                 clock += length
@@ -102,7 +109,9 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         if body.get("stream"):
             return StreamingResponse(stream_words(reply, app), media_type="text/event-stream")
         asked = body["messages"][-1]["content"]
-        if body["messages"][0]["content"].startswith("You help"):
+        if "Translation: " in asked:
+            content = "I was sick, so I could not go."
+        elif body["messages"][0]["content"].startswith("You help"):
             content = "I mostly slept today." if asked.endswith("I slept.") else "SAME"
         elif "\nAnswer: " in asked:
             content = asked.split("\nAnswer: ")[1].replace("have went", "went")
@@ -121,6 +130,15 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
                 }
             ],
         }
+
+    @app.post("/translate")
+    async def translate(request: Request):
+        body = await request.json()
+        app.state.translations.append(body)
+        if app.state.fail_chat:
+            return JSONResponse({"error": {"message": "busy"}}, status_code=400)
+        english = app.state.translate(body["input"])
+        return {"translated_text": english, "source_language_code": body["source_language_code"]}
 
     @app.post("/v2/systemone")
     async def judge(request: Request):

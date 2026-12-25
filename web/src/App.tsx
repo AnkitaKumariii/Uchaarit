@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { LastAnswer } from './LastAnswer'
-import { type Answer, type Mode, type Turn, useConversation } from './useConversation'
+import { nameOf } from './languages'
+import { OwnLanguage } from './OwnLanguage'
+import { type Answer, type Mode, type Turn, type View, useConversation } from './useConversation'
 import { VoiceLine } from './VoiceLine'
 
 const STATUS: Record<Turn, string> = {
@@ -16,13 +18,14 @@ export default function App() {
 
   const { view } = talk
   const latest = view.answers.at(-1)
-  const idle = view.turn === 'listening' && !view.you
+  const listening = view.turn === 'listening'
+  const idle = listening && !view.you
 
   return (
     <main className="talk" data-turn={view.turn}>
       <header>
         <p className="status" role="status">
-          {view.again && view.turn === 'listening' ? 'Say it again. Take your time.' : STATUS[view.turn]}
+          {listening ? yourTurn(view) : STATUS[view.turn]}
         </p>
         <button className="quiet" onClick={() => talk.stop()}>
           End
@@ -30,21 +33,25 @@ export default function App() {
       </header>
 
       <section className="stage">
-        <p className="coach">{view.again ?? view.coach}</p>
+        <div className="coach">
+          {view.said && <p className="said">{view.said}</p>}
+          <p>{view.again ?? view.coach}</p>
+        </div>
         <VoiceLine level={talk.level} />
         <div className="you">
           <p>{view.you}</p>
           {view.hint && <Hint text={view.hint} carryOn={!!view.you} />}
         </div>
-        {view.again && idle ? (
+        {(view.again || view.language) && idle ? (
           <button className="quiet" onClick={talk.skip}>
-            Skip this
+            {view.again ? 'Skip this' : 'Back to English'}
           </button>
         ) : (
-          <button className="done" onClick={talk.done} disabled={view.turn !== 'listening' || !view.you}>
+          <button className="done" onClick={talk.done} disabled={!listening || !view.you}>
             I'm done
           </button>
         )}
+        <OwnLanguage disabled={!listening || !!view.again || !!view.language} onChoose={talk.sayIn} />
         {view.notice && (
           <p className="notice" role="alert">
             {view.notice} {view.you && `Your answer is still here, so press "I'm done" to retry.`}
@@ -66,6 +73,12 @@ export default function App() {
       <Details answers={view.answers} />
     </main>
   )
+}
+
+function yourTurn({ again, language, said }: View): string {
+  if (language) return `Say it in ${nameOf(language)}. Take your time.`
+  if (said) return 'Now you say it. Take your time.'
+  return again ? 'Say it again. Take your time.' : STATUS.listening
 }
 
 function Start({ message, onStart }: { message: string; onStart: (mode: Mode) => void }) {

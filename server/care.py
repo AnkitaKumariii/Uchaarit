@@ -8,7 +8,7 @@ import re
 _SIGNS = re.compile(
     r"suicid|kill(ing)? myself|end(ing)? my life|(hurt|harm|cut)(ting|ing)? myself"
     r"|(no|any) (point|reason|use) (in |of |to )?(living|live|life)"
-    r"|(want|wish|going) to die|better off dead|(don't|do not|dont) want to (live|be alive)"
+    r"|(want|wish|going) to die|better off dead|(don't|do not|dont) (want to (live|be alive)|feel like living)"
     r"|mar ?(jaana|jana|na) (chahta|chahti)|jeena nahi[n]? (chahta|chahti)",
     re.IGNORECASE,
 )
