@@ -149,3 +149,13 @@ OWN_LANGUAGE = {
         "ఈ job వస్తే నా మొదటి salary మా నానమ్మకి ఇస్తాను.",
     ),
 }
+
+# Mistakes from last time: what they said, the better way, an answer today that gets it right, and one that does not.
+LAST_TIME = [
+    ("I have went to", "I went to", "last month I went to Jaipur with my cousins", "I have went to Jaipur last month"),
+    ("he go to", "he goes to", "my brother wakes up early and plays cricket", "my brother wake up early and play cricket"),
+    ("since two years", "for two years", "I have been learning guitar for six months", "I am learning guitar since six months"),
+    ("I am having two", "I have two", "I have a small dog at home", "I am having a small dog at home"),
+    ("didn't went", "didn't go", "I didn't see the match because I was tired", "I didn't saw the match because I was tired"),
+    ("two car", "two cars", "we have three rooms in our house", "my favourite food is biryani"),
+]

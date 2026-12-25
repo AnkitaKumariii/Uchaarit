@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { LastAnswer } from './LastAnswer'
 import { nameOf } from './languages'
+import type { Phrase } from './memory'
+import { NextTime } from './NextTime'
 import { OwnLanguage } from './OwnLanguage'
 import { type Answer, type Mode, type Turn, type View, useConversation } from './useConversation'
 import { VoiceLine } from './VoiceLine'
@@ -81,7 +83,7 @@ function yourTurn({ again, language, said }: View): string {
   return again ? 'Say it again. Take your time.' : STATUS.listening
 }
 
-function Start({ message, onStart }: { message: string; onStart: (mode: Mode) => void }) {
+function Start({ message, onStart }: { message: string; onStart: (mode: Mode, phrase?: Phrase) => void }) {
   return (
     <main className="start">
       <h1>Uchaarit</h1>
@@ -95,9 +97,10 @@ function Start({ message, onStart }: { message: string; onStart: (mode: Mode) =>
         <button onClick={() => onStart('everyday')}>Everyday chat</button>
         <button onClick={() => onStart('interview')}>Job interview</button>
       </nav>
+      <NextTime onTry={(phrase) => onStart(phrase.mode, phrase)} />
       <p className="small">
         Your browser will ask to use the microphone. Your voice is sent to Sarvam to be understood. Your takes stay in
-        this tab and are gone when you end the conversation.
+        this tab and are gone when you end the conversation. Only this browser remembers your phrases and streak.
       </p>
     </main>
   )

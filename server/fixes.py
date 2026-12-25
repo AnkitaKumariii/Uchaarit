@@ -44,7 +44,7 @@ class Fix:
         return f"Small fix: {self.aloud or self.better}."
 
     def as_dict(self) -> dict:
-        return {"said": self.said, "better": self.better, "why": self.why}
+        return {"said": self.said, "better": self.better, "why": self.why, "aloud": self.aloud or self.better}
 
 
 def changes(answer: str, corrected: str) -> list[Change]:

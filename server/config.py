@@ -54,6 +54,9 @@ class Settings:
     sense_check: int = 5
     sure_of_sense: float = 0.5
 
+    # How sure Prism must be that they got last time's mistake right. A guess, not yet tested.
+    sure_of_recall: float = 0.8
+
     # An answer of this many words or fewer also gets a fuller way to say it. Longer ones are
     # usually whole sentences already.
     short_answer: int = 3

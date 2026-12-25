@@ -25,6 +25,7 @@ from sarvamai import (
 )
 from sarvamai.core.api_error import ApiError
 
+from .bring_back import Phrase
 from .care import MESSAGE, needs_care
 from .chatlog import MicMeter, note
 from .coach import Coach
@@ -49,6 +50,7 @@ class Answer:
     question: str
     text: str
     fix: Fix | None = None
+    recalled: bool = False  # They got the phrase from last time right.
 
 
 @dataclass
@@ -60,7 +62,15 @@ class Rescue:
 
 
 class Session:
-    def __init__(self, browser: WebSocket, client: AsyncSarvamAI, settings: Settings, mode: str, opening: str = ""):
+    def __init__(
+        self,
+        browser: WebSocket,
+        client: AsyncSarvamAI,
+        settings: Settings,
+        mode: str,
+        opening: str = "",
+        phrase: Phrase | None = None,
+    ):
         self._browser = browser
         self._client = client
         self._settings = settings
@@ -91,6 +101,7 @@ class Session:
         self._rescue: Rescue | None = None
         self._old_pieces = -1  # Pieces up to this one were heard in the language before the last switch.
         self._has_sentence = False  # They were just given a sentence to say.
+        self._phrase = phrase  # From last time, to practise again.
 
     @property
     def answers(self) -> list[Answer]:
@@ -228,6 +239,9 @@ class Session:
     # --- The coach's turn --------------------------------------------------
 
     async def _open_conversation(self) -> None:
+        if self._phrase:
+            await self._coach.bring_back(self._phrase)
+
         async def opening() -> AsyncIterator[str]:
             yield self._coach.opening
 
@@ -254,10 +268,12 @@ class Session:
             await self._care(answer, words)
             return
         fixing = self._in_background(self._find_fix(answer))
+        recalling = self._in_background(self._check_recall(answer, fixing))
 
         async def correction() -> str:
-            await asyncio.wait([fixing], timeout=self._settings.wait_for_fix)
-            return answer.fix.spoken() if answer.fix else ""
+            await asyncio.wait([fixing, recalling], timeout=self._settings.wait_for_fix)
+            praise = "Well done, you got last time's phrase right." if answer.recalled else ""
+            return join(praise, answer.fix.spoken() if answer.fix else "")
 
         async def answer_is_over() -> None:
             self._turns.clear()
@@ -272,6 +288,7 @@ class Session:
             )
             self._replying_to = (answer, words)
             self._in_background(self._show_fix(answer, fixing))
+            self._in_background(self._show_recall(answer, recalling))
 
         try:
             async with ahead(self._coach.reply(answer.text)) as reply:
@@ -284,6 +301,7 @@ class Session:
         finally:
             if answer not in self._answers:  # They carried on, so this was not their whole answer.
                 fixing.cancel()
+                recalling.cancel()
 
     async def _care(self, answer: Answer, words: list[Word]) -> None:
         """No correction and no next question. See care.py."""
@@ -506,6 +524,20 @@ class Session:
             fix = answer.fix = replace(fix, why=await self._coach.explain(answer.text, fix))
         note("FIX", f"shown: {fix.as_dict()}" if fix else "nothing shown")
         await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None)
+
+    async def _check_recall(self, answer: Answer, fixing: asyncio.Task) -> None:
+        """Checks each answer until one gets the phrase from last time right."""
+        if not self._phrase or any(earlier.recalled for earlier in self._answers):
+            return
+        right = await self._coach.got_right(self._phrase, answer.text)
+        await asyncio.wait([fixing])
+        # Never praise and correct the same words.
+        answer.recalled = right and not (answer.fix and answer.fix.said)
+
+    async def _show_recall(self, answer: Answer, recalling: asyncio.Task) -> None:
+        await asyncio.wait([recalling])
+        if answer.recalled and answer in self._answers:
+            await self._send(type="recalled", number=answer.number)
 
     def _start_hint(self) -> None:
         if self._rescue or self._has_sentence:  # A few English words would not help here.

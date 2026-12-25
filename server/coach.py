@@ -7,9 +7,10 @@ from collections.abc import AsyncIterator
 
 from sarvamai import AsyncSarvamAI
 
+from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, since_to_for, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, contains, since_to_for, tidy, without_fillers
 from .own_language import SIMPLE_PROMPT, to_simplify
 
 log = logging.getLogger(__name__)
@@ -98,6 +99,7 @@ _LOST = re.compile(
 _STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
 # Fixed, because the model tended to guess a meaning and move on.
 ASK_AGAIN = "Sorry, I didn't catch that. What did you mean?"
+WAIT_FOR_QUESTION = 4  # Seconds. After this, the usual opening is better than more silence.
 LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 
 _ROLES = {
@@ -193,12 +195,36 @@ class Coach:
         self._client = client
         self._settings = settings
         self._system = f"{_ROLES[mode]}\n\n{_SHARED_RULES}"
+        self._mode = mode
         self._history: list[dict] = []
         self.opening = opening or OPENINGS[mode]
 
     @property
     def last_question(self) -> str:
         return next((m["content"] for m in reversed(self._history) if m["role"] == "assistant"), "")
+
+    async def bring_back(self, phrase: Phrase) -> None:
+        """Open with a new question that needs a phrase from last time. If that fails, the usual opening stays."""
+        setting = "a job interview" if self._mode == "interview" else "an everyday chat"
+        asked = f"Setting: {setting}\nThey said: {phrase.said}\nBetter: {phrase.better}"
+        try:
+            question = await asyncio.wait_for(self._think(QUESTION_PROMPT, asked, max_tokens=60), WAIT_FOR_QUESTION)
+        except Exception as error:
+            log.warning("No question for the phrase from last time (%s).", type(error).__name__)
+            return
+        if question.endswith(("?", ".")):  # Otherwise it was cut off.
+            self.opening = phrase.welcome(question)
+
+    async def got_right(self, phrase: Phrase, answer: str) -> bool:
+        """Did they say it the better way this time, in the same words or in others?"""
+        if contains(answer, phrase.said):
+            return False
+        if contains(answer, phrase.better):
+            return True
+        state = {"mistake": phrase.said, "better": phrase.better, "new_answer": tidy(answer)}
+        chance = (await self._judge(state, right=GOT_IT_RIGHT))["right"]
+        note("RECALL", f'chance they got "{phrase.better}" right: {chance:.2f}')
+        return chance >= self._settings.sure_of_recall
 
     def forget_last_exchange(self) -> None:
         """The last answer was not over, so it and the reply to it never happened."""
@@ -400,7 +426,7 @@ class Coach:
             max_tokens=max_tokens,
         )
         choice = response.choices[0]
-        text = re.sub(r"^(Corrected|Answer|Sentence):", "", (choice.message.content or "").strip()).strip(' "')
+        text = re.sub(r"^(Corrected|Answer|Sentence|Question):", "", (choice.message.content or "").strip()).strip(' "')
         if not text:
             raise RuntimeError(f"The model sent nothing back (finish reason: {choice.finish_reason})")
         return text

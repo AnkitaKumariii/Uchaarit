@@ -111,6 +111,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         asked = body["messages"][-1]["content"]
         if "Translation: " in asked:
             content = "I was sick, so I could not go."
+        elif "They said: " in asked and "\nBetter: " in asked:
+            content = "Where did you go last weekend?"
         elif body["messages"][0]["content"].startswith("You help"):
             content = "I mostly slept today." if asked.endswith("I slept.") else "SAME"
         elif "\nAnswer: " in asked:
@@ -145,7 +147,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         body = await request.json()
         so_far = body["state"].get("answer_so_far", "")
         unfinished = so_far.rstrip().endswith(("and", "because", "to"))
-        chance = 0.05 if unfinished or "blah" in body["state"].get("answer", "") else 0.95
+        new_answer = body["state"].get("new_answer", "went")
+        chance = 0.05 if unfinished or "went" not in new_answer or "blah" in body["state"].get("answer", "") else 0.95
         return {
             "model": body["model"],
             "answers": {name: {"type": "noul", "noul": chance} for name in body["questions"]},

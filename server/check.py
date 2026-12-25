@@ -14,13 +14,14 @@ from dataclasses import replace
 
 from sarvamai import RealtimeAudioInput, RealtimeConfigUpdate, RealtimeEnd, RealtimeError, RealtimeTranscriptFinal
 
+from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
 from .delivery import Word, measure
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
 from .report import Report
-from .samples import ABOUT_THE_COACH, NEW, OWN_LANGUAGE, OWN_LANGUAGE_MEANT, SEEN, SENSE, SHORT, TURNS
+from .samples import ABOUT_THE_COACH, LAST_TIME, NEW, OWN_LANGUAGE, OWN_LANGUAGE_MEANT, SEEN, SENSE, SHORT, TURNS
 from .session import describe
 from .sound import to_16k
 from .turns import breaks_off
@@ -92,6 +93,24 @@ async def main(only: str) -> None:
             results.append((right, answer, fix.spoken() if fix else "nothing to say"))
         return score(results)
 
+    async def asking_again() -> str:
+        async def opening(mode: str, said: str, better: str) -> tuple[bool, str, str]:
+            one = Coach(client, settings, mode)
+            usual = one.opening
+            await one.bring_back(Phrase(said, better, better))
+            yes_or_no = re.search(r"\. (do|did|does|have|has|are|is|can|will)\b[^.]*\?$", one.opening, re.IGNORECASE)
+            return one.opening != usual and not yes_or_no, f"{mode}: {said}", one.opening
+
+        modes = ("everyday", "interview")
+        return score(await asyncio.gather(*(opening(mode, *sample[:2]) for sample in LAST_TIME for mode in modes)))
+
+    async def recalling() -> str:
+        cases = [(Phrase(said, better, better), answer, answer is right) for said, better, right, wrong in LAST_TIME for answer in (right, wrong)]
+        got = await asyncio.gather(*(coach.got_right(phrase, answer) for phrase, answer, _ in cases))
+        return score(
+            [(g == wanted, f"{phrase.better}: {answer}", "right" if g else "not yet") for (phrase, answer, wanted), g in zip(cases, got)]
+        )
+
     async def own_language() -> str:
         """All of it, as in a real chat: a voice says it, and it is heard, translated and made simple."""
         few_at_once = asyncio.Semaphore(4)
@@ -134,6 +153,8 @@ async def main(only: str) -> None:
         "Is it finished? (Prism)": judging,
         "Does it make sense? (Prism)": understanding,
         "Something better to say (105B)": improving,
+        "Last time's phrase, in a new question (105B)": asking_again,
+        "Last time's phrase, right this time? (Prism)": recalling,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
     }
     report = Report("check")
