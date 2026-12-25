@@ -16,6 +16,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from sarvamai import (
     AsyncSarvamAI,
     RealtimeAudioInput,
+    RealtimeConfigUpdate,
     RealtimeError,
     RealtimeTranscriptFinal,
     RealtimeTranscriptPartial,
@@ -30,6 +31,7 @@ from .coach import Coach
 from .config import Settings
 from .delivery import Word, clip, measure
 from .fixes import Fix, tidy, used
+from .own_language import LANGUAGES, Language, translate
 from .turns import TurnTaker
 from .voice import ahead, speak
 
@@ -49,6 +51,14 @@ class Answer:
     fix: Fix | None = None
 
 
+@dataclass
+class Rescue:
+    """They are stuck, and are saying it in their own language. See own_language.py."""
+
+    language: Language
+    started: str  # What they had already said in English.
+
+
 class Session:
     def __init__(self, browser: WebSocket, client: AsyncSarvamAI, settings: Settings, mode: str, opening: str = ""):
         self._browser = browser
@@ -57,7 +67,7 @@ class Session:
         self._coach = Coach(client, settings, mode, opening)
         self._turns = TurnTaker(
             settings.patience,
-            chance_finished=lambda text: self._coach.chance_finished(self._question, text),
+            chance_finished=self._chance_finished,
             reply=self._start_reply,
             hint=self._start_hint,
         )
@@ -76,6 +86,11 @@ class Session:
         self._voice_started_at = 0.0
         self._coach_words = ""  # What the coach is saying now.
         self._replying_to: tuple[Answer, list[Word]] | None = None
+        self._ears = None  # The live connection to Saaras.
+        self._piece = -1  # The number of the last piece of speech, as Saaras counts them.
+        self._rescue: Rescue | None = None
+        self._old_pieces = -1  # Pieces up to this one were heard in the language before the last switch.
+        self._has_sentence = False  # They were just given a sentence to say.
 
     @property
     def answers(self) -> list[Answer]:
@@ -96,6 +111,7 @@ class Session:
                 silence_duration_ms=str(s.silence_ms),
             ) as ears:
                 note("CHAT", "connected to Sarvam listening")
+                self._ears = ears
                 self._speech = asyncio.create_task(self._open_conversation())
                 await self._until_first_ends(
                     self._read_browser(ears), self._read_transcripts(ears), self._time_limit()
@@ -135,6 +151,12 @@ class Session:
             await self._start_again(self._answers[-1])
         elif command == "skip" and self._again and self._state == LISTENING:
             await self._start_again(None)
+        elif command == "skip" and self._rescue and self._state == LISTENING:
+            await self._end_rescue()
+            self._turns.clear()
+            self._turns.invite()
+        elif command in LANGUAGES and self._state == LISTENING and not (self._again or self._rescue):
+            await self._start_rescue(LANGUAGES[command])
 
     async def _time_limit(self) -> None:
         await asyncio.sleep(self._settings.max_session_seconds)
@@ -153,8 +175,13 @@ class Session:
             note("HEARD", describe_event(event))
             if isinstance(event, RealtimeVadSpeechStart):
                 self._speech_started_at = time.monotonic()
+                self._piece = event.utterance_idx
             elif isinstance(event, RealtimeVadSpeechEnd):
                 self._speech_started_at = None
+            elif isinstance(event, (RealtimeTranscriptPartial, RealtimeTranscriptFinal)):
+                if event.utterance_idx <= self._old_pieces:
+                    self._heard_before_switch(event)
+                    continue
             if self._state == SPEAKING:
                 text = getattr(event, "text", None)
                 if not text or not interrupts(text, self._coach_words):
@@ -208,7 +235,11 @@ class Session:
 
     def _start_reply(self) -> None:
         if self._state == LISTENING:
-            self._speech = asyncio.create_task(self._compare_takes() if self._again else self._reply())
+            if self._rescue:
+                turn = self._say_in_english(self._rescue)
+            else:
+                turn = self._compare_takes() if self._again else self._reply()
+            self._speech = asyncio.create_task(turn)
 
     @property
     def _question(self) -> str:
@@ -230,6 +261,7 @@ class Session:
 
         async def answer_is_over() -> None:
             self._turns.clear()
+            self._has_sentence = False
             self._answers.append(answer)
             self._coach.remember("user", answer.text)
             await self._send(
@@ -281,8 +313,10 @@ class Session:
     async def _start_again(self, answer: Answer | None) -> None:
         """Say this answer again, or with None, go back to the conversation."""
         await cancel(self._speech)
+        await self._end_rescue()
         self._turns.clear()
         self._again = answer
+        self._has_sentence = False
         await self._send(type="again", question=answer.question if answer else None)
         await self._set_state(LISTENING)
         self._turns.invite()
@@ -309,6 +343,73 @@ class Session:
 
         await self._say(verdict(), before_first_sound=take_is_over, remember=False)
 
+    # --- Their own language ------------------------------------------------
+
+    async def _start_rescue(self, language: Language) -> None:
+        self._rescue = Rescue(language, started=self._turns.text)
+        self._has_sentence = False
+        self._turns.clear()
+        note("OWN", f"listening in {language.name}")
+        await self._listen_in(language.listen_code, mode="codemix")  # English words stay in English letters.
+        await self._send(type="own_language", language=language.code, question=self._question)
+        self._turns.invite()
+
+    async def _end_rescue(self) -> None:
+        if self._rescue:
+            self._rescue = None
+            await self._listen_in("en-IN", mode="verbatim")
+            await self._send(type="own_language", language=None, question=self._question)
+
+    async def _listen_in(self, code: str, mode: str) -> None:
+        """Saaras finishes the piece it is hearing in the old language, and hears the next one in the new."""
+        self._old_pieces = self._piece
+        await self._ears.send_realtime_config_update(RealtimeConfigUpdate(language_code=code, mode=mode))
+
+    def _heard_before_switch(self, event: RealtimeTranscriptPartial | RealtimeTranscriptFinal) -> None:
+        if self._rescue and isinstance(event, RealtimeTranscriptFinal):
+            self._rescue.started = join(self._rescue.started, event.text.strip())
+
+    async def _chance_finished(self, text: str) -> float:
+        if self._rescue:  # Prism is only tested on English. This is "we can't tell".
+            return (self._settings.patience.finished + self._settings.patience.unfinished) / 2
+        return await self._coach.chance_finished(self._question, text)
+
+    async def _say_in_english(self, rescue: Rescue) -> None:
+        """Give them the sentence. When they say it, it is their answer, and the conversation goes on."""
+        await self._set_state(THINKING)
+        self._hurry = False
+        said, translation, english = self._turns.text, "", ""
+
+        async def introduce() -> str:
+            nonlocal translation, english
+            translation = await translate(self._client, self._settings, said, rescue.language)
+            english = await self._coach.simply(self._question, rescue.started, said, translation)
+            if any(map(needs_care, (said, translation, english))):
+                english = ""
+                return ""
+            return "You can say:"
+
+        async def sentence() -> AsyncIterator[str]:
+            yield english or MESSAGE
+
+        async def sentence_is_ready() -> None:
+            self._turns.clear()
+            await self._end_rescue()
+            if english:
+                self._has_sentence = True
+                await self._send(type="sentence", said=said)
+            else:
+                self._coach.remember("user", translation)
+                self._coach.remember("assistant", MESSAGE)
+
+        await self._say(
+            sentence(),
+            before_first_sound=sentence_is_ready,
+            say_first=introduce,
+            remember=False,
+            pace=self._settings.slow_pace,
+        )
+
     # --- Speaking ----------------------------------------------------------
 
     async def _say(
@@ -318,6 +419,7 @@ class Session:
         say_first: Callable[[], Awaitable[str]] | None = None,
         remember: bool = True,
         not_before: float = 0.0,
+        pace: float | None = None,
     ) -> None:
         """Speak and show the pieces. What say_first returns is spoken, but not shown or remembered."""
         spoken: list[str] = []
@@ -338,9 +440,10 @@ class Session:
                 self._coach_words += piece
                 yield piece
 
+        settings = replace(self._settings, voice_pace=pace or self._settings.voice_pace)
         audio_bytes, started, plays_until = 0, 0.0, 0.0
         try:
-            async with aclosing(speak(self._client, self._settings, keep_text())) as audio:
+            async with aclosing(speak(self._client, settings, keep_text())) as audio:
                 async for chunk in audio:
                     if not started:
                         await asyncio.sleep(max(0.0, not_before - time.monotonic()))
@@ -405,6 +508,8 @@ class Session:
         await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None)
 
     def _start_hint(self) -> None:
+        if self._rescue or self._has_sentence:  # A few English words would not help here.
+            return
         self._in_background(self._send_hint())
 
     async def _send_hint(self) -> None:
