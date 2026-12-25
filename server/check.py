@@ -151,7 +151,7 @@ async def main(only: str) -> None:
         chances = await asyncio.gather(*(coach.chances_missing(asked, answer) for asked, answer, _ in INTERVIEW_ANSWERS))
         names = {advice: name for name, advice in ADVICE.items()} | {None: "nothing"}
         results = [
-            (advice is ADVICE.get(missing), answer, f"{names[advice]} missing, should be {missing or 'nothing'}. {numbers}")
+            (advice is ADVICE.get(missing), answer, f"{names[advice]} missing, should be {missing or 'nothing'}. { {name: tuple(round(n, 2) for n in pair) for name, pair in numbers.items()} }")
             for (_, answer, missing), advice, numbers in zip(INTERVIEW_ANSWERS, found, chances)
         ]
         added = await asyncio.gather(*(coach.chance_added(ADVICE[name], answer) for name, answer, _ in ADDED_ANSWERS))

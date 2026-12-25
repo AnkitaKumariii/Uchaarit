@@ -60,9 +60,9 @@ ADVICE = {
             "answer is an introduction, an opinion, a plan or a general statement",
         ),
         (
-            "Does the speaker say how it ended?",
-            "answer says what happened in the end, such as it worked, it never crashed again, we won, people use it, "
-            "or they learned something",
+            "Does the speaker say how it ended, or what came of the work?",
+            "answer says what happened in the end, such as it worked, it never crashed again, we won, "
+            "or what is true now because of the work, such as how many people use it, or what they learned",
             "answer stops at the steps that were taken, with nothing about what happened after them",
         ),
         "That story needs its ending. What changed because of what you did?",
