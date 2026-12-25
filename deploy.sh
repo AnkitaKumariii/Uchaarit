@@ -59,7 +59,8 @@ gcloud storage buckets describe "gs://$bucket" >/dev/null 2>&1 ||
 
 # The app runs as its own account, which can only read those values and write to that bucket.
 app="$name-app@$project.iam.gserviceaccount.com"
-builder="$(gcloud projects describe "$project" --format 'value(projectNumber)')-compute@developer.gserviceaccount.com"
+number="$(gcloud projects describe "$project" --format 'value(projectNumber)')"
+builder="$number-compute@developer.gserviceaccount.com"
 gcloud iam service-accounts describe "$app" >/dev/null 2>&1 ||
   gcloud iam service-accounts create "$name-app" --display-name "Uchaarit website"
 
@@ -92,4 +93,5 @@ gcloud run deploy "$name" --source . --region "$region" --quiet \
   { echo "That did not work. New permissions can take a few minutes, so wait a little and run this again."; exit 1; }
 
 echo
-echo "It is online: $(gcloud run services describe "$name" --region "$region" --format 'value(status.url)')"
+# Google gives the website a second address too. Always use this one, because sign-in works per address.
+echo "It is online: https://$name-$number.$region.run.app"
