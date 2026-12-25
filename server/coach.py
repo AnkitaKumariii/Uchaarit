@@ -9,7 +9,7 @@ from sarvamai import AsyncSarvamAI
 
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, since_to_for, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, since_to_for, spelled_out, tidy, without_fillers
 
 log = logging.getLogger(__name__)
 
@@ -98,6 +98,7 @@ _LOST = re.compile(
 _STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
 # Fixed, because the model tended to guess a meaning and move on.
 ASK_AGAIN = "Sorry, I didn't catch that. What did you mean?"
+SAY_THE_WORD = "Sorry, I don't catch single letters well. Could you say the whole word?"
 LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 
 _ROLES = {
@@ -222,6 +223,9 @@ class Coach:
             instructions, question = helping
             yield await self._think(instructions, f"{self._setting}\nQuestion: {question}", max_tokens=100)
             return
+        if spelled_out(self.last_question, answer):
+            yield SAY_THE_WORD
+            return
         if not await self.makes_sense(self.last_question, answer):
             yield ASK_AGAIN
             return
@@ -321,7 +325,7 @@ class Coach:
 
     async def improve(self, question: str, answer: str) -> Fix | None:
         """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
-        if not await self.makes_sense(question, answer):
+        if spelled_out(question, answer) or not await self.makes_sense(question, answer):
             return None
         if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
             return await self.mistake(question, answer)
