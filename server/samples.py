@@ -31,13 +31,17 @@ NEW = [  # Kept apart from the instructions, to show how it does on unfamiliar E
 
 PHRASES = [  # Apart from NEW, so that each check stays under Sarvam's limit of 60 requests a minute.
     # Phrases that people elsewhere would not understand, or would take to mean something else.
-    ("my manager is out of station so please call him on Monday", r"out of town|away|travelling|traveling"),
-    ("the exam was preponed to Friday", r"moved|brought|earlier"),
-    ("please do the needful before Monday", r"necessary|needs to be done|what is needed|what's needed|required"),
+    ("my manager is out of station so please call him on Monday", r"out of town"),
+    ("the exam was preponed to Friday", r"brought forward"),
+    ("please do the needful before Monday", r"what is needed"),
     ("we have to discuss about the project timeline", r"discuss the"),
-    ("I will revert back to you by evening", r"get back|reply|respond"),
+    ("I will revert back to you by evening", r"get back"),
     ("what is your good name", r"your name"),
-    ("I gave my final exam last month and it went well", r"took|sat"),
+    ("I gave my final exam last month and it went well", r"took"),
+    # Close to one of those, but fine as they are.
+    ("it was so hot that I passed out at the station", None),
+    ("the teacher gave us a test on Monday", None),
+    ("we reverted to the old version of the app", None),
     # Standard English, British or American, that must be left alone.
     ("I studied maths at university and I travelled a lot", None),
     ("I studied math in college and I traveled a lot", None),

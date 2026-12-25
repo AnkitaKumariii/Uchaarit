@@ -13,7 +13,19 @@ from .chat_report import SAME_FACTS, STRONGER_PROMPT, WHY_PROMPT, Mistake, expla
 from .challenge import BEST_SENTENCE, PARTS, covers, sentences_of
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, said_better, since_to_for, spelled_out, tidy, without_fillers
+from .fixes import (
+    LONGEST_SPOKEN,
+    Change,
+    Fix,
+    changes,
+    contains,
+    said_better,
+    since_to_for,
+    spelled_out,
+    standard,
+    tidy,
+    without_fillers,
+)
 from .interview import LAST_WORDS, REACTION, WAIT, Interview, Move
 from .own_language import SIMPLE_PROMPT, to_simplify
 
@@ -465,6 +477,7 @@ class Coach:
         """The same answer, as a confident speaker would say it. Empty if it is no better, or not what they said."""
         prompt = STRONGER_PROMPT.format(setting=self._setting + ".")
         better = await self._think(prompt, _asked(question, answer), max_tokens=300)
+        better = standard(better)
         if tidy(better).lower() == tidy(answer).lower():
             return ""
         chance = await self.chance_of_same_facts(question, answer, better)
@@ -500,8 +513,9 @@ class Coach:
 
     async def mistakes(self, question: str, answer: str) -> list[Fix]:
         """Correct the answer, compare the two in code, keep the changes that are surely right. The surest is first."""
-        corrected = await self._correct(question, answer)
-        if changes(answer, corrected):
+        plain = standard(answer)
+        corrected = await self._correct(question, plain)
+        if changes(plain, corrected):
             # A second look catches a correction that is itself still wrong.
             corrected = await self._correct(question, corrected)
         note("FIX", f'corrected answer: "{corrected}"')
@@ -509,7 +523,8 @@ class Coach:
         if not found:
             return []
 
-        chances = await self._chances_right(answer, found)
+        known = changes(answer, plain)
+        chances = await self._chances_right(answer, found, known)
         for chance, change in zip(chances, found):
             note("FIX", f'"{change.said}" to "{change.better}", chance it is right: {chance:.2f}')
         # The whole answer is only worth saying if every change in it is right.
@@ -520,6 +535,12 @@ class Coach:
             Fix(change.said, change.better, chance=chance, aloud=whole or change.phrase)
             for chance, change in zip(chances, found)
             if chance >= self._settings.sure_of_fix
+        ]
+        # A known phrase still counts when it was next to a change that was not right.
+        sure += [
+            Fix(change.said, change.better, chance=self._settings.sure_of_fix, aloud=change.phrase)
+            for change in known
+            if not any(contains(fix.said, change.said) for fix in sure)
         ]
         return sorted(sure, key=lambda fix: fix.chance, reverse=True)
 
@@ -538,13 +559,16 @@ class Coach:
 
     async def _correct(self, question: str, answer: str) -> str:
         corrected = await self._think(_CORRECT_PROMPT, _asked(question, answer), max_tokens=600)
-        return since_to_for(corrected)
+        return standard(since_to_for(corrected))
 
-    async def _chances_right(self, answer: str, found: list[Change]) -> list[float]:
-        """A second opinion on each change, so we don't correct good English."""
+    async def _chances_right(self, answer: str, found: list[Change], known: list[Change]) -> list[float]:
+        """A second opinion on each change, so we don't correct good English. The known ones need none. They count as
+        only just sure, so that a mistake in grammar comes first."""
         before = tidy(answer)
 
         async def ask(change: Change) -> float:
+            if change in known:
+                return self._settings.sure_of_fix
             chances = await self._judge(
                 {"before": before, "after": before.replace(change.said, change.better, 1)},
                 right=(
