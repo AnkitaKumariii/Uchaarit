@@ -327,7 +327,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
             ),
             (
                 "A customer gave their OTP to a stranger. What should they do?",
-                ["Call the bank at once, to block the card or account", "Report it on 1930, the cyber crime helpline, and at cybercrime.gov.in", "Remember that real bank staff never ask for an OTP"],
+                ["Call the bank at once, to block the card or account", "Report it on 1930, the cyber crime helpline, and at cybercrime.gov.in", "Never share an OTP again, not even with bank staff"],
                 ["OTP: a password that works only once", "block: stop it from being used", "scam: a dishonest trick to get money"],
             ),
         ],

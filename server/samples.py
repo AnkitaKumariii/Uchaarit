@@ -258,7 +258,7 @@ TALKS = [
     (
         "bank-medium-2",
         "The customer should call the bank immediately and tell them to block the card, because the money can go in few "
-        "minutes. After that he should complain on 1930. Also bank people never ask for OTP.",
+        "minutes. After that he should complain on 1930. Also he should never share OTP again with anybody.",
         ("point", "reason"),
         (0, 1, 2),
     ),
