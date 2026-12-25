@@ -148,7 +148,7 @@ async def test_no_other_website_can_start_one():
 
 
 def test_the_best_sentence_is_whole_and_has_no_mistake():
-    talk = "I have went there many times. My uncle runs a small shop in Pune. Yes. And then we were"
+    talk = "I have went there many times. Um, my uncle runs a small shop in Pune. Yes. And then we were"
     assert sentences_of(talk, [Fix("I have went", "I went")]) == ["My uncle runs a small shop in Pune."]
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from .fixes import Fix, contains, tidy
+from .fixes import Fix, contains, tidy, without_fillers
 
 # For Prism: the question, when it is yes, and when it is no. The page names them in web/src/topics.ts.
 PARTS = {
@@ -46,8 +46,9 @@ def covers(point: str) -> tuple[str, str, str]:
 
 
 def sentences_of(talk: str, mistakes: list[Fix]) -> list[str]:
-    """Whole sentences with none of the mistakes, as they were heard."""
-    sentences = [s.strip() for s in re.findall(r"[^.!?।]+[.!?।]+", talk)]
+    """Whole sentences with none of the mistakes, in their own words but without "um" and "uh"."""
+    sentences = [without_fillers(s) for s in re.findall(r"[^.!?।]+[.!?।]+", talk)]
+    sentences = [s[:1].upper() + s[1:] for s in sentences]
     return [
         s
         for s in sentences
