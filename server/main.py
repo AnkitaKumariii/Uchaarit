@@ -9,7 +9,8 @@ from pathlib import Path
 
 import certifi
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
@@ -65,6 +66,17 @@ def create_app(
     return app
 
 
+def moved_app(address: str) -> FastAPI:
+    """Only sends visitors on to the website's new address, so that links to the old one keep working."""
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"])
+    async def moved(request: Request) -> RedirectResponse:
+        return RedirectResponse(address.rstrip("/") + request.url.path)
+
+    return app
+
+
 async def phrase_from(browser: WebSocket) -> Phrase | None:
     """A page with a phrase to practise says so in its address, then sends it first. The phrase itself is not
     in the address, because servers keep addresses in their logs."""
@@ -93,6 +105,8 @@ def _app() -> FastAPI:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     if os.getenv("CHAT_LOG"):
         print(f"Saving this log in {chatlog.turn_on().relative_to(ROOT)}")
+    if address := os.getenv("MOVED_TO", "").strip():
+        return moved_app(address)
     return create_app(load_client(), *from_environment(), registration.from_environment())
 
 

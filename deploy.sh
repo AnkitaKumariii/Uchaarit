@@ -10,7 +10,6 @@ project="${1:-}"
 
 region=asia-south1  # Mumbai
 name=uchaarit
-secret=sarvam-api-key
 bucket="$project-uchaarit-usage"
 chat_minutes="${CHAT_MINUTES:-5}"
 daily_minutes="${DAILY_MINUTES:-90}"
@@ -21,20 +20,44 @@ echo "Turning on the Google Cloud services it needs..."
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   secretmanager.googleapis.com storage.googleapis.com
 
-if ! gcloud secrets versions describe latest --secret "$secret" >/dev/null 2>&1; then
-  read -rsp "Paste your Sarvam key and press Enter (it stays hidden): " key
-  echo
-  [ -n "$key" ] || { echo "No key was pasted. Run this again."; exit 1; }
-  gcloud secrets describe "$secret" >/dev/null 2>&1 || gcloud secrets create "$secret" --replication-policy automatic
-  printf %s "$key" | gcloud secrets versions add "$secret" --data-file=-
-  unset key
+saved() { gcloud secrets versions describe latest --secret "$1" >/dev/null 2>&1; }
+
+ask() {  # Asks for a value and keeps it in Secret Manager: its name there, what to call it, what it looks like.
+  local value
+  while true; do
+    read -rsp "Paste $2 and press Enter (it stays hidden): " value
+    echo
+    [ -n "$value" ] || return 1
+    [[ "$value" =~ $3 ]] && break
+    echo "That does not look like $2. Try again."
+  done
+  gcloud secrets describe "$1" >/dev/null 2>&1 || gcloud secrets create "$1" --replication-policy automatic
+  printf %s "$value" | gcloud secrets versions add "$1" --data-file=-
+}
+
+saved sarvam-api-key || ask sarvam-api-key "your Sarvam key" '^[^[:space:]]+$' ||
+  { echo "No key was pasted. Run this again."; exit 1; }
+secrets=(sarvam-api-key)
+env_secrets="SARVAM_API_KEY=sarvam-api-key:latest"
+
+if ! { saved uchaarit-database-url && saved uchaarit-google-client-id; }; then
+  echo "Next are two values for registration. To leave registration off, just press Enter."
+fi
+if { saved uchaarit-database-url ||
+     ask uchaarit-database-url "your database address (DATABASE_URL)" '^postgres(ql)?://[^]/@:[[:space:]]+:[^]/@:[[:space:]]+@[^]/@[[:space:]]+/[^[:space:]]+$'; } &&
+   { saved uchaarit-google-client-id ||
+     ask uchaarit-google-client-id "your Google client ID" '^[^[:space:]]+\.apps\.googleusercontent\.com$'; }; then
+  secrets+=(uchaarit-database-url uchaarit-google-client-id)
+  env_secrets+=",DATABASE_URL=uchaarit-database-url:latest,GOOGLE_CLIENT_ID=uchaarit-google-client-id:latest"
+else
+  echo "Registration stays off."
 fi
 
 # This keeps today's talking time, so that a restart does not reset the daily limit.
 gcloud storage buckets describe "gs://$bucket" >/dev/null 2>&1 ||
   gcloud storage buckets create "gs://$bucket" --location "$region" --uniform-bucket-level-access --public-access-prevention
 
-# The app runs as its own account, which can only read the key and write to that bucket.
+# The app runs as its own account, which can only read those values and write to that bucket.
 app="$name-app@$project.iam.gserviceaccount.com"
 builder="$(gcloud projects describe "$project" --format 'value(projectNumber)')-compute@developer.gserviceaccount.com"
 gcloud iam service-accounts describe "$app" >/dev/null 2>&1 ||
@@ -48,7 +71,9 @@ retry() {  # A new account or permission can take a minute or two to work.
   done
   "$@" >/dev/null
 }
-retry gcloud secrets add-iam-policy-binding "$secret" --member "serviceAccount:$app" --role roles/secretmanager.secretAccessor
+for secret in "${secrets[@]}"; do
+  retry gcloud secrets add-iam-policy-binding "$secret" --member "serviceAccount:$app" --role roles/secretmanager.secretAccessor
+done
 retry gcloud storage buckets add-iam-policy-binding "gs://$bucket" --member "serviceAccount:$app" --role roles/storage.objectUser
 retry gcloud projects add-iam-policy-binding "$project" --member "serviceAccount:$builder" --role roles/run.builder --condition None
 
@@ -59,8 +84,8 @@ gcloud run deploy "$name" --source . --region "$region" --quiet \
   --no-invoker-iam-check \
   --execution-environment gen2 \
   --cpu 1 --memory 512Mi --min-instances 0 --max-instances 1 --concurrency 200 --timeout 3600 \
-  --set-secrets "SARVAM_API_KEY=$secret:latest" \
-  --set-env-vars "CHAT_MINUTES=$chat_minutes,DAILY_MINUTES=$daily_minutes,MAX_CHATS=$max_chats,USAGE_FILE=/usage/today.json" \
+  --set-secrets "$env_secrets" \
+  --set-env-vars "CHAT_MINUTES=$chat_minutes,DAILY_MINUTES=$daily_minutes,MAX_CHATS=$max_chats,REGISTRATION=${REGISTRATION:-on},USAGE_FILE=/usage/today.json" \
   --clear-volumes --clear-volume-mounts \
   --add-volume "name=usage,type=cloud-storage,bucket=$bucket" \
   --add-volume-mount "volume=usage,mount-path=/usage" ||
