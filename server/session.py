@@ -10,7 +10,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from fastapi import WebSocket, WebSocketDisconnect
 from sarvamai import (
@@ -53,6 +53,11 @@ class Answer:
     fix: Fix | None = None
     recalled: bool = False  # They got the phrase from last time right.
     delivery: Delivery | None = None
+    mistakes: list[Fix] = field(default_factory=list)  # Every one we are sure of. The fix is one of them.
+    second: Delivery | None = None  # How the second take went.
+    used_fix: bool | None = None  # Did the second take use the fix? None if it had neither.
+    self_fixed: bool = False  # They put the mistake right before being told the answer.
+    advice: str = ""  # One thing about the answer itself, such as a missing example.
 
 
 @dataclass
@@ -108,6 +113,7 @@ class Session:
         self._phrase = phrase  # From last time, to practise again.
         self._first = first  # None once they have had their first win. See first_win.py.
         self._on_first_answer = on_first_answer  # None once it has been called.
+        self._over = asyncio.Event()  # Set it to end the chat with a report.
         self._win: Answer | None = None  # The first win's answer, until the coach asks about it.
 
     @property
@@ -132,7 +138,7 @@ class Session:
                 self._ears = ears
                 self._speech = asyncio.create_task(self._open_conversation())
                 await self._until_first_ends(
-                    self._read_browser(ears), self._read_transcripts(ears), self._time_limit()
+                    self._read_browser(ears), self._read_transcripts(ears), self._time_limit(), self._over.wait()
                 )
         except WebSocketDisconnect:
             pass
@@ -161,7 +167,9 @@ class Session:
         note("PAGE", command[:200])
         if command == "done":
             self._hurry = True
-        if command == "playback_ended":
+        if command == "end":
+            self._over.set()
+        elif command == "playback_ended":
             self._playback_ended.set()
         elif command == "done" and self._state == LISTENING:
             self._turns.done()
@@ -399,6 +407,7 @@ class Session:
         await self._set_state(THINKING)
         answer, text, words = self._again, self._turns.text, list(self._turns.words)
         fixed = used(answer.fix, text) if answer.fix else None
+        answer.second, answer.used_fix = measure(words), answer.used_fix or fixed
         first_win = self._win is not None
 
         async def take_is_over() -> None:
@@ -578,7 +587,7 @@ class Session:
     # --- Quiet help --------------------------------------------------------
 
     async def _find_fix(self, answer: Answer) -> None:
-        answer.fix = await self._coach.improve(answer.question, answer.text)
+        answer.fix, answer.mistakes = await self._coach.improve(answer.question, answer.text)
 
     async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
         await asyncio.wait([fixing])

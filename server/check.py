@@ -108,7 +108,8 @@ async def main(only: str) -> None:
 
     async def improving() -> str:
         samples = [(coach.opening, answer, wanted) for answer, wanted in SEEN + NEW] + SHORT
-        fixes = await asyncio.gather(*(coach.improve(asked, answer) for asked, answer, _ in samples))
+        improved = await asyncio.gather(*(coach.improve(asked, answer) for asked, answer, _ in samples))
+        fixes = [fix for fix, _ in improved]
         results = []
         for (_, answer, wanted), fix in zip(samples, fixes):
             said = fix.better if fix else "SAME"

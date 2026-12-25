@@ -373,14 +373,16 @@ class Coach:
         """
         return await self._think(SIMPLE_PROMPT, to_simplify(question, started, said, translation), max_tokens=80)
 
-    async def improve(self, question: str, answer: str) -> Fix | None:
-        """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
+    async def improve(self, question: str, answer: str) -> tuple[Fix | None, list[Fix]]:
+        """The one thing worth saying better, which is a mistake if there is one, or a fuller short answer.
+        Then every mistake, for the report."""
         if spelled_out(question, answer) or not await self.makes_sense(answer):
-            return None
+            return None, []
         if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
-            return await self.mistake(question, answer)
-        mistake, fuller = await asyncio.gather(self.mistake(question, answer), self._fuller(question, answer))
-        return mistake or fuller
+            mistakes, fuller = await self.mistakes(question, answer), None
+        else:
+            mistakes, fuller = await asyncio.gather(self.mistakes(question, answer), self._fuller(question, answer))
+        return (mistakes[0] if mistakes else fuller), mistakes
 
     async def explain(self, answer: str, fix: Fix) -> str:
         """Why the fix is right, in one simple sentence."""
@@ -389,7 +391,10 @@ class Coach:
         )
 
     async def mistake(self, question: str, answer: str) -> Fix | None:
-        """Correct the answer, compare the two in code, keep the surest change."""
+        return next(iter(await self.mistakes(question, answer)), None)
+
+    async def mistakes(self, question: str, answer: str) -> list[Fix]:
+        """Correct the answer, compare the two in code, keep the changes that are surely right. The surest is first."""
         corrected = await self._correct(question, answer)
         if changes(answer, corrected):
             # A second look catches a correction that is itself still wrong.
@@ -397,17 +402,21 @@ class Coach:
         note("FIX", f'corrected answer: "{corrected}"')
         found = changes(answer, corrected)
         if not found:
-            return None
+            return []
 
         chances = await self._chances_right(answer, found)
         for chance, change in zip(chances, found):
             note("FIX", f'"{change.said}" to "{change.better}", chance it is right: {chance:.2f}')
-        chance, change = max(zip(chances, found), key=lambda pair: pair[0])
-        if chance < self._settings.sure_of_fix:
-            return None
         # The whole answer is only worth saying if every change in it is right.
         whole = tidy(corrected) if min(chances) >= self._settings.sure_of_fix else ""
-        return Fix(change.said, change.better, chance=chance, aloud=whole if 0 < len(whole.split()) <= LONGEST_SPOKEN else change.phrase)
+        if len(whole.split()) > LONGEST_SPOKEN:
+            whole = ""
+        sure = [
+            Fix(change.said, change.better, chance=chance, aloud=whole or change.phrase)
+            for chance, change in zip(chances, found)
+            if chance >= self._settings.sure_of_fix
+        ]
+        return sorted(sure, key=lambda fix: fix.chance, reverse=True)
 
     async def _fuller(self, question: str, answer: str) -> Fix | None:
         text = await self._think(_FULLER_PROMPT, _asked(question, answer), max_tokens=60)
