@@ -57,3 +57,22 @@ TURNS = [
 
 # What a learner might say about the coach itself. Read the replies: no rule can score them.
 ABOUT_THE_COACH = ["You are not correcting my mistakes.", "Can you speak slowly?", "I don't know what to say.", "No."]
+
+# Do the words of a short answer belong together? If not, the coach asks what they meant.
+SENSE = [
+    ("What do you like about it?", "Happy never.", False),
+    ("What did you eat?", "Green yes going", False),
+    ("Where do you study?", "Fine window", False),
+    ("What do you do on Sundays?", "Table because good", False),
+    ("Did you dream about anything interesting?", "Yeno yeah", False),
+    ("What did you do today?", "Nothing special.", True),
+    ("How was the film?", "Not bad.", True),
+    ("What do you play?", "Cricket with friends.", True),
+    ("What do you do?", "Are you an AI?", True),
+    ("What is your plan?", "He come tomorrow.", True),
+    ("Where do you live?", "Kya matlab?", True),
+    ("What do you enjoy?", "Change the topic.", True),
+    ("How has your day been so far?", "Fully boring yaar", True),
+    ("Where is your college?", "Near railway station only", True),
+    ("How was the interview?", "Went very bad", True),
+]

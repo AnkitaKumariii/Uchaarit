@@ -9,6 +9,8 @@ The cases are table rows in notes/real_world_test_list.md: ID | question | answe
 
 import asyncio
 import hashlib
+import logging
+import os
 import re
 import sys
 import time
@@ -24,7 +26,8 @@ from .voice import speak
 
 CASES = ROOT / "notes" / "real_world_test_list.md"
 VOICES = ("rohan_en_recovery", "ishita_en_social", "dev_en_conversational", "neha_en_customer")
-AT_ONCE = 6  # Conversations. Many more could hit Sarvam's rate limits.
+START_EVERY = 6.0  # Seconds between cases. Sarvam allows 60 requests a minute to 105B on the basic plan.
+JUDGE_EVERY = 1.5  # Seconds between requests to the judge, for the same reason.
 INTERVIEW = re.compile(r"yourself|strength|weakness|job|apply|project|internship|challenge|team|conflict|work", re.I)
 LONGEST_CASE = 90  # Seconds.
 
@@ -149,21 +152,21 @@ async def _speech(client, settings: Settings, text: str) -> bytes:
     name = hashlib.sha256(f"{settings.voice_model} {settings.voice} {text}".encode()).hexdigest()[:16]
     saved = ROOT / "results" / "voices" / f"{name}.raw"
     if saved.exists():
-        return saved.read_bytes()
+        return _trim(saved.read_bytes())
 
     async def words():
         yield text
 
     sound = to_16k(b"".join([chunk async for chunk in speak(client, settings, words())]))
-    sound = _trim(sound)
     saved.parent.mkdir(parents=True, exist_ok=True)
     saved.write_bytes(sound)
-    return sound
+    return _trim(sound)
 
 
-def _trim(sound: bytes, quiet: int = 300) -> bytes:
-    """Cut the silence at both ends, so a pause lasts as long as the case says."""
+def _trim(sound: bytes) -> bytes:
+    """Cut the silence and the breath at both ends, so a pause lasts as long as the case says."""
     samples = memoryview(sound).cast("h")
+    quiet = max(map(abs, samples), default=0) * 0.04
     loud = [i for i, sample in enumerate(samples) if abs(sample) > quiet]
     return sound[loud[0] * 2 : (loud[-1] + 1) * 2] if loud else sound
 
@@ -199,8 +202,12 @@ async def broken_rules(client, settings: Settings, case: Case, turns: list[Turn]
             ok = last.fix is not None and has_one_of(last.fix.better, wanted)
         elif name == "reply":
             chat = [line for turn in turns for line in (f"Learner: {turn.heard}", f"Coach: {turn.aloud}")]
-            verdict = await judge(client, settings, [f"Coach: {case.question}", *chat], wanted)
-            ok = verdict.upper().startswith("YES")
+            chat.insert(0, f"Coach: {case.question}")
+            # One no is not enough, because a single judge sometimes gets it wrong.
+            against = await noes(client, settings, chat, wanted, asks=1)
+            if against:
+                against += await noes(client, settings, chat, wanted, asks=2)
+            ok, verdict = len(against) < 2, "; ".join(against)
             rule = f"{rule} ({verdict})"
         else:
             raise ValueError(f"This test does not know the rule: {rule}")
@@ -213,20 +220,26 @@ def has_one_of(text: str, wanted: str) -> bool:
     return any(contains(text, words) for words in wanted.split("|"))
 
 
+async def noes(client, settings: Settings, chat: list[str], wanted: str, asks: int) -> list[str]:
+    verdicts = [await judge(client, settings, chat, wanted) for _ in range(asks)]
+    return [verdict for verdict in verdicts if not verdict.upper().startswith("YES")]
+
+
 async def judge(client, settings: Settings, chat: list[str], wanted: str) -> str:
     """Ask 105B, with thinking on, because these need more judgement than Prism's quick yes or no."""
     instructions = (
         "You check one thing about the coach's last message in a chat with an English learner. Read the "
-        "description. If it fits the coach's last message, answer YES. If it does not, answer NO. Then give "
-        "the reason in one short sentence."
+        "description. If it fits the coach's last message, answer YES. If it does not, answer NO. Go by the "
+        "ordinary meaning of the words, as a sensible person would. Then give the reason in one short sentence."
     )
     asked = "\n".join([*chat, "", f"Description: the coach's last message {wanted}"])
     for effort in ("medium", "low", None):  # It sometimes thinks for so long that no answer comes.
+        await asyncio.sleep(JUDGE_EVERY)
         response = await client.chat.completions(
             model=settings.think_model,
             messages=[{"role": "system", "content": instructions}, {"role": "user", "content": asked}],
             reasoning_effort=effort,
-            temperature=0,
+            temperature=0.3,
             max_tokens=3000,
         )
         if verdict := response.choices[0].message.content:
@@ -237,28 +250,53 @@ async def judge(client, settings: Settings, chat: list[str], wanted: str) -> str
 async def main(only: list[str]) -> int:
     if not CASES.exists():
         sys.exit(f"Put the list of cases in {CASES.relative_to(ROOT)} and run this again.")
-    client, settings, report = load_client(), Settings(), Report("test")
-    cases = [c for c in read_cases(CASES.read_text(encoding="utf-8")) if not only or c.id.startswith(tuple(only))]
-    print(f"Running {len(cases)} cases by voice, {AT_ONCE} at a time. This takes a few minutes.\n")
-    free, failed = asyncio.Semaphore(AT_ONCE), []
+    client, report = load_client(), Report("test")
+    settings = replace(Settings(), talk_model=os.getenv("TALK_MODEL", Settings.talk_model))  # To compare models.
+    every_case = read_cases(CASES.read_text(encoding="utf-8"))
+    voices = {case.id: VOICES[i % len(VOICES)] for i, case in enumerate(every_case)}  # The same one in every run.
+    cases = [case for case in every_case if not only or case.id.startswith(tuple(only))]
+    minutes = (len(cases) * START_EVERY + 180) / 60
+    print(f"Running {len(cases)} cases by voice. This takes about {minutes:.0f} minutes, to stay under Sarvam's limits.\n")
+    limited = LimitCounter()
+    logging.getLogger("server").addHandler(limited)
 
-    async def one(number: int, case: Case) -> None:
-        async with free:
-            turns: list[Turn] = []
+    async def talk(number: int, case: Case) -> list[Turn] | str:
+        await asyncio.sleep(number * START_EVERY)
+        try:
+            return await run(client, settings, case, voices[case.id])
+        except Exception as error:
+            return describe(error)
+
+    chats = await asyncio.gather(*(talk(i, case) for i, case in enumerate(cases)))
+    failed = []
+    for case, turns in zip(cases, chats):
+        if isinstance(turns, str):
+            turns, broken = [], [turns]
+        else:
             try:
-                turns = await run(client, settings, case, VOICES[number % len(VOICES)])
                 broken = await broken_rules(client, settings, case, turns)
             except Exception as error:
                 broken = [describe(error)]
         if broken:
             failed.append(case.id)
+            limited.count += any("429" in reason for reason in broken)
         report.add(f"{'FAIL' if broken else 'pass'}  {case.id}  {'; '.join(broken)}")
         report.add(details(case, turns), quiet=not broken)
 
-    await asyncio.gather(*(one(i, case) for i, case in enumerate(cases)))
-    report.add(f"\n{len(cases) - len(failed)} of {len(cases)} passed. {' '.join(sorted(failed))}")
+    report.add(f"\n{len(cases) - len(failed)} of {len(cases)} passed. {' '.join(failed)}")
+    if limited.count:
+        report.add(f"Sarvam refused {limited.count} requests for coming too fast, so this run does not count.")
     report.saved()
     return bool(failed)
+
+
+class LimitCounter(logging.Handler):
+    """Counts the requests Sarvam refused, because a missing fix may then not be the coach's fault."""
+
+    count = 0
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.count += bool(re.search("429|TooManyRequests", record.getMessage()))
 
 
 def details(case: Case, turns: list[Turn]) -> str:
@@ -266,7 +304,11 @@ def details(case: Case, turns: list[Turn]) -> str:
     for answer, turn in zip(case.answers, turns):
         sure = f", fix {turn.fix.chance:.2f} sure" if turn.fix else ""
         speed = "cut in" if turn.cut_off else f"{turn.waited:.1f}s after the last word"
-        lines += [f"      said:   {answer}", f"      heard:  {turn.heard}", f"      coach:  {turn.aloud}  ({speed}{sure})"]
+        lines += [
+            f"      said:   {answer}",
+            f"      heard:  {turn.heard}",
+            f"      coach:  {turn.aloud}  ({speed}{sure})",
+        ]
     return "\n".join(lines)
 
 

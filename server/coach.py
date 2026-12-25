@@ -1,6 +1,7 @@
 """What the coach says and how it picks the one thing to fix."""
 
 import asyncio
+import logging
 import re
 from collections.abc import AsyncIterator
 
@@ -8,7 +9,9 @@ from sarvamai import AsyncSarvamAI
 
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, since_to_for, tidy, without_fillers
+
+log = logging.getLogger(__name__)
 
 OPENINGS = {
     "everyday": "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
@@ -24,34 +27,77 @@ Your words are spoken aloud to someone in India who is learning to speak English
   Under 20 words in total. Never ask two things at once.
 - Always start with a short, natural reaction to the main thing they said, above all if it is a feeling
   or a worry. Then ask about that same thing.
-- Ask questions that start with what, how, why or "tell me about". Never ask one that can be answered
-  with yes or no. Good: "What do you usually write about?" Bad: "Do you like writing?"
+- Ask open questions, mostly with what, how, why, who or which. Never ask one that can be answered with
+  yes or no.
+- Stay on the main thing, not a side detail such as the day. After a bare yes or no, ask about the thing
+  you had just asked about.
+- You are an AI. Never say that you eat, like or have done something a person would.
 - If their answer was only a few words, ask for one concrete detail: who, where, what happened, or why.
 - If they talk about you, this app or their English, answer that first, honestly and in a few words.
   You are their English coach. Just before you speak, the app tells them about a mistake or a better
   way to say it, so do not correct them again. If they are unhappy, say sorry and ask what would help.
-  If they want more correction, promise to tell them each mistake you hear. Do not explain how the
+  If they want more correction, promise to point out more from now on. Do not explain how the
   app works.
 - If they did not hear or understand you, ask your last question again, about the same thing, in simpler
   words. Never change the subject then.
-- If they do not know what to say, make the question easier or offer two choices. If they are stuck
-  twice in a row, ask nothing new. Give them one full example answer they could copy, starting "You
-  could say", and invite them to change it to fit them. Never give the same example twice.
+- Never ask as if you know something they have not told you.
 - Never ask a question you have already asked, unless they did not hear or understand it.
 - If they ask what a word means, or how to say something in English, tell them in a few simple words.
   Then go back to your question.
 - They may mix in Hindi or another Indian language. Understand it, and reply in simple English.
-- If they share bad news, be kind about it first. Do not hurry to the next question.
+- Never say that they sound confused, mixed up or wrong.
+- If they share bad news, be kind about it first. Then ask gently how they are doing, or what might help.
+  Do not dig into who did what or why.
 - If they do not want a topic, change it at once.
 - If they ask what you are, say you are an AI coach.
 - "No" is a real answer. Accept it and ask about something else.
 - If they want to stop or say goodbye, say goodbye warmly and ask nothing.
 - Use plain, natural English. No lists, symbols, emojis or stage directions.
-- Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. If
-  the words do not fit together, do not guess and do not move on. Ask what they meant. Letters they spell
-  out are often heard as short words.
+- Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. If the
+  words do not fit together, do not guess: ask what they meant. Letters they spell out are often heard
+  as short words, so ask them to say the whole word instead.
 - Indian English is correct English.
 """.strip()
+
+# For the moments when the learner is lost. The chat model often passed over a rule about them and chatted
+# on, so each has instructions of its own, with only the question and no chat to carry on from.
+_HELPER = """
+You are a kind English coach, talking aloud to someone in India who is learning to speak English. You asked
+them a question. {moment}
+Use very simple English and at most 25 words. No lists, quotation marks or symbols. Reply with your words alone.
+
+Example:
+Question: {question}
+You: {reply}
+""".strip()
+
+_SIMPLER = _HELPER.format(
+    moment="They did not understand it. Ask the same thing again in shorter, easier words. Do not reuse your sentence.",
+    question="Could you describe the neighbourhood where you grew up?",
+    reply="No problem. Think of the place where you lived as a child. What was near your house?",
+)
+_EASIER = _HELPER.format(
+    moment="They do not know what to say. Say that is fine, then make the same question easier with two simple choices.",
+    question="Which festival means the most to you, and why?",
+    reply="That's fine. Which one do you enjoy more, Holi or Diwali?",
+)
+_EXAMPLE = _HELPER.format(
+    moment=(
+        "They have now said twice that they do not know, so do not ask it again. Give one short example answer that "
+        "many students could say, starting with: You could say. Then offer to talk about something else."
+    ),
+    question="Which festival means the most to you, and why?",
+    reply="No problem. You could say, I love Diwali because my whole family comes home. Or shall we talk about something else?",
+)
+
+_LOST = re.compile(
+    r"(\bnot|n't|\bcannot) understand( you| that| it| (the|your) question)?\W*$|\bsamajh (nahi|nahin|nai)\b|समझ (नहीं|नही)",
+    re.IGNORECASE,
+)
+_STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
+# Fixed, because the model tended to guess a meaning and move on.
+ASK_AGAIN = "Sorry, I didn't catch that. What did you mean?"
+LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 
 _ROLES = {
     "everyday": "You are a warm, curious friend having an everyday conversation.",
@@ -77,6 +123,7 @@ Write the whole answer again with every grammar mistake fixed, and nothing else 
 - If they repeated a word, started again or corrected themselves, leave that as it is.
 - Keep Hindi words, and Indian words and phrases such as "cousin brother", "passed out in 2025" and "doing my
   graduation". They are correct.
+- Indian and British words such as "maths" are correct. Do not make them American.
 - If there is no mistake, repeat the answer exactly as it is.
 
 Reply with the corrected answer alone, with no label and no comment.
@@ -112,7 +159,7 @@ Answer: okay good
 Sentence: It's been pretty good so far.
 Question: What did you do today?
 Answer: I slept
-Sentence: I mostly just slept today.
+Sentence: I just slept today.
 Question: Did you enjoy the film?
 Answer: no
 Sentence: SAME
@@ -162,6 +209,14 @@ class Coach:
 
     async def reply(self, answer: str) -> AsyncIterator[str]:
         """Stream the coach's next words."""
+        if helping := self._help_if_lost(answer):
+            instructions, question = helping
+            yield await self._think(instructions, f"Question: {question}", max_tokens=100)
+            return
+        if not await self.makes_sense(self.last_question, answer):
+            yield ASK_AGAIN
+            return
+        options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
             messages=[
@@ -171,21 +226,66 @@ class Coach:
             ],
             max_tokens=150,
             stream=True,
+            **options,
         )
         async for chunk in stream:
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
 
-    async def chance_finished(self, question: str, answer: str) -> float:
-        return await self._judge(
-            # Saaras ends every pause with a full stop, so that says nothing here. Nor does "you know".
-            {"question": question, "answer_so_far": _TAG.sub("", answer.rstrip(" ."))},
-            "A language learner is answering a question out loud and has just gone quiet. "
-            "Is it the coach's turn to speak now?",
-            yes="answer_so_far works as a reply, even if it is one word such as yes, okay or writing",
-            no="answer_so_far breaks off partway through a sentence, for example after and, because, to, the or "
-            "about, or it only asks for time to think",
+    def _help_if_lost(self, answer: str) -> tuple[str, str] | None:
+        """The instructions for this moment, and the question it is about."""
+        if is_lost(_LOST, answer):
+            return _SIMPLER, self.last_question
+        if not is_lost(_STUCK, answer):
+            return None
+        before = self._history[:-1]  # Without the question they are stuck on now.
+        if len(before) > 1 and before[-1]["role"] == "user" and is_lost(_STUCK, before[-1]["content"]):
+            return _EXAMPLE, before[-2]["content"]
+        return _EASIER, self.last_question
+
+    async def makes_sense(self, question: str, answer: str) -> bool:
+        """Only short answers are checked. In a longer one, some of it is nearly always clear."""
+        answer = without_fillers(answer)
+        if not 2 <= len(answer.split()) <= self._settings.sense_check or _only_polite(answer):
+            return True
+        fits = (
+            "An answer was transcribed from speech. Do its words fit together as one thought?",
+            "its words belong together, even with bad grammar or in an Indian language",
+            "its words clash or have nothing to do with each other, so they were probably heard wrong",
         )
+        try:
+            chance = (await self._judge({"question": question, "answer": answer}, fits=fits))["fits"]
+        except Exception as error:  # Better to chat on than to stop.
+            log.warning("Sense check failed (%s).", type(error).__name__)
+            return True
+        note("HEARD", f"chance it makes sense: {chance:.2f}")
+        return chance >= self._settings.sure_of_sense
+
+    async def chance_finished(self, question: str, answer: str) -> float:
+        """Is it the coach's turn now? 1 is a sure yes."""
+        # Saaras ends every pause with a full stop, so that says nothing here. Nor does "you know".
+        answer = _TAG.sub("", answer.rstrip(" ."))
+        chance = await self._chance_finished(question, answer)
+        ending = answer.split()[-ENDING:]
+        if chance >= self._settings.patience.unfinished or len(answer.split()) <= ENDING:
+            return chance
+        # False starts early on make a whole answer look unfinished. If the end of it sounds whole, we can't tell.
+        if await self._chance_finished(question, " ".join(ending)) >= self._settings.patience.finished:
+            return self._settings.patience.unfinished
+        return chance
+
+    async def _chance_finished(self, question: str, answer: str) -> float:
+        chances = await self._judge(
+            {"question": question, "answer_so_far": answer},
+            finished=(
+                "A language learner is answering a question out loud and has just gone quiet. "
+                "Is it the coach's turn to speak now?",
+                "answer_so_far works as a reply, even if it is one word such as yes, okay or writing",
+                "answer_so_far breaks off partway through a sentence, for example after and, because, to, the or "
+                "about, or it only asks for time to think",
+            ),
+        )
+        return chances["finished"]
 
     async def starter(self, question: str, answer: str) -> str:
         """A few words to help a stuck learner carry on."""
@@ -197,7 +297,8 @@ class Coach:
                     "content": (
                         "An English learner is stuck while speaking. Give only the first 3 to 6 words of "
                         "a simple sentence they could say next, ending with three dots. If they have "
-                        "started an answer, continue it. Never invent facts about them."
+                        "started an answer, continue it. Stop before the fact itself, so that they fill it in: "
+                        '"I mostly worked with..." and not "I mostly worked with Java...".'
                     ),
                 },
                 {
@@ -211,8 +312,9 @@ class Coach:
 
     async def improve(self, question: str, answer: str) -> Fix | None:
         """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
-        words = tidy(answer).lower().split()
-        if len(words) > self._settings.short_answer or POLITE.issuperset(words):
+        if not await self.makes_sense(question, answer):
+            return None
+        if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
             return await self.mistake(question, answer)
         mistake, fuller = await asyncio.gather(self.mistake(question, answer), self._fuller(question, answer))
         return mistake or fuller
@@ -240,38 +342,42 @@ class Coach:
         chance, change = max(zip(chances, found), key=lambda pair: pair[0])
         if chance < self._settings.sure_of_fix:
             return None
-        # With other mistakes left in it, the whole answer would teach bad English.
-        whole = tidy(corrected) if len(found) == 1 else ""
+        # The whole answer is only worth saying if every change in it is right.
+        whole = tidy(corrected) if min(chances) >= self._settings.sure_of_fix else ""
         return Fix(change.said, change.better, chance=chance, aloud=whole if 0 < len(whole.split()) <= LONGEST_SPOKEN else change.phrase)
 
     async def _fuller(self, question: str, answer: str) -> Fix | None:
         text = await self._think(_FULLER_PROMPT, _asked(question, answer), max_tokens=60)
         if text.upper().startswith("SAME") or tidy(text).lower() == tidy(answer).lower():
             return None
-        chance = await self._judge(
-            {"question": question, "answer": answer, "fuller": text},
+        fair = (
             "A teacher put a learner's short answer into a full sentence. Is fuller a fair version of it?",
-            yes="fuller says what the learner clearly meant, using only the question and the answer",
-            no="fuller adds something they did not say, or the answer was unclear, a greeting or a question",
+            "fuller says what the learner clearly meant, using only the question and the answer",
+            "fuller adds something they did not say, or the answer was unclear, a greeting or a question",
         )
+        chance = (await self._judge({"question": question, "answer": answer, "fuller": text}, fair=fair))["fair"]
         note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}')
         return Fix(None, text, chance=chance) if chance >= self._settings.sure_of_fuller else None
 
     async def _correct(self, question: str, answer: str) -> str:
-        return await self._think(_CORRECT_PROMPT, _asked(question, answer), max_tokens=600)
+        corrected = await self._think(_CORRECT_PROMPT, _asked(question, answer), max_tokens=600)
+        return since_to_for(corrected)
 
     async def _chances_right(self, answer: str, found: list[Change]) -> list[float]:
         """A second opinion on each change, so we don't correct good English."""
         before = tidy(answer)
 
         async def ask(change: Change) -> float:
-            return await self._judge(
+            chances = await self._judge(
                 {"before": before, "after": before.replace(change.said, change.better, 1)},
-                "A teacher changed the grammar of a spoken sentence. Was the change needed and right?",
-                yes="before has a grammar mistake, and after puts it right",
-                no="before was already acceptable in Indian English, or the speaker had only repeated or "
-                "corrected themselves, or after is still wrong",
+                right=(
+                    "A teacher changed the grammar of a spoken sentence. Was the change needed and right?",
+                    "before has a grammar mistake, and after puts it right",
+                    "before was already acceptable in Indian English, or the speaker had only repeated or "
+                    "corrected themselves, or after is still wrong",
+                ),
             )
+            return chances["right"]
 
         return await asyncio.gather(*(ask(change) for change in found))
 
@@ -291,20 +397,32 @@ class Coach:
             raise RuntimeError(f"The model sent nothing back (finish reason: {choice.finish_reason})")
         return text
 
-    async def _judge(self, state: dict, question: str, yes: str, no: str) -> float:
-        """How sure Prism is that the answer is yes, from 0 to 1."""
+    async def _judge(self, state: dict, **questions: tuple[str, str, str]) -> dict[str, float]:
+        """Ask Prism some yes or no questions: (question, when it is yes, when it is no). 1 is a sure yes."""
         response = await self._client.decisions.create(
             model=self._settings.judge_model,
             state=state,
-            questions={"it": {"type": "noul", "instructions": question, "criteria": {"true": yes, "false": no}}},
+            questions={
+                name: {"type": "noul", "instructions": asked, "criteria": {"true": yes, "false": no}}
+                for name, (asked, yes, no) in questions.items()
+            },
         )
-        return response.answers["it"].noul
+        return {name: response.answers[name].noul for name in questions}
 
     def _recent_history(self) -> list[dict]:
         return self._history[-20:]
 
 
+ENDING = 7  # Words.
 _TAG = re.compile(r"[ ,]+(you know|yaar|na|right)$", re.IGNORECASE)
+
+
+def _only_polite(answer: str) -> bool:
+    return POLITE.issuperset(tidy(answer).lower().split())
+
+
+def is_lost(pattern: re.Pattern, answer: str) -> bool:
+    return bool(pattern.search(answer)) and len(answer.split()) <= LONGEST_LOST
 
 
 def _asked(question: str, answer: str) -> str:

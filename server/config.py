@@ -47,6 +47,11 @@ class Settings:
     # The same, for a fuller way to say a short answer. Lower, because it is only a suggestion.
     sure_of_fuller: float = 0.75
 
+    # Answers of 2 to this many words are checked for making sense. Below this chance, the coach asks what
+    # they meant. In our tests, jumbled answers scored 0.40 or less, and clear ones 0.68 or more.
+    sense_check: int = 5
+    sure_of_sense: float = 0.5
+
     # An answer of this many words or fewer also gets a fuller way to say it. Longer ones are
     # usually whole sentences already.
     short_answer: int = 3
