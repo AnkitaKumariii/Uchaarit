@@ -10,7 +10,7 @@ from sarvamai import AsyncSarvamAI
 from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, contains, since_to_for, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, contains, since_to_for, spelled_out, tidy, without_fillers
 from .own_language import SIMPLE_PROMPT, to_simplify
 
 log = logging.getLogger(__name__)
@@ -38,8 +38,8 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - If they talk about you, this app or their English, answer that first, honestly and in a few words.
   You are their English coach. Just before you speak, the app tells them about a mistake or a better
   way to say it, so do not correct them again. If they are unhappy, say sorry and ask what would help.
-  If they want more correction, promise to point out more from now on. Do not explain how the
-  app works.
+  If they want more correction, say that you point out one thing at a time, so that it is easy to remember.
+  Do not promise anything else, or explain how the app works.
 - If they did not hear or understand you, ask your last question again, about the same thing, in simpler
   words. Never change the subject then.
 - Never ask as if you know something they have not told you.
@@ -55,9 +55,11 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - "No" is a real answer. Accept it and ask about something else.
 - If they want to stop or say goodbye, say goodbye warmly and ask nothing.
 - Use plain, natural English. No lists, symbols, emojis or stage directions.
-- Ignore "um", "uh" and repeated words. The text comes from speech recognition and can be wrong. If the
-  words do not fit together, do not guess: ask what they meant. Letters they spell out are often heard
-  as short words, so ask them to say the whole word instead.
+- If they say something random, playful, strange or off the subject, go along with it like a friend: react
+  to it, and ask about it. Never say that you did not hear, catch or understand them, and never ask them to
+  repeat it.
+- If they ask you for something small and fun, such as a joke or a riddle, do it in one short sentence.
+- Ignore "um", "uh" and repeated words. The text comes from speech recognition, so a word can be wrong.
 - Indian English is correct English.
 """.strip()
 
@@ -69,6 +71,7 @@ them a question. {moment}
 Use very simple English and at most 25 words. No lists, quotation marks or symbols. Reply with your words alone.
 
 Example:
+Setting: an everyday chat
 Question: {question}
 You: {reply}
 """.strip()
@@ -97,8 +100,11 @@ _LOST = re.compile(
     re.IGNORECASE,
 )
 _STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
-# Fixed, because the model tended to guess a meaning and move on.
-ASK_AGAIN = "Sorry, I didn't catch that. What did you mean?"
+# For words that are jumbled. Saying them back shows that the coach listened, and lets the learner notice a
+# word that was heard wrong. "I didn't catch that" felt like being ignored.
+I_HEARD = "I heard: "
+_BRUSH_OFF = re.compile(r"\bI (didn't|did not) (quite |really )?(catch|get|understand|hear)\b", re.IGNORECASE)
+SAY_THE_WORD = "Sorry, I don't catch single letters well. Could you say the whole word?"
 WAIT_FOR_QUESTION = 4  # Seconds. After this, the usual opening is better than more silence.
 LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 
@@ -110,12 +116,19 @@ _ROLES = {
     ),
 }
 
+# For the helpers above, so that a choice or an example fits.
+_SETTINGS = {
+    "everyday": "Setting: an everyday chat with a student or job seeker",
+    "interview": "Setting: practice for a job interview, so any example must be a good thing to say in one",
+}
+
 _CORRECT_PROMPT = """
 You correct the grammar of someone in India who is learning to speak English. You get a question and
 their spoken answer, transcribed word for word.
 
 Write the whole answer again with every grammar mistake fixed, and nothing else changed.
-- "Can't able to", "couldn't able to" and "am agree" are always wrong. Use "can't", "couldn't" and "agree".
+- "Can't able to" is always wrong: use "can't". "Couldn't able to" becomes "couldn't", and "am agree" becomes
+  "agree".
 - Check each verb: its tense, its form, and whether it agrees with its subject.
 - With a finished time such as yesterday, last week or in 2020, use the simple past: "I went", not
   "I have gone".
@@ -194,6 +207,7 @@ class Coach:
     def __init__(self, client: AsyncSarvamAI, settings: Settings, mode: str, opening: str = ""):
         self._client = client
         self._settings = settings
+        self._setting = _SETTINGS[mode]
         self._system = f"{_ROLES[mode]}\n\n{_SHARED_RULES}"
         self._mode = mode
         self._history: list[dict] = []
@@ -238,10 +252,14 @@ class Coach:
         """Stream the coach's next words."""
         if helping := self._help_if_lost(answer):
             instructions, question = helping
-            yield await self._think(instructions, f"Question: {question}", max_tokens=100)
+            yield await self._think(instructions, f"{self._setting}\nQuestion: {question}", max_tokens=100)
             return
-        if not await self.makes_sense(self.last_question, answer):
-            yield ASK_AGAIN
+        if spelled_out(self.last_question, answer):
+            yield SAY_THE_WORD
+            return
+        asked_already = self.last_question.startswith(I_HEARD)  # Once is enough. After that, go along with it.
+        if not asked_already and not await self.makes_sense(answer):
+            yield f"{I_HEARD}{without_fillers(answer).rstrip(' .?!')}. What do you mean by that?"
             return
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
@@ -255,9 +273,9 @@ class Coach:
             stream=True,
             **options,
         )
-        async for chunk in stream:
-            if chunk.choices and chunk.choices[0].delta.content:
-                yield chunk.choices[0].delta.content
+        words = (chunk.choices[0].delta.content or "" async for chunk in stream if chunk.choices)
+        async for piece in without_brush_off(words):
+            yield piece
 
     def _help_if_lost(self, answer: str) -> tuple[str, str] | None:
         """The instructions for this moment, and the question it is about."""
@@ -270,23 +288,27 @@ class Coach:
             return _EXAMPLE, before[-2]["content"]
         return _EASIER, self.last_question
 
-    async def makes_sense(self, question: str, answer: str) -> bool:
+    async def makes_sense(self, answer: str) -> bool:
         """Only short answers are checked. In a longer one, some of it is nearly always clear."""
         answer = without_fillers(answer)
         if not 2 <= len(answer.split()) <= self._settings.sense_check or _only_polite(answer):
             return True
-        fits = (
-            "An answer was transcribed from speech. Do its words fit together as one thought?",
-            "its words belong together, even with bad grammar or in an Indian language",
-            "its words clash or have nothing to do with each other, so they were probably heard wrong",
-        )
         try:
-            chance = (await self._judge({"question": question, "answer": answer}, fits=fits))["fits"]
+            chance = await self.chance_of_sense(answer)
         except Exception as error:  # Better to chat on than to stop.
             log.warning("Sense check failed (%s).", type(error).__name__)
             return True
         note("HEARD", f"chance it makes sense: {chance:.2f}")
         return chance >= self._settings.sure_of_sense
+
+    async def chance_of_sense(self, answer: str) -> float:
+        # Prism does not see the question. With it, anything random or off the subject scored low too.
+        fits = (
+            "An answer was transcribed from speech. Do its words fit together as one thought?",
+            "its words belong together, even with bad grammar or in an Indian language",
+            "its words clash or have nothing to do with each other, so they were probably heard wrong",
+        )
+        return (await self._judge({"answer": answer}, fits=fits))["fits"]
 
     async def chance_finished(self, question: str, answer: str) -> float:
         """Is it the coach's turn now? 1 is a sure yes."""
@@ -346,7 +368,7 @@ class Coach:
 
     async def improve(self, question: str, answer: str) -> Fix | None:
         """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
-        if not await self.makes_sense(question, answer):
+        if spelled_out(question, answer) or not await self.makes_sense(answer):
             return None
         if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
             return await self.mistake(question, answer)
@@ -449,6 +471,23 @@ class Coach:
 
 ENDING = 7  # Words.
 _TAG = re.compile(r"[ ,]+(you know|yaar|na|right)$", re.IGNORECASE)
+
+
+async def without_brush_off(words: AsyncIterator[str]) -> AsyncIterator[str]:
+    """Drop a first sentence such as "I didn't catch that". The model sometimes says it although a rule forbids it."""
+    first = left_out = ""
+    async for piece in words:
+        first += piece
+        if end := re.search(r"[.!?]\s", first):
+            if not _BRUSH_OFF.search(first[: end.end()]):
+                break
+            left_out, first = first[: end.end()], first[end.end() :]
+            note("COACH", f'left out: "{left_out}"')
+    if first.strip() or left_out:
+        yield first if first.strip() else left_out  # It is better than saying nothing at all.
+    async for piece in words:
+        if piece:
+            yield piece
 
 
 def _only_polite(answer: str) -> bool:

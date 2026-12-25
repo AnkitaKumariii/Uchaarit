@@ -21,7 +21,20 @@ from .delivery import Word, measure
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
 from .report import Report
-from .samples import ABOUT_THE_COACH, LAST_TIME, NEW, OWN_LANGUAGE, OWN_LANGUAGE_MEANT, SEEN, SENSE, SHORT, TURNS
+from .samples import (
+    ABOUT_THE_COACH,
+    BRUSHED_OFF,
+    CLEAR,
+    JUMBLED,
+    LAST_TIME,
+    NEW,
+    OWN_LANGUAGE,
+    OWN_LANGUAGE_MEANT,
+    RANDOM,
+    SEEN,
+    SHORT,
+    TURNS,
+)
 from .session import describe
 from .sound import to_16k
 from .turns import breaks_off
@@ -78,9 +91,19 @@ async def main(only: str) -> None:
         return score(results)
 
     async def understanding() -> str:
-        answers = await asyncio.gather(*(coach.makes_sense(asked, answer) for asked, answer, _ in SENSE))
+        chances = await asyncio.gather(*(coach.chance_of_sense(answer) for answer in JUMBLED + CLEAR + RANDOM))
+        results = []
+        for answer, chance in zip(JUMBLED + CLEAR + RANDOM, chances):
+            right = (chance < settings.sure_of_sense) == (answer in JUMBLED)
+            results.append((right, answer, f"{chance:.2f}, should {'not ' if answer in JUMBLED else ''}make sense"))
+        return score(results)
+
+    async def going_along() -> str:
+        replies = []
+        for answer in RANDOM:  # One at a time, to stay under Sarvam's limit.
+            replies.append("".join([piece async for piece in coach.reply(answer)]))
         return score(
-            [(got == wanted, answer, "makes sense" if got else "asks what it means") for (_, answer, wanted), got in zip(SENSE, answers)]
+            [(not re.search(BRUSHED_OFF, said, re.IGNORECASE), answer, said) for answer, said in zip(RANDOM, replies)]
         )
 
     async def improving() -> str:
@@ -152,6 +175,7 @@ async def main(only: str) -> None:
         "Talking about the coach": replying,
         "Is it finished? (Prism)": judging,
         "Does it make sense? (Prism)": understanding,
+        "Going along with something random": going_along,
         "Something better to say (105B)": improving,
         "Last time's phrase, in a new question (105B)": asking_again,
         "Last time's phrase, right this time? (Prism)": recalling,
