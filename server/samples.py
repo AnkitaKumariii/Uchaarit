@@ -76,3 +76,18 @@ SENSE = [
     ("Where is your college?", "Near railway station only", True),
     ("How was the interview?", "Went very bad", True),
 ]
+
+# "I could not go to college yesterday because my mother was ill", in each language, with a voice to say it.
+OWN_LANGUAGE_QUESTION = "Why were you absent yesterday?"
+OWN_LANGUAGE = [
+    ("hi-IN", "simran_hi_conversation", "कल मैं कॉलेज नहीं जा पाया क्योंकि मेरी माँ बीमार थीं।"),
+    ("bn-IN", "roopa_bn_conversational", "গতকাল আমি কলেজে যেতে পারিনি কারণ আমার মা অসুস্থ ছিলেন।"),
+    ("gu-IN", "pooja_gu_conversational", "ગઈકાલે હું કોલેજ જઈ શક્યો નહીં કારણ કે મારી મમ્મી બીમાર હતી."),
+    ("kn-IN", "chaitra_kn_conversation", "ನಿನ್ನೆ ನನ್ನ ಅಮ್ಮನಿಗೆ ಹುಷಾರಿರಲಿಲ್ಲ, ಅದಕ್ಕೆ ನಾನು ಕಾಲೇಜಿಗೆ ಹೋಗಲು ಆಗಲಿಲ್ಲ."),
+    ("ml-IN", "simran_hi_conversation", "ഇന്നലെ അമ്മയ്ക്ക് സുഖമില്ലാത്തതുകൊണ്ട് എനിക്ക് കോളേജിൽ പോകാൻ പറ്റിയില്ല."),
+    ("mr-IN", "ishita_mr_conversational", "काल माझी आई आजारी होती म्हणून मी कॉलेजला जाऊ शकलो नाही."),
+    ("od-IN", "simran_hi_conversation", "କାଲି ମୋ ମାଆଙ୍କ ଦେହ ଖରାପ ଥିଲା, ସେଥିପାଇଁ ମୁଁ କଲେଜ ଯାଇପାରିଲି ନାହିଁ।"),
+    ("pa-IN", "anand_pa_conversation", "ਕੱਲ੍ਹ ਮੇਰੀ ਮਾਂ ਬਿਮਾਰ ਸੀ, ਇਸ ਲਈ ਮੈਂ ਕਾਲਜ ਨਹੀਂ ਜਾ ਸਕਿਆ।"),
+    ("ta-IN", "gokul_ta_narration", "நேற்று என் அம்மாவுக்கு உடம்பு சரியில்லை, அதனால் நான் காலேஜுக்குப் போக முடியவில்லை."),
+    ("te-IN", "kavitha_te_conversation", "నిన్న మా అమ్మకి ఒంట్లో బాగాలేదు, అందుకే నేను కాలేజీకి వెళ్ళలేకపోయాను."),
+]

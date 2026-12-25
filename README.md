@@ -18,6 +18,10 @@ Skill" track.
 - **A second take.** Say the same answer again, then play both takes and compare your pauses. The coach tells you
   whether you used the fix, and the conversation carries on.
 
+- **Say it in your language.** When you are stuck, say the thought in Hindi, Bengali, Gujarati, Kannada, Malayalam,
+  Marathi, Odia, Punjabi, Tamil or Telugu. The coach gives you one simple English sentence, you say it aloud, and the
+  conversation carries on.
+
 We are still building it.
 
 ## Run it
@@ -35,6 +39,7 @@ bash start.sh
 Open http://localhost:8000. The first start takes longer, because it installs what the app needs.
 
 `bash start.sh check` tries each Sarvam service once, using a few credits, and tells you what works.
+`bash start.sh check language` runs only the check of the 10 languages.
 
 `bash start.sh test` speaks a list of realistic answers to the coach, with their pauses, fillers and mistakes, and checks
 what it does. Write your own cases in `notes/real_world_test_list.md`. `server/voice_tests.py` explains the format.
@@ -52,6 +57,8 @@ Browser ── your voice ──► Python server ──► Saaras: words, fille
                                ├──► Sarvam 105B Conversations: the reply ──► Bulbul: the coach's voice
                                └──► Sarvam 105B: a corrected answer ──► code finds what changed
                                                                          ──► Prism: "is this fix right?"
+
+Stuck?    your language ──► Saaras ──► Mayura: English ──► Sarvam 105B: a simple sentence ──► Bulbul ──► you say it
 ```
 
 | Sarvam product | What we use it for |
@@ -59,6 +66,7 @@ Browser ── your voice ──► Python server ──► Saaras: words, fille
 | Saaras v4 (`saaras:v4`) | Live speech to text. Verbatim mode keeps "um" and "uh", and word times give us pauses. |
 | Sarvam 105B (`sarvam-105b`, `sarvam-105b-conversations`) | The conversation, and the corrected answer |
 | Sarvam Prism (`sarvam-prism`) | Deciding when you have finished, and rejecting wrong corrections |
+| Mayura (`mayura:v1`) | Turning what you say in your own language into English |
 | Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice |
 
 The fix is found by comparing your answer with its corrected version in code. The model does not get to describe your
@@ -76,6 +84,7 @@ conversation. The API key stays on the server.
 | `server/turns.py` | Decides when you have finished |
 | `server/coach.py` | What the coach says, and the one fix |
 | `server/fixes.py` | Compares an answer with its corrected version |
+| `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/delivery.py` | Counts pauses and fillers |
 | `server/voice.py` | Text to speech |
 | `server/limits.py` | The time limits for the public website |

@@ -36,9 +36,11 @@ class Settings:
     think_model: str = "sarvam-105b"
     judge_model: str = "sarvam-prism"
     voice_model: str = "bulbul:v4-flash"
+    translate_model: str = "mayura:v1"
 
     voice: str = "roopa_en_conversational"
     voice_pace: float = 0.95
+    slow_pace: float = 0.8  # For a sentence they are about to say themselves.
 
     # How sure Prism must be that a fix is needed and right before we show it (0 to 1).
     # In our tests, right fixes scored 0.85 or more.

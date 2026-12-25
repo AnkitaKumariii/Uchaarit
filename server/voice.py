@@ -54,14 +54,14 @@ async def sentences(pieces: AsyncIterator[str]) -> AsyncIterator[str]:
 
 
 async def speak(
-    client: AsyncSarvamAI, settings: Settings, text: AsyncIterator[str]
+    client: AsyncSarvamAI, settings: Settings, text: AsyncIterator[str], language: str = "en-IN"
 ) -> AsyncIterator[bytes]:
     """Yield 16-bit mono audio at settings.voice_rate."""
     async with client.text_to_speech_streaming.connect(
         model=settings.voice_model, send_completion_event="true"
     ) as socket:
         await socket.configure(
-            target_language_code="en-IN",
+            target_language_code=language,
             speaker=settings.voice,
             pace=settings.voice_pace,
             speech_sample_rate=settings.voice_rate,

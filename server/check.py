@@ -1,21 +1,26 @@
 """Try each Sarvam service once, with your key. Run: bash start.sh check
 
+To run only some checks, add a word from their names: bash start.sh check language
+
 Bulbul says a sentence full of "um" and pauses, then Saaras listens to it.
 """
 
 import asyncio
 import base64
 import re
+import sys
 import time
+from dataclasses import replace
 
-from sarvamai import RealtimeAudioInput, RealtimeEnd, RealtimeError, RealtimeTranscriptFinal
+from sarvamai import RealtimeAudioInput, RealtimeConfigUpdate, RealtimeEnd, RealtimeError, RealtimeTranscriptFinal
 
 from .coach import Coach
 from .config import Settings
 from .delivery import Word, measure
 from .main import load_client
+from .own_language import LANGUAGES, Language, translate
 from .report import Report
-from .samples import ABOUT_THE_COACH, NEW, SEEN, SENSE, SHORT, TURNS
+from .samples import ABOUT_THE_COACH, NEW, OWN_LANGUAGE, OWN_LANGUAGE_QUESTION, SEEN, SENSE, SHORT, TURNS
 from .session import describe
 from .sound import to_16k
 from .turns import breaks_off
@@ -24,7 +29,7 @@ from .voice import speak
 SENTENCE = "Um, yesterday I have went to, uh, my college. Then I was meeting my friends."
 
 
-async def main() -> None:
+async def main(only: str) -> None:
     client, settings = load_client(), Settings()
     coach = Coach(client, settings, "everyday")
     coach.remember("assistant", coach.opening)
@@ -87,6 +92,31 @@ async def main() -> None:
             results.append((right, answer, fix.spoken() if fix else "nothing to say"))
         return score(results)
 
+    async def own_language() -> str:
+        """All of it, as in a real chat: a voice says it, and it is heard, translated and made simple."""
+
+        async def rescue(code: str, voice: str, said: str) -> tuple[str, str]:
+            async def text():
+                yield said
+
+            language = LANGUAGES[code]
+            speaker = replace(settings, voice=voice)
+            sound = b"".join([chunk async for chunk in speak(client, speaker, text(), code)])
+            heard, _ = await transcribe(client, settings, sound, language)
+            translation = await translate(client, settings, heard, language)
+            return f"{heard}\n            {translation}", await coach.simply(OWN_LANGUAGE_QUESTION, "", translation)
+
+        results = []
+        for code, voice, said in OWN_LANGUAGE:
+            try:
+                middle, english = await rescue(code, voice, said)
+            except Exception as error:
+                results.append((False, f"{LANGUAGES[code].name}: {said}", describe(error)))
+                continue
+            right = bool(re.search(r"\b(mother|mom|mum)", english, re.I) and re.search("ill|sick|well|health", english, re.I))
+            results.append((right, f"{LANGUAGES[code].name}: {said}", f"{middle}\n            {english}"))
+        return score(results)
+
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
@@ -95,9 +125,12 @@ async def main() -> None:
         "Is it finished? (Prism)": judging,
         "Does it make sense? (Prism)": understanding,
         "Something better to say (105B)": improving,
+        "Say it in your language (Saaras, Mayura, 105B)": own_language,
     }
     report = Report("check")
     for name, check in checks.items():
+        if only.lower() not in name.lower():
+            continue
         try:
             report.add(f"OK    {name}\n      {await check()}")
         except Exception as error:
@@ -114,7 +147,7 @@ def score(results: list[tuple[bool, str, str]]) -> str:
     return text
 
 
-async def transcribe(client, settings: Settings, audio: bytes) -> tuple[str, list[Word]]:
+async def transcribe(client, settings: Settings, audio: bytes, language: Language | None = None) -> tuple[str, list[Word]]:
     texts, words = [], []
     rate = 16_000
     async with client.speech_to_text_realtime_streaming.connect(
@@ -127,6 +160,8 @@ async def transcribe(client, settings: Settings, audio: bytes) -> tuple[str, lis
         sample_rate=str(rate),
         silence_duration_ms=str(settings.silence_ms),
     ) as ears:
+        if language:  # Switched after connecting, as in a real chat.
+            await ears.send_realtime_config_update(RealtimeConfigUpdate(language_code=language.listen_code, mode="codemix"))
 
         async def send() -> None:
             sound = to_16k(audio) + bytes(rate * 2 * 2)  # Two seconds of silence at the end.
@@ -150,4 +185,4 @@ async def transcribe(client, settings: Settings, audio: bytes) -> tuple[str, lis
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main(" ".join(sys.argv[1:])))
