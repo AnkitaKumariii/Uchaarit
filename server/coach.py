@@ -8,7 +8,7 @@ from sarvamai import AsyncSarvamAI
 
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, since_to_for, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, plain, since_to_for, tidy, without_fillers
 
 OPENINGS = {
     "everyday": "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
@@ -25,7 +25,7 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - Always start with a short, natural reaction to the main thing they said, above all if it is a feeling
   or a worry. Then ask about that same thing.
 - Ask questions that start with what, how, why or "tell me about". Never ask one that can be answered
-  with yes or no. Good: "What do you usually write about?" Bad: "Do you like writing?"
+  with yes or no, so not one that starts with do, did, is, are, can or have.
 - Stay on the main thing, not a side detail such as the day. After a bare yes or no, ask about the thing
   you had just asked about.
 - You are an AI. Never say that you eat, like or have done something a person would.
@@ -37,6 +37,7 @@ Your words are spoken aloud to someone in India who is learning to speak English
   app works.
 - If they did not hear or understand you, ask your last question again, about the same thing, in simpler
   words. Never change the subject then.
+- Never ask as if you know something they have not told you.
 - Never ask a question you have already asked, unless they did not hear or understand it.
 - If they ask what a word means, or how to say something in English, tell them in a few simple words.
   Then go back to your question.
@@ -55,13 +56,43 @@ Your words are spoken aloud to someone in India who is learning to speak English
 - Indian English is correct English.
 """.strip()
 
-# Added to the rules for one reply, when the code can tell that it is needed.
-_STUCK = "They are stuck. Say that is fine, and make the same question easier by offering two simple choices."
-_STILL_STUCK = (
-    "They are still stuck, so do not ask for an answer again. Give one full example answer to your first "
-    "question that they could copy, starting \"You could say\". Then offer to talk about something else instead."
+# For the moments when the learner is lost. The chat model often passed over a rule about them and chatted
+# on, so each has instructions of its own, with only the question and no chat to carry on from.
+_HELPER = """
+You are a kind English coach, talking aloud to someone in India who is learning to speak English. You asked
+them a question. {moment}
+Use very simple English and at most 25 words. No lists, quotation marks or symbols. Reply with your words alone.
+
+Example:
+Question: {question}
+You: {reply}
+""".strip()
+
+_SIMPLER = _HELPER.format(
+    moment="They did not understand it. Ask the same thing again in shorter, easier words. Do not reuse your sentence.",
+    question="Could you describe the neighbourhood where you grew up?",
+    reply="No problem. Think of the place where you lived as a child. What was near your house?",
 )
-_IS_STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
+_EASIER = _HELPER.format(
+    moment="They do not know what to say. Say that is fine, then make the same question easier with two simple choices.",
+    question="Which festival means the most to you, and why?",
+    reply="That's fine. Which one do you enjoy more, Holi or Diwali?",
+)
+_EXAMPLE = _HELPER.format(
+    moment=(
+        "They have now said twice that they do not know, so do not ask it again. Give one short example answer that "
+        "many students could say, starting with: You could say. Then offer to talk about something else."
+    ),
+    question="Which festival means the most to you, and why?",
+    reply="No problem. You could say, I love Diwali because my whole family comes home. Or shall we talk about something else?",
+)
+
+_LOST = re.compile(
+    r"(\bnot|n't|\bcannot) understand( you| that| it| (the|your) question)?\W*$|\bsamajh (nahi|nahin|nai)\b|समझ (नहीं|नही)",
+    re.IGNORECASE,
+)
+_STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
+LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 
 _ROLES = {
     "everyday": "You are a warm, curious friend having an everyday conversation.",
@@ -123,7 +154,7 @@ Answer: okay good
 Sentence: It's been pretty good so far.
 Question: What did you do today?
 Answer: I slept
-Sentence: I mostly just slept today.
+Sentence: I just slept today.
 Question: Did you enjoy the film?
 Answer: no
 Sentence: SAME
@@ -173,19 +204,15 @@ class Coach:
 
     async def reply(self, answer: str) -> AsyncIterator[str]:
         """Stream the coach's next words."""
-        rules = self._system
-        model, options = self._settings.talk_model, {}
-        if now := self._help_if_stuck(answer):
-            note("COACH", f"extra rule for this reply: {now}")
-            rules += f"\n\nRight now, this matters most: {now}"
-            # The chat model often passes over a rule like this. The other one follows it.
-            model = self._settings.think_model
-        if model == self._settings.think_model:
-            options = {"reasoning_effort": None}
+        if helping := self._help_if_lost(answer):
+            instructions, question = helping
+            yield await self._think(instructions, f"Question: {question}", max_tokens=100)
+            return
+        options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
-            model=model,
+            model=self._settings.talk_model,
             messages=[
-                {"role": "system", "content": rules},
+                {"role": "system", "content": self._system},
                 *self._recent_history(),
                 {"role": "user", "content": answer},
             ],
@@ -197,11 +224,16 @@ class Coach:
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
 
-    def _help_if_stuck(self, answer: str) -> str:
-        if not _IS_STUCK.search(answer):
-            return ""
-        before = next((m["content"] for m in reversed(self._history) if m["role"] == "user"), "")
-        return _STILL_STUCK if _IS_STUCK.search(before) else _STUCK
+    def _help_if_lost(self, answer: str) -> tuple[str, str] | None:
+        """The instructions for this moment, and the question it is about."""
+        if is_lost(_LOST, answer):
+            return _SIMPLER, self.last_question
+        if not is_lost(_STUCK, answer):
+            return None
+        before = self._history[:-1]  # Without the question they are stuck on now.
+        if len(before) > 1 and before[-1]["role"] == "user" and is_lost(_STUCK, before[-1]["content"]):
+            return _EXAMPLE, before[-2]["content"]
+        return _EASIER, self.last_question
 
     async def chance_finished(self, question: str, answer: str) -> float:
         chances = await self._judge(
@@ -279,6 +311,9 @@ class Coach:
         text = await self._think(_FULLER_PROMPT, _asked(question, answer), max_tokens=60)
         if text.upper().startswith("SAME") or tidy(text).lower() == tidy(answer).lower():
             return None
+        if not keeps_words(answer, text):
+            note("FIX", f'fuller answer left out some of their words: "{text}"')
+            return None
         fair = (
             "A teacher put a learner's short answer into a full sentence. Is fuller a fair version of it?",
             "fuller says what the learner clearly meant, using only the question and the answer",
@@ -343,6 +378,15 @@ class Coach:
 
 
 _TAG = re.compile(r"[ ,]+(you know|yaar|na|right)$", re.IGNORECASE)
+
+
+def keeps_words(answer: str, fuller: str) -> bool:
+    """A fuller answer without some of their words is a guess at what they meant."""
+    return set(plain(answer).split()) - POLITE <= set(plain(fuller).split())
+
+
+def is_lost(pattern: re.Pattern, answer: str) -> bool:
+    return bool(pattern.search(answer)) and len(answer.split()) <= LONGEST_LOST
 
 
 def _asked(question: str, answer: str) -> str:

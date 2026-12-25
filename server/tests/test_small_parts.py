@@ -5,7 +5,8 @@ from sarvamai import RealtimeTranscriptFinal
 
 from server import chatlog
 from server.care import needs_care
-from server.coach import _IS_STUCK
+from server.coach import _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, keeps_words
+from server.config import Settings
 from server.delivery import Word, clip, measure
 from server.fixes import Change, Fix, changes, since_to_for, tidy, used
 from server.session import after_second_take, describe_event, interrupts
@@ -126,9 +127,31 @@ def test_the_part_said_aloud_is_not_cut_short():
     assert [c.phrase for c in changes(answer, answer.replace("forget", "forgot"))] == ["I forgot my own project name"]
 
 
-def test_being_stuck_is_noticed_only_when_it_is_the_whole_point():
-    assert all(map(_IS_STUCK.search, ["I don't know.", "I really do not know", "I do not know what to say."]))
-    assert not any(map(_IS_STUCK.search, ["I don't know much about cricket", "I know Java"]))
+def test_being_lost_is_noticed_only_when_it_is_the_whole_point():
+    for answer in ("I don't know.", "I really do not know", "I do not know what to say."):
+        assert is_lost(_STUCK, answer)
+    for answer in ("I don't know much about cricket", "I know Java", "He asked me about loops and arrays and I said I don't know"):
+        assert not is_lost(_STUCK, answer)
+    for answer in ("Samajh nahi aaya", "Sorry, I didn't understand.", "I do not understand your question"):
+        assert is_lost(_LOST, answer)
+    for answer in ("I don't understand maths", "I understand", "My friends do not understand cricket"):
+        assert not is_lost(_LOST, answer)
+
+
+def test_someone_stuck_twice_gets_an_example_for_the_first_question():
+    coach = Coach(None, Settings(), "everyday")
+    coach.remember("assistant", "What do you enjoy?")
+    assert coach._help_if_lost("I like cricket") is None
+    assert coach._help_if_lost("I didn't understand") == (_SIMPLER, "What do you enjoy?")
+    assert coach._help_if_lost("I don't know") == (_EASIER, "What do you enjoy?")
+    coach.remember("user", "I don't know")
+    coach.remember("assistant", "That's fine. Music or sport?")
+    assert coach._help_if_lost("I don't know") == (_EXAMPLE, "What do you enjoy?")
+
+
+def test_a_fuller_answer_keeps_their_words():
+    assert keeps_words("Yeah, I'm tired", "I am feeling tired today.")
+    assert not keeps_words("happy never", "I am never sad.")
 
 
 def test_the_part_said_aloud_leaves_out_other_mistakes():
