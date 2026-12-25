@@ -13,7 +13,7 @@ name=uchaarit
 secret=sarvam-api-key
 bucket="$project-uchaarit-usage"
 chat_minutes="${CHAT_MINUTES:-5}"
-daily_minutes="${DAILY_MINUTES:-120}"
+daily_minutes="${DAILY_MINUTES:-90}"
 max_chats="${MAX_CHATS:-4}"  # About what Sarvam's basic plan can take: 60 requests a minute.
 export CLOUDSDK_CORE_PROJECT="$project"
 

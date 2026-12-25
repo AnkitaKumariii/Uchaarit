@@ -115,7 +115,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 
 ## Put it online
 
-Visitors can talk for 5 minutes per chat and 120 minutes a day in total, and 4 people can talk at the same time. The
+Visitors can talk for 5 minutes per chat and 90 minutes a day in total, and 4 people can talk at the same time. The
 next visitor is asked to try again in a few minutes, because Sarvam's basic plan allows 60 requests a minute.
 
 ### With Render
