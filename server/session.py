@@ -35,6 +35,7 @@ from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_second_take, before_listening
 from .fixes import Fix, tidy, used
 from .interview import GOODBYE, ROLES, Interview
+from .nearness import Nearness
 from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate
 from .retake import Cut, after_starting_again
@@ -120,6 +121,11 @@ class Session:
         self._mic = MicMeter()
         self._mode = mode
         self._hurry = False  # They pressed "I'm done".
+        self._tapped = False  # The same, until their next turn. See _deaf.
+        self._near = Nearness(settings.faint, settings.faint_hold, settings.mic_rate)
+        self._so_far: tuple[str, bool] = ("", False)  # The piece they are saying, and if it starts the answer again.
+        self._dropped = -1  # Pieces up to this one came too late, or were not theirs.
+        self._faint: tuple[str, list[Word]] | None = None  # Words from far away, which may still be theirs.
         self._speech_started_at: float | None = None  # None while they are quiet.
         self._voice_started_at = 0.0
         self._coach_words = ""  # What the coach is saying now.
@@ -193,6 +199,9 @@ class Session:
             if audio := message.get("bytes"):
                 self._mic.add(audio)
                 self._sound += len(audio)
+                near = self._near.add(audio, self._speech_started_at is not None, self._state == LISTENING)
+                if self._deaf or not near:
+                    audio = bytes(len(audio))  # Silence, so that Saaras can finish and its word times stay right.
                 await ears.send_realtime_audio_input(
                     RealtimeAudioInput(audio=base64.b64encode(audio).decode())
                 )
@@ -208,7 +217,7 @@ class Session:
         elif command == "playback_ended":
             self._playback_ended.set()
         elif command == "done" and self._state == LISTENING:
-            self._turns.done()
+            await self._finish_answer()
         elif command == "retake":
             await self._retake()
         elif command == "again" and self._answers and self._state != THINKING and not self._nudge:
@@ -227,6 +236,40 @@ class Session:
             self._turns.invite()
         elif command in LANGUAGES and self._state == LISTENING and not (self._again or self._rescue or self._win or self._nudge):
             await self._start_rescue(LANGUAGES[command])
+
+    @property
+    def _deaf(self) -> bool:
+        """After "I'm done", nobody in the room can reopen the answer. They can interrupt again once the coach has begun."""
+        if self._state == SPEAKING:
+            return self._tapped and time.monotonic() - self._voice_started_at < self._settings.still_answering
+        return self._tapped
+
+    async def _finish_answer(self) -> None:
+        """They pressed "I'm done". Someone else may be talking, so never wait for the room to go quiet."""
+        if self._tapped:
+            return
+        self._tapped = True
+        await self._send(type="done")
+        if self._faint and not self._turns.text:  # So it was them.
+            (text, words), self._faint = self._faint, None
+            self._turns.heard(text, words)
+        self._turns.done()
+        self._in_background(self._finish_without_last_words())
+
+    async def _finish_without_last_words(self) -> None:
+        """Saaras now hears silence and sends the last words. If they don't come, use what is on the screen."""
+        await asyncio.sleep(self._settings.wait_after_done)
+        if not self._tapped or self._state != LISTENING:
+            return
+        note("WAIT", "the last words did not come after you pressed done")
+        self._dropped = self._piece
+        self._speech_started_at = None
+        text, afresh = self._so_far
+        self._so_far = ("", False)
+        self._turns.finish_with(text, afresh)
+        await asyncio.sleep(0)  # The reply has begun by now, if there is anything to reply to.
+        if self._state == LISTENING:
+            await self._set_state(LISTENING)
 
     async def _time_limit(self) -> None:
         await asyncio.sleep(self._settings.max_session_seconds)
@@ -260,9 +303,17 @@ class Session:
                     raise ListeningError(event.code)
                 continue
             note("HEARD", describe_event(event))
+            if (piece := getattr(event, "utterance_idx", None)) is not None:
+                if self._deaf and self._state != LISTENING:
+                    self._dropped = max(self._dropped, piece)
+                if piece <= self._dropped:
+                    if isinstance(event, RealtimeVadSpeechEnd):
+                        self._speech_started_at = None
+                    continue
             if isinstance(event, RealtimeVadSpeechStart):
                 self._speech_started_at = time.monotonic()
                 self._piece, self._piece_words = event.utterance_idx, 0
+                self._so_far = ("", False)
             elif isinstance(event, RealtimeVadSpeechEnd):
                 self._speech_started_at = None
             elif isinstance(event, (RealtimeTranscriptPartial, RealtimeTranscriptFinal)):
@@ -291,10 +342,12 @@ class Session:
         self._piece_words = len(event.text.split())
         text = self._cut.partial(event.utterance_idx, event.text) if self._cut else event.text
         again = after_starting_again(text, [])
+        self._so_far = (again[0], True) if again else (text, False)
         await self._send(type="you", text=again[0] if again else join(self._turns.text, text))
 
     async def _hear(self, event: RealtimeTranscriptFinal, words: list[Word]) -> None:
         text, again = event.text, None
+        self._so_far = ("", False)
         if not needs_care(join(self._turns.text, text)):  # Those words are never thrown away.
             if self._cut:
                 text, words = self._cut.final(event.utterance_idx, text, words)
@@ -302,8 +355,24 @@ class Session:
                 note("RETAKE", "you said that you are starting again")
                 text, words = again
                 await self._send(type="retake", spoken=True)
+        if self._may_be_someone_else(text, words):
+            note("HEARD", "much fainter than your last answer, so the coach does not reply to it")
+            before, heard = self._faint or ("", [])
+            self._faint = (join(before, text), [*heard, *words])
+            self._near.new_turn()
+            self._turns.heard("", [])
+            await self._send(type="faint", text=self._faint[0])
+            return
+        if text.strip():
+            self._faint = None
         self._turns.heard(text, words, afresh=again is not None)
         await self._send(type="you", text=self._turns.text)
+
+    def _may_be_someone_else(self, text: str, words: list[Word]) -> bool:
+        """Only at the start of an answer. The learner sees the words, and can press "I'm done" if they were theirs."""
+        if self._tapped or self._turns.text or needs_care(text):
+            return False
+        return self._near.far_away(words)
 
     async def _retake(self) -> None:
         """They pressed "Retake": forget what they said since the coach stopped, and listen on."""
@@ -314,7 +383,8 @@ class Session:
         if self._state == THINKING:
             await cancel(self._speech)
             await self._set_state(LISTENING)
-        self._hurry = False
+        self._hurry = self._tapped = False
+        self._faint = None
         self._cut = Cut(self._sound / 2 / self._settings.mic_rate, self._piece, self._piece_words)
         self._turns.restart()
         await self._send(type="retake", spoken=False)
@@ -323,7 +393,7 @@ class Session:
         """They talk over the coach. Either they were still answering, or they want to say something."""
         started = self._speech_started_at or time.monotonic()
         answer, words = self._replying_to or (None, [])
-        still_answering = answer and started - self._voice_started_at < self._settings.still_answering
+        still_answering = answer and not self._tapped and started - self._voice_started_at < self._settings.still_answering
         note("COACH", "stopped: you were still answering" if still_answering else "stopped: you interrupted")
         await cancel(self._speech)
         self._turns.clear()
@@ -362,6 +432,7 @@ class Session:
 
     def _start_reply(self) -> None:
         if self._state == LISTENING:
+            self._near.answered()
             if self._rescue:
                 turn = self._say_in_english(self._rescue)
             elif self._nudge:
@@ -904,6 +975,11 @@ class Session:
         return task
 
     async def _set_state(self, state: str) -> None:
+        if state == LISTENING:
+            self._tapped = False
+            if self._state == SPEAKING:
+                self._near.new_turn()
+                self._faint = None
         self._state = state
         note("TURN", state)
         await self._send(type="state", state=state)

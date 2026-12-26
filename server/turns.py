@@ -100,6 +100,13 @@ class TurnTaker:
         elif self.text:
             self._finish()
 
+    def finish_with(self, text: str, afresh: bool) -> None:
+        """They pressed "I'm done" a while ago. Finish with this text, without waiting for Saaras."""
+        self._speaking = self._transcript_due = False
+        self._done_pressed = True
+        self.heard(text, [], afresh and bool(text))
+        self._done_pressed = False
+
     def take_back(self, text: str, words: list[Word]) -> None:
         """The answer was not over after all. What comes next is added to it."""
         self._texts = [text]

@@ -49,6 +49,8 @@ type Message<T> =
   | { type: 'nudge'; number: number } // The coach asks them to fix it. The page must not show the answer yet.
   | { type: 'nudged'; number: number; right: boolean }
   | { type: 'advice'; number: number; text: string }
+  | { type: 'done' } // The server has seen "I'm done", and waits for the last words.
+  | { type: 'faint'; text: string } // Someone far away said this. It only counts if they press "I'm done".
   | { type: 'again'; question: string | null }
   | { type: 'second_take'; number: number; take: T; fixed: boolean | null; waiting: boolean }
   | { type: 'starters'; texts: string[] }
@@ -72,6 +74,8 @@ export type View = {
   starters: string[] // Ways to begin the first answer of a new visitor.
   comparing: boolean // The coach waits while they listen to both takes.
   retaking: 'tapped' | 'spoken' | null // They took back what they had said, and have not begun again.
+  finishing: boolean // They pressed "I'm done".
+  faint: boolean // What is on the screen came from far away, so the coach has not taken it as their answer.
   nudge: number | null // The answer whose mistake they are putting right themselves.
   answers: Answer[]
 }
@@ -88,6 +92,8 @@ const START: View = {
   starters: [],
   comparing: false,
   retaking: null,
+  finishing: false,
+  faint: false,
   nudge: null,
   answers: [],
 }
@@ -99,14 +105,18 @@ function update(view: View, message: Message<Take>): View {
   switch (message.type) {
     case 'state':
       return message.state === 'listening'
-        ? { ...view, turn: message.state }
-        : { ...view, turn: message.state, hint: '', retaking: null }
+        ? { ...view, turn: message.state, finishing: false }
+        : { ...view, turn: message.state, hint: '', retaking: null, finishing: false, faint: false }
     case 'coach':
       return { ...view, coach: message.text, notice: '' }
     case 'you':
-      return { ...view, you: message.text, hint: '', notice: '', retaking: message.text ? null : view.retaking }
+      return { ...view, you: message.text, hint: '', notice: '', faint: false, retaking: message.text ? null : view.retaking }
+    case 'done':
+      return { ...view, finishing: true, hint: '' }
+    case 'faint':
+      return { ...view, you: message.text, faint: true, hint: '' }
     case 'retake':
-      return { ...view, you: '', hint: '', notice: '', retaking: message.spoken ? 'spoken' : 'tapped' }
+      return { ...view, faint: false, finishing: false, you: '', hint: '', notice: '', retaking: message.spoken ? 'spoken' : 'tapped' }
     case 'answer': {
       const { number, reply_seconds: replySeconds } = message
       return {

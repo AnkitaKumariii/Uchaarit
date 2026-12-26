@@ -110,6 +110,15 @@ class Settings:
     # answer: turns.py decides that.
     silence_ms: int = 700
 
+    # A voice below this part of the learner's own loudness is somebody further away, and this many seconds are let
+    # through after the learner's last loud sound. See nearness.py. Chrome makes faint voices louder: one 18 dB fainter
+    # than the learner's came out at 0.15 of it, and 12 dB at 0.2. A learner who drops to a quarter must still be heard.
+    faint: float = 0.22
+    faint_hold: float = 0.4
+
+    # After "I'm done", how long to wait for the last words before using those on the screen, in seconds.
+    wait_after_done: float = 2.5
+
     mic_rate: int = 16_000
     voice_rate: int = 24_000
 
