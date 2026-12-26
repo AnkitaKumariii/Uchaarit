@@ -504,8 +504,11 @@ class Coach:
 
     async def _guess(self, question: str, answer: str) -> Fix | None:
         try:
-            text = standard(await self._think(_GUESS_PROMPT, _asked(question, answer), max_tokens=60))
-            if text.upper().startswith("NONE") or plain(text) == plain(answer):
+            text = await self._think(_GUESS_PROMPT, _asked(question, answer), max_tokens=60)
+            if text.upper().startswith("NONE"):
+                return None
+            text = await self._correct(question, text)  # They will say it, so it must not have a mistake of its own.
+            if plain(text) == plain(answer):
                 return None
             state = {"question": question, "answer": without_fillers(answer), "guess": text}
             chance = (await self._judge(state, meant=_COULD_MEAN))["meant"]

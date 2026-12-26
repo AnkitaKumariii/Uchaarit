@@ -51,6 +51,7 @@ TELLS = (
 )
 
 _ORDER = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "last": 1}
+_TOO_MANY_MISSING = 2  # Words.
 _ENOUGH_NEW_WORDS = 6  # This many words that were not in the answer, and they are talking about something else.
 
 
@@ -103,8 +104,12 @@ class Nudge:
 
 
 def worth_asking(fix: Fix | None) -> bool:
-    """Only a mistake that can be heard. "Its" and "it's", or "everyday" and "every day", sound the same."""
-    return bool(fix and fix.said) and _sound(fix.said) != _sound(fix.better)
+    """Only a mistake that can be heard. "Its" and "it's", or "everyday" and "every day", sound the same.
+
+    When several words are missing, as in "yesterday market vegetable", they need the sentence and not a question."""
+    if not fix or not fix.said or len(fix.better.split()) - len(fix.said.split()) >= _TOO_MANY_MISSING:
+        return False
+    return _sound(fix.said) != _sound(fix.better)
 
 
 def _sound(words: str) -> str:

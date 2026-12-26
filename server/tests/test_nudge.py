@@ -156,6 +156,7 @@ def test_only_what_can_be_heard_is_asked():
     assert not worth_asking(Fix(None, "I just slept today."))
     assert not worth_asking(Fix("its good", "it's good"))
     assert not worth_asking(Fix("go everyday", "go every day"))
+    assert not worth_asking(Fix("market vegetable", "I went to the market for vegetables"))
 
 
 def test_understands_first_and_second():
