@@ -81,19 +81,18 @@ Your words are spoken aloud to someone who is learning to speak English with con
 - Ignore "um", "uh" and repeated words. The text comes from speech recognition, so a word can be wrong.
 """.strip()
 
-# They take turns. With only the rules above, nearly every reply began with "That sounds". Without an example, it only
-# repeats their words. The examples have gaps, because it once brought the subject of a whole one into the chat.
+# They take turns. With only the rules above, nearly every reply began with "That sounds". There are no example
+# sentences, because the model said them to learners, even where they made no sense.
 _REACTIONS = (
-    ("say what you like about one detail", "A ... is the best kind of ..."),
-    ("use a word or two that fits their mood, then a little more", "Oh no, not the ...!"),
-    ("say something good that it shows about them", "You really know how to ..."),
-    ("say a small, light opinion of your own", "... is always worth the trouble."),
+    "say why one detail of it is funny, brave, kind, clever or lovely",
+    "begin with a word that fits their mood, such as oh, oh no, wow, ha or ouch, and add a few words",
+    "say something good that it shows about them, or about the person they mention",
+    "say what you think about it, as a friend would",
 )
 _HOW_TO_REACT = """
 Your next reply has two parts.
 1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}.
-It could be like this, with your own words in the gaps: "{example}" It must fit what they told you now, and add nothing
-that they did not tell you. Never only repeat their words, never leave it out, and begin it with other words than before.
+Use only what they told you. Never only say their own sentence back, with "you" in place of "I". Never leave it out, and begin it with other words than before.
 2. One short question.
 Never use the words "sounds", "must be", "must have", "must feel", "that's great" or "that's nice". You cannot see
 them. If they asked you something, asked for something such as a joke, shared bad news, or want to stop or change the
@@ -383,8 +382,8 @@ class Coach:
                 yield move.says
                 return
             system += f"\n\n{move.follow_up}"
-        way, example = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
-        system += f"\n\n{_HOW_TO_REACT.format(way=way, example=example)}"
+        way = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
+        system += f"\n\n{_HOW_TO_REACT.format(way=way)}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
