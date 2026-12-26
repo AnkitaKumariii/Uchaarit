@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Level } from './audio'
+import { settling } from './loudness'
 
 export type Speaker = 'coach' | 'you'
 
@@ -19,13 +20,14 @@ function colour(speaker: Speaker, row: number): string {
   return `rgb(${mix.join(' ')})`
 }
 
-/** A grid of small marks. The voice starts in the middle and travels outwards, so its shape is what was just said. */
+/** A grid of small marks. The voice starts in the middle and travels outwards, so its shape is what was just said.
+ *  When the voice stops, the whole grid goes flat. */
 export function VoiceGrid({ level, speaker }: { level: Level; speaker: Speaker }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const now = useRef(speaker)
+  const now = useRef({ level, speaker })
   useEffect(() => {
-    now.current = speaker
-  }, [speaker])
+    now.current = { level, speaker }
+  }, [level, speaker])
 
   useEffect(() => {
     const element = canvas.current
@@ -37,6 +39,7 @@ export function VoiceGrid({ level, speaker }: { level: Level; speaker: Speaker }
     let columns = 0
     let loudness = 0
     let last = 0
+    let voice = { at: -Infinity, speaker: now.current.speaker }
     let frame = 0
 
     const fit = () => {
@@ -50,18 +53,23 @@ export function VoiceGrid({ level, speaker }: { level: Level; speaker: Speaker }
 
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw)
-      loudness += (level() - loudness) * 0.35
+      const { level, speaker } = now.current
+      if (speaker !== voice.speaker) loudness = 0 // The end of one voice must not take the colour of the other.
+      const height = level()
+      voice = { at: height > 0 ? time : voice.at, speaker }
+      loudness += (height - loudness) * 0.35
       if (time - last < STEP) return
       last = time
       const half = (columns - 1) / 2
-      sounds = [{ loudness, speaker: now.current }, ...sounds].slice(0, half + 1)
+      const shown = settling(time - voice.at)
+      sounds = shown > 0 ? [{ loudness, speaker }, ...sounds].slice(0, half + 1) : []
 
       pen.clearRect(-CELL, 0, (columns + 2) * CELL, ROWS * CELL)
       for (let column = 0; column < columns; column++) {
         const away = Math.abs(column - half)
         const sound = sounds[still ? 0 : away]
         const fade = Math.cos((away / (half + 1)) * (Math.PI / 2))
-        const reach = sound ? Math.min(1, sound.loudness * 1.6) * fade * (ROWS / 2) : 0
+        const reach = sound ? sound.loudness * shown * fade * (ROWS / 2) : 0
         for (let row = 0; row < ROWS; row++) {
           const up = Math.abs(row - (ROWS - 1) / 2)
           const lit = sound && reach > 0.35 && up < reach
@@ -83,7 +91,7 @@ export function VoiceGrid({ level, speaker }: { level: Level; speaker: Speaker }
       resized.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [level])
+  }, [])
 
   return <canvas className="voice" ref={canvas} style={{ height: ROWS * CELL }} aria-hidden="true" />
 }

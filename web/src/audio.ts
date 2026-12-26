@@ -1,14 +1,19 @@
+import { voiceHeight } from './loudness'
+
 export const MIC_RATE = 16_000
 const VOICE_RATE = 24_000
 
+/** How high the voice stands right now, from 0 to 1. It is 0 when nobody speaks. */
 export type Level = () => number
 
 function levelOf(analyser: AnalyserNode): Level {
+  analyser.fftSize = 1024 // Short, so that the end of a word shows at once.
   const samples = new Float32Array(analyser.fftSize)
+  const height = voiceHeight()
   return () => {
     analyser.getFloatTimeDomainData(samples)
     const power = samples.reduce((sum, s) => sum + s * s, 0) / samples.length
-    return Math.min(1, Math.sqrt(power) * 5)
+    return height(Math.sqrt(power), performance.now())
   }
 }
 
