@@ -151,8 +151,10 @@ export default function App() {
           <p>{view.you}</p>
           {view.hint ? (
             <Hint text={view.hint} carryOn={!!view.you} />
+          ) : view.starters.length > 0 && !view.language && !view.said ? (
+            <Starters texts={view.starters} />
           ) : (
-            view.starters.length > 0 && !view.language && !view.said && <Starters texts={view.starters} />
+            view.retaking === 'tapped' && !view.language && <p className="hint">Next time you can also say "let me start again".</p>
           )}
         </div>
         {view.comparing && idle ? (
@@ -164,9 +166,14 @@ export default function App() {
             {view.nudge ? 'Tell me the answer' : view.again ? 'Skip this' : 'Back to English'}
           </button>
         ) : (
-          <button className="main done" onClick={talk.done} disabled={!listening || !view.you}>
-            I'm done
-          </button>
+          <div className="actions">
+            <button onClick={talk.retake} disabled={!view.you || !(listening || view.turn === 'thinking')}>
+              Retake
+            </button>
+            <button className="main" onClick={talk.done} disabled={!listening || !view.you}>
+              I'm done
+            </button>
+          </div>
         )}
         <OwnLanguage disabled={!listening || !!view.again || !!view.language || view.comparing || !!view.nudge} onChoose={talk.sayIn} />
         {view.notice && (
@@ -194,12 +201,13 @@ export default function App() {
   )
 }
 
-function yourTurn({ again, language, said, comparing, nudge }: View): string {
+function yourTurn({ again, language, said, comparing, nudge, retaking }: View): string {
   if (comparing) return 'Hear the difference.'
   if (nudge) return 'You fix it. Take your time.'
   if (language) return `Say it in ${nameOf(language)}. Take your time.`
   if (said) return 'Now you say it. Take your time.'
-  return again ? 'Say it again. Take your time.' : STATUS.listening
+  if (again) return 'Say it again. Take your time.'
+  return retaking ? 'Start again. Take your time.' : STATUS.listening
 }
 
 function Starters({ texts }: { texts: string[] }) {

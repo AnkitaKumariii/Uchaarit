@@ -37,6 +37,7 @@ from .fixes import Fix, tidy, used
 from .interview import GOODBYE, ROLES, Interview
 from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate
+from .retake import Cut, after_starting_again
 from .turns import TurnTaker
 from .voice import ahead, speak
 
@@ -122,6 +123,9 @@ class Session:
         self._replying_to: tuple[Answer, list[Word]] | None = None
         self._ears = None  # The live connection to Saaras.
         self._piece = -1  # The number of the last piece of speech, as Saaras counts them.
+        self._piece_words = 0  # How many words of it have come.
+        self._sound = 0  # Bytes from the microphone.
+        self._cut: Cut | None = None  # Where they last pressed "Retake". See retake.py.
         self._rescue: Rescue | None = None
         self._old_pieces = -1  # Pieces up to this one were heard in the language before the last switch.
         self._has_sentence = False  # They were just given a sentence to say.
@@ -183,6 +187,7 @@ class Session:
                 return
             if audio := message.get("bytes"):
                 self._mic.add(audio)
+                self._sound += len(audio)
                 await ears.send_realtime_audio_input(
                     RealtimeAudioInput(audio=base64.b64encode(audio).decode())
                 )
@@ -199,6 +204,8 @@ class Session:
             self._playback_ended.set()
         elif command == "done" and self._state == LISTENING:
             self._turns.done()
+        elif command == "retake":
+            await self._retake()
         elif command == "again" and self._answers and self._state != THINKING and not self._nudge:
             await self._start_again(self._answers[-1])
         elif command == "skip" and self._win and self._state == LISTENING:
@@ -248,7 +255,7 @@ class Session:
             note("HEARD", describe_event(event))
             if isinstance(event, RealtimeVadSpeechStart):
                 self._speech_started_at = time.monotonic()
-                self._piece = event.utterance_idx
+                self._piece, self._piece_words = event.utterance_idx, 0
             elif isinstance(event, RealtimeVadSpeechEnd):
                 self._speech_started_at = None
             elif isinstance(event, (RealtimeTranscriptPartial, RealtimeTranscriptFinal)):
@@ -267,12 +274,43 @@ class Session:
                 self._last_speech_end = time.monotonic()
                 self._turns.speech_ended()
             elif isinstance(event, RealtimeTranscriptPartial):
-                await self._send(type="you", text=join(self._turns.text, event.text))
+                await self._show_so_far(event)
             elif isinstance(event, RealtimeTranscriptFinal):
                 words = [Word(w.text or "", w.start, w.end) for w in event.words or []]
-                self._turns.heard(event.text, words)
-                await self._send(type="you", text=self._turns.text)
+                await self._hear(event, words)
         raise ListeningError("closed")
+
+    async def _show_so_far(self, event: RealtimeTranscriptPartial) -> None:
+        self._piece_words = len(event.text.split())
+        text = self._cut.partial(event.utterance_idx, event.text) if self._cut else event.text
+        again = after_starting_again(text, [])
+        await self._send(type="you", text=again[0] if again else join(self._turns.text, text))
+
+    async def _hear(self, event: RealtimeTranscriptFinal, words: list[Word]) -> None:
+        text, again = event.text, None
+        if not needs_care(join(self._turns.text, text)):  # Those words are never thrown away.
+            if self._cut:
+                text, words = self._cut.final(event.utterance_idx, text, words)
+            if again := after_starting_again(text, words):
+                note("RETAKE", "you said that you are starting again")
+                text, words = again
+                await self._send(type="retake", spoken=True)
+        self._turns.heard(text, words, afresh=again is not None)
+        await self._send(type="you", text=self._turns.text)
+
+    async def _retake(self) -> None:
+        """They pressed "Retake": forget what they said since the coach stopped, and listen on."""
+        if self._state != LISTENING and not (self._state == THINKING and self._turns.text):
+            return
+        if needs_care(self._turns.text):  # The coach must still answer that.
+            return
+        if self._state == THINKING:
+            await cancel(self._speech)
+            await self._set_state(LISTENING)
+        self._hurry = False
+        self._cut = Cut(self._sound / 2 / self._settings.mic_rate, self._piece, self._piece_words)
+        self._turns.restart()
+        await self._send(type="retake", spoken=False)
 
     async def _interrupt(self) -> None:
         """They talk over the coach. Either they were still answering, or they want to say something."""

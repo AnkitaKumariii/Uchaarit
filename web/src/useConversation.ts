@@ -53,6 +53,7 @@ type Message<T> =
   | { type: 'starters'; texts: string[] }
   | { type: 'own_language'; language: string | null; question: string } // null when they are back in English.
   | { type: 'sentence'; said: string } // What they said in their language. The coach says it in English next.
+  | { type: 'retake'; spoken: boolean } // They are starting the answer again. Spoken if they said so, and did not tap.
   | { type: 'interrupted'; number: number | null } // The answer with this number goes on.
   | { type: 'report'; report: Report; kept: boolean } // Kept in their account.
   | { type: 'ended'; message: string }
@@ -69,6 +70,7 @@ export type View = {
   said: string // What they said in it. Set while they have its English sentence to say.
   starters: string[] // Ways to begin the first answer of a new visitor.
   comparing: boolean // The coach waits while they listen to both takes.
+  retaking: 'tapped' | 'spoken' | null // They took back what they had said, and have not begun again.
   nudge: number | null // The answer whose mistake they are putting right themselves.
   answers: Answer[]
 }
@@ -84,6 +86,7 @@ const START: View = {
   said: '',
   starters: [],
   comparing: false,
+  retaking: null,
   nudge: null,
   answers: [],
 }
@@ -94,11 +97,15 @@ function update(view: View, message: Message<Take>): View {
 
   switch (message.type) {
     case 'state':
-      return { ...view, turn: message.state, hint: message.state === 'listening' ? view.hint : '' }
+      return message.state === 'listening'
+        ? { ...view, turn: message.state }
+        : { ...view, turn: message.state, hint: '', retaking: null }
     case 'coach':
       return { ...view, coach: message.text, notice: '' }
     case 'you':
-      return { ...view, you: message.text, hint: '', notice: '' }
+      return { ...view, you: message.text, hint: '', notice: '', retaking: message.text ? null : view.retaking }
+    case 'retake':
+      return { ...view, you: '', hint: '', notice: '', retaking: message.spoken ? 'spoken' : 'tapped' }
     case 'answer': {
       const { number, reply_seconds: replySeconds } = message
       return {
@@ -284,6 +291,7 @@ export function useConversation(onFirstAnswer: () => void) {
   }, [stop])
   const done = useCallback(() => live.current.socket?.send('done'), [])
   const skip = useCallback(() => live.current.socket?.send('skip'), [])
+  const retake = useCallback(() => live.current.socket?.send('retake'), [])
   const sayIn = useCallback((code: string) => live.current.socket?.send(code), [])
   const again = useCallback(() => {
     live.current.speaker?.stop()
@@ -299,5 +307,5 @@ export function useConversation(onFirstAnswer: () => void) {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, view, ending, result, start, end, done, again, skip, sayIn, setDeaf, level }
+  return { mode, view, ending, result, start, end, done, retake, again, skip, sayIn, setDeaf, level }
 }

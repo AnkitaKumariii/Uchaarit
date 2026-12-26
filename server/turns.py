@@ -74,8 +74,13 @@ class TurnTaker:
         self._transcript_due = True
         self._set_timer(self._give_up_on_transcript())
 
-    def heard(self, text: str, words: list[Word]) -> None:
+    def heard(self, text: str, words: list[Word], afresh: bool = False) -> None:
+        """Afresh means that they have started again, so what came before is forgotten."""
         self._transcript_due = False
+        if afresh:
+            self._texts.clear()
+            self.words = []
+            self._done_pressed = self._done_pressed and bool(text)
         if text.strip():
             self._texts.append(text.strip())
             self.words.extend(words)
@@ -99,6 +104,12 @@ class TurnTaker:
         """The answer was not over after all. What comes next is added to it."""
         self._texts = [text]
         self.words = list(words)
+
+    def restart(self) -> None:
+        """Forget what they said. It is still their turn."""
+        self.clear()
+        if not self._speaking:
+            self.invite()
 
     def clear(self) -> None:
         self._stop_timer()

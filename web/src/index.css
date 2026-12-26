@@ -478,7 +478,12 @@ nav {
   display: block;
 }
 
-.done:disabled {
+.actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.actions button:disabled {
   visibility: hidden;
 }
 
