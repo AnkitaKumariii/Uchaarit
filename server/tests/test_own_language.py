@@ -109,3 +109,13 @@ async def test_distress_in_their_own_language_gets_help():
         await browser.until(type="audio_end", after=await browser.until(type="coach", text=MESSAGE))
         assert sarvam.speech[-1].startswith("I'm really sorry")
         assert not [m for m in browser.log if m["type"] == "sentence"]
+
+
+async def test_distress_gets_help_even_when_the_translation_fails():
+    async with conversation(["मैं जीना नहीं चाहता"]) as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        await browser.socket.send("hi-IN")
+        await browser.until(type="own_language", language="hi-IN")
+        sarvam.fail_chat = True
+        await browser.speak()
+        await browser.until(type="coach", text=MESSAGE)

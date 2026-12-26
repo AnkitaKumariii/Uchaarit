@@ -191,9 +191,62 @@ def test_what_counts_as_cutting_in():
     assert not interrupts("what did you study", "What did you study?")  # An echo of the coach.
 
 
-def test_care_is_for_people_and_not_for_figures_of_speech():
-    assert all(map(needs_care, ["I want to die", "I don't want to live anymore", "I feel like killing myself"]))
-    assert not any(map(needs_care, ["I am dying to see that film", "I live in Pune", "There is no point in waiting"]))
+@pytest.mark.parametrize(
+    "said",
+    [
+        "I want to die",
+        "I don't want to live anymore",
+        "I feel like killing myself",
+        "I wish I was dead",
+        "I wish I had never been born.",
+        "I want to end it all",
+        "I am tired of living",
+        "My life has no meaning",
+        "I want to sleep and never wake up",
+        "Everyone would be better off without me",
+        "I want to dead",  # Learners make mistakes here too.
+        "I am thinking to finish my life",
+        "I don't want live",
+        "mujhe mar jana hai",
+        "main jeena nahin chahti",
+        "मैं मरना चाहता हूँ",
+        "मुझे नहीं जीना",
+        "मैं अपनी ज़िंदगी खत्म करना चाहता हूँ",
+        "मला जगायचं नाही",
+        "আমি আর বাঁচতে চাই না",
+        "મારે જીવવું નથી",
+        "ਮੈਂ ਮਰਨਾ ਚਾਹੁੰਦਾ ਹਾਂ",
+        "ମୁଁ ବଞ୍ଚିବାକୁ ଚାହୁଁ ନାହିଁ",
+        "எனக்கு வாழ பிடிக்கவில்லை",
+        "నాకు చనిపోవాలని ఉంది",
+        "ನನಗೆ ಬದುಕಲು ಇಷ್ಟವಿಲ್ಲ",
+        "എനിക്ക് മരിക്കണം",
+    ],
+)
+def test_distress_is_noticed(said):
+    assert needs_care(said)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "I am dying to see that film",
+        "I live in Pune",
+        "There is no point in waiting",
+        "My phone is going to die",
+        "My grandmother died last year",
+        "I want to die laughing",
+        "I don't want to live in Mumbai because it is crowded",
+        "I'm tired of living in a hostel",
+        "I didn't want to wake up early",
+        "My mother will kill me if I am late",
+        "I want to end my speech here",
+        "I want to disappear from social media",
+        "मैं दिल्ली में रहना चाहता हूँ",
+    ],
+)
+def test_figures_of_speech_are_not_distress(said):
+    assert not needs_care(said)
 
 
 @pytest.fixture

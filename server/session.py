@@ -838,9 +838,14 @@ class Session:
 
         async def introduce() -> str:
             nonlocal translation, english
-            translation = await translate(self._client, self._settings, said, rescue.language)
-            english = await self._coach.simply(self._question, rescue.started, said, translation)
-            if any(map(needs_care, (said, translation, english))):
+            care = needs_care(said)  # First, because the translation can fail.
+            if not care:
+                translation = await translate(self._client, self._settings, said, rescue.language)
+                care = needs_care(translation)
+            if not care:
+                english = await self._coach.simply(self._question, rescue.started, said, translation)
+                care = needs_care(english)
+            if care:
                 english = ""
                 self._cared = True
                 return ""
@@ -856,7 +861,7 @@ class Session:
                 self._has_sentence = True
                 await self._send(type="sentence", said=said)
             else:
-                self._coach.remember("user", translation)
+                self._coach.remember("user", translation or said)
                 self._coach.remember("assistant", MESSAGE)
 
         await self._say(

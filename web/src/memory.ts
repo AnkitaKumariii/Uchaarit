@@ -107,7 +107,7 @@ function join(a: Progress, b: Progress): Progress {
     ...b.phrases.filter((p) => !a.phrases.some((q) => same(p, q) && q.recalled >= p.recalled)),
     ...a.phrases.filter((p) => !b.phrases.some((q) => same(p, q) && q.recalled > p.recalled)),
   ]
-  return { phrases: phrases.slice(-MOST_PHRASES), streak: Math.max(...alive), lastDay, days: latest([...a.days, ...b.days]) }
+  return { phrases: fit(phrases), streak: Math.max(...alive), lastDay, days: latest([...a.days, ...b.days]) }
 }
 
 /** Each day once, and only those that week() can need: seven, and the one before them. */
@@ -118,10 +118,27 @@ export function isNew(): boolean {
   return load().lastDay === 0
 }
 
-/** The phrase that comes back first. Of those for the same day, the newest. Never a few words that make no sense alone,
- *  which older memories can still have. */
+/** The phrase that comes back first. Never a few words that make no sense alone, which older memories can still have. */
 export function next(): Phrase | undefined {
-  return load().phrases.filter((p) => isSentence(p.aloud)).reduce<Phrase | undefined>((first, p) => (first && first.due < p.due ? first : p), undefined)
+  const now = today()
+  return load()
+    .phrases.filter((p) => isSentence(p.aloud))
+    .reduce<Phrase | undefined>((first, p) => (first && before(first, p, now) ? first : p), undefined)
+}
+
+/** Does a come back before b, which is newer? A chat asks about one phrase, so of those whose day has come, it is the one
+ *  closest to learned. Otherwise each day's new mistakes would push out the older ones, and none would ever be learned. */
+function before(a: Phrase, b: Phrase, now: number): boolean {
+  if (a.due <= now && b.due <= now) return a.recalled > b.recalled
+  return a.due < b.due
+}
+
+/** When there are too many, the oldest of those they are furthest from learning make room. */
+function fit(phrases: Phrase[]): Phrase[] {
+  const extra = phrases.length - MOST_PHRASES
+  if (extra <= 0) return phrases
+  const dropped = new Set([...phrases].sort((a, b) => a.recalled - b.recalled).slice(0, extra)) // Sorting keeps the order of equals.
+  return phrases.filter((p) => !dropped.has(p))
 }
 
 export function due(): Phrase | undefined {
@@ -143,10 +160,11 @@ export function remember(fix: Pick<Fix, 'better' | 'aloud'> & Partial<Fix>, mode
   const said = fix.said || fix.instead_of
   if (!said || Math.max(said.length, better.length) > LONGEST || !isSentence(aloud)) return
   const phrase = { said, better, aloud, mode, due: today() + days, recalled: 0 }
-  save({ phrases: [...load().phrases.filter((p) => !same(p, phrase)), phrase].slice(-MOST_PHRASES) })
+  save({ phrases: fit([...load().phrases.filter((p) => !same(p, phrase)), phrase]) })
 }
 
-/** One spoken answer keeps the streak. If a phrase was due, it has now had its turn and waits until tomorrow. */
+/** One spoken answer keeps the streak. If a phrase was due, it has now had its turn and waits until tomorrow. It also goes
+ *  a step back, so that one they keep getting wrong lets others have a turn. recalled() undoes that if they were right. */
 export function answered(phrase?: Phrase) {
   const { phrases, streak, lastDay, days } = load()
   const day = today()
@@ -154,7 +172,7 @@ export function answered(phrase?: Phrase) {
     streak: day === lastDay ? streak : day - lastDay <= COVERED ? streak + 1 : 1,
     lastDay: day,
     days: latest([...days, day]),
-    phrases: phrases.map((p) => (phrase && same(p, phrase) && p.due <= day ? { ...p, due: day + 1 } : p)),
+    phrases: phrases.map((p) => (phrase && same(p, phrase) && p.due <= day ? { ...p, due: day + 1, recalled: Math.max(0, p.recalled - 1) } : p)),
   })
 }
 
