@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import pytest
@@ -8,7 +9,7 @@ from server.care import needs_care
 from server.coach import _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
 from server.config import Settings
 from server.delivery import Word, clip, measure
-from server.fixes import Change, Fix, changes, since_to_for, spelled_out, tidy, used
+from server.fixes import Change, Fix, changes, since_to_for, spelled_out, standard, tidy, used
 from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
 
@@ -216,3 +217,73 @@ def test_the_log_is_saved_line_by_line(log_file):
 
 def test_nothing_is_logged_unless_asked():
     assert not chatlog.is_on()
+
+
+@pytest.mark.parametrize(
+    "said, better",
+    [
+        ("My cousin brothers live here", "My cousins live here"),
+        ("I passed out in 2025", "I graduated in 2025"),
+        ("I passed out of my college", "I graduated from my college"),
+        ("I am doing my graduation", "I am doing my degree"),
+        ("he is out of station", "he is out of town"),
+        ("I will send it today itself", "I will send it today"),
+        ("they preponed it by two days", "they brought it forward by two days"),
+        ("the exam got preponed", "the exam got brought forward"),
+        ("please do the needful", "please do what is needed"),
+        ("I will revert back to you", "I will get back to you"),
+        ("what is your good name", "what is your name"),
+        ("I gave my final exam", "I took my final exam"),
+    ],
+)
+def test_known_phrases_become_standard_english(said, better):
+    assert standard(said) == better
+
+
+@pytest.mark.parametrize(
+    "fine",
+    [
+        "It was so hot that I passed out",
+        "The teacher gave us a test",
+        "We went back and reverted to the old plan",
+        "I went to my graduation day",
+        "I did my graduation ceremony online",
+        "The train is out of the station",
+        "The work itself is hard, but I enjoy maths",
+    ],
+)
+def test_standard_english_is_left_alone(fine):
+    assert standard(fine) == fine
+
+
+class CoachWith(Coach):
+    """The model's correction and the judge's answer are given."""
+
+    def __init__(self, correct, chance):
+        super().__init__(None, Settings(), "everyday")
+        self._change, self._chance = correct, chance
+
+    async def _correct(self, question, answer):
+        return standard(self._change(answer))
+
+    async def _judge(self, state, **questions):
+        return dict.fromkeys(questions, self._chance)
+
+
+def test_a_known_phrase_is_corrected_without_the_model():
+    coach = CoachWith(lambda answer: answer, chance=0.0)
+    (fix,) = asyncio.run(coach.mistakes("", "I passed out in 2025"))
+    assert (fix.said, fix.better, fix.spoken()) == ("I passed out in", "I graduated in", "Small fix: I graduated in 2025.")
+
+
+def test_a_grammar_mistake_comes_before_a_known_phrase():
+    coach = CoachWith(lambda answer: answer.replace("have went", "went"), chance=0.95)
+    first, second = asyncio.run(coach.mistakes("", "I have went to Goa with my cousin sister last week"))
+    assert first.better == "I went"
+    assert second.better == "cousin last"
+
+
+def test_a_known_phrase_survives_a_wrong_change_beside_it():
+    coach = CoachWith(lambda answer: answer.replace("cousin lives", "cousin living"), chance=0.1)
+    (fix,) = asyncio.run(coach.mistakes("", "my cousin brother lives with us"))
+    assert fix.better == "cousin lives"

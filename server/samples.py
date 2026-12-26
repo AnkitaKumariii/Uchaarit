@@ -11,8 +11,8 @@ SEEN = [  # Used while writing the coach's instructions.
     ("she have completed her project and she is knowing Python", r"she has|she knows"),
     ("I didn't went to the party because I was feeling sick", r"didn't go"),
     ("I went to the market with my mother and we bought some mangoes", None),
-    ("I am doing my graduation in Pune and my cousin brother stays with me", None),
-    ("I passed out in 2025 and since then I have been preparing for interviews", None),
+    ("I am doing my graduation in Pune and my cousin brother stays with me", r"my degree|my cousin (stays|lives)"),
+    ("I passed out in 2025 and since then I have been preparing for interviews", r"graduated|finished"),
     ("um I I like cricket because it it teaches you patience", None),
 ]
 
@@ -27,6 +27,25 @@ NEW = [  # Kept apart from the instructions, to show how it does on unfamiliar E
     ("I have been learning guitar for two years and I really enjoy it", None),
     ("yesterday I woke up late so I missed the bus", None),
     ("my hometown is Indore and it is famous for poha", None),
+]
+
+PHRASES = [  # Apart from NEW, so that each check stays under Sarvam's limit of 60 requests a minute.
+    # Phrases that people elsewhere would not understand, or would take to mean something else.
+    ("my manager is out of station so please call him on Monday", r"of town"),
+    ("the exam was preponed to Friday", r"brought forward"),
+    ("please do the needful before Monday", r"what is needed"),
+    ("we have to discuss about the project timeline", r"discuss the"),
+    ("I will revert back to you by evening", r"get back"),
+    ("what is your good name", r"your name"),
+    ("I gave my final exam last month and it went well", r"took"),
+    # Close to one of those, but fine as they are.
+    ("it was so hot that I passed out at the station", None),
+    ("the teacher gave us a test on Monday", None),
+    ("we reverted to the old version of the app", None),
+    # Standard English, British or American, that must be left alone.
+    ("I studied maths at university and I travelled a lot", None),
+    ("I studied math in college and I traveled a lot", None),
+    ("we had idli for breakfast and then I took the metro to work", None),
 ]
 
 # From a real chat on 25 Dec. Short answers, and what a fuller answer must keep.

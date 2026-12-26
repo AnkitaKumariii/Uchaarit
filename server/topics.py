@@ -51,7 +51,7 @@ Word: a useful word or phrase from this area, alone
 Word: another one
 Word: another one
 
-Never state a fact. Do not ask about religion, caste, politics, health or money of their own.{besides}
+Write standard English. Never state a fact. Do not ask about religion, caste, politics, health or money of their own.{besides}
 """.strip()
 
 # Always here. They fit any area.

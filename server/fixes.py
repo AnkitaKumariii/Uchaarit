@@ -85,6 +85,39 @@ def since_to_for(text: str) -> str:
     return _LENGTH_OF_TIME.sub(r"for \1", text)
 
 
+_YEAR = r"(?:(?:in|since) (?:19|20|twenty|nineteen)|(?:last|this|that) year|two years ago)"
+_SCHOOL = r"(?:my |the )?(?:college|school|university|engineering|degree)"
+# Phrases that people in other countries would not understand, or would take to mean something else. The model often
+# left them alone. Each entry is as narrow as it needs to be: "I passed out" alone means "I fainted".
+_NOT_STANDARD = [
+    (re.compile(pattern, re.IGNORECASE), better)
+    for pattern, better in (
+        (r"\bcousin (?:brother|sister)(s?)\b", r"cousin\1"),
+        (rf"\bpassed out (?:of|from) (?={_SCHOOL}\b)", "graduated from "),
+        (rf"\bpassed out (?={_YEAR})", "graduated "),
+        (r"\b(doing|did|completed|finished|complete|finish) (my|his|her|their) graduation\b(?! (?:day|ceremony|party))", r"\1 \2 degree"),
+        (r"\bout of station\b", "out of town"),
+        (r"\b(today|tomorrow|yesterday|now) itself\b", r"\1"),
+        (r"\bpreponed (it|them|this|that)\b", r"brought \1 forward"),
+        (r"\bprepone (it|them|this|that)\b", r"bring \1 forward"),
+        (r"\bpreponed\b", "brought forward"),
+        (r"\bprepone\b", "bring forward"),
+        (r"\b(do|does|did|doing) the needful\b", r"\1 what is needed"),
+        (r"\brevert(?: back)? to (you|me|us|him|her|them)\b", r"get back to \1"),
+        (r"\breverted(?: back)? to (you|me|us|him|her|them)\b", r"got back to \1"),
+        (r"\byour good name\b", "your name"),
+        (r"\b(I|we) gave (?=(?:(?:my|our|the|an|a|one|final|last|first|entrance|board|semester) )*(?:exam|test)s?\b)", r"\1 took "),
+    )
+]
+
+
+def standard(text: str) -> str:
+    """Put the standard words in place of phrases that are surely not standard English."""
+    for phrase, better in _NOT_STANDARD:
+        text = phrase.sub(better, text)
+    return text
+
+
 def spelled_out(question: str, answer: str) -> bool:
     """Did they say single letters? Saaras writes some of them as words, such as "and" for N and "why" for Y."""
     about_spelling = "spell" in f"{question} {answer}".lower()

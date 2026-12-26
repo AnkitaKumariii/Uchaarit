@@ -17,7 +17,7 @@ Skill" track.
   start again as it replies, it stops and adds your new words to the same answer.
 - **You can interrupt it.** Say "wait", or just start talking. "Okay" and "hmm" don't stop it.
 - **One thing to say better after each answer:** a mistake put right, such as "I have went" → "I went", or a fuller way to
-  say a very short answer. Good sentences are left alone, and so is Indian English.
+  say a very short answer. Good sentences are left alone.
 - **You fix it first.** The coach says back what you said and asks how you would say it better. If you are stuck, it offers
   a choice of two, and only then the answer. It lets at least every second answer go on without stopping.
 - **Help with the answer itself**, in interview practice: one real example, what you did yourself, or how it ended. The

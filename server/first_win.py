@@ -41,7 +41,7 @@ FIRST_QUESTIONS = {
     "job-switch": FirstQuestion(
         "Tell me a little about yourself.",
         ("I work as...", "I'm looking for..."),
-        "They are not a fresher. They already have a job and want a new one, so ask about their work.",
+        "They are not new to work. They already have a job and want a new one, so ask about their work.",
     ),
     "everyday": FirstQuestion(
         "What do you like to do when you are free?",
