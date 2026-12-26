@@ -357,6 +357,21 @@ WHOLE_ANSWERS = [
     ),
 ]
 
+# One chat, to see whether the coach reacts in different ways.
+A_CHAT = [
+    "We played cricket near the lake.",
+    "My brother hit the ball into the water.",
+    "He jumped in with his clothes on.",
+    "My mother was very angry with us.",
+    "Then she made hot tea for everyone.",
+    "I have an exam on Monday.",
+    "It is about economics, and I am worried.",
+    "I study better at night.",
+    "I want to work in a bank after college.",
+    "My uncle works there and he likes it.",
+]
+SAME_OLD = r"\bsounds?\b|\bmust (be|have|feel)\b|\bthat's (great|nice)\b"
+
 # In an everyday chat about their weekend. The coach should stay with that, and pick a subject of its own only for the second kind.
 STAYS = ["We played cricket near the lake.", "It was good.", "My brother cooked for us and everything was burnt."]
 MOVES_ON = ["I don't want to talk about this, please change the topic.", "Can we talk about something else?"]

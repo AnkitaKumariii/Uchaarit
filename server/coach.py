@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import random
 import re
 from collections.abc import AsyncIterator
 
@@ -78,6 +79,25 @@ Your words are spoken aloud to someone who is learning to speak English with con
   repeat it.
 - If they ask you for something small and fun, such as a joke or a riddle, do it in one short sentence.
 - Ignore "um", "uh" and repeated words. The text comes from speech recognition, so a word can be wrong.
+""".strip()
+
+# They take turns. With only the rules above, nearly every reply began with "That sounds". There are no example
+# sentences, because the model said them to learners, even where they made no sense.
+_REACTIONS = (
+    "say why one detail of it is funny, brave, kind, clever or lovely",
+    "begin with a word that fits their mood, such as oh, oh no, wow, ha or ouch, and add a few words",
+    "say something good that it shows about them, or about the person they mention",
+    "say what you think about it, as a friend would",
+)
+_HOW_TO_REACT = """
+Your next reply has two parts.
+1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}.
+Use only what they told you. Never only say their own sentence back, with "you" in place of "I". Never leave it
+out, and begin it with other words than before.
+2. One short question.
+Never use the words "sounds", "must be", "must have", "must feel", "that's great" or "that's nice". You cannot see
+them. If they asked you something, asked for something such as a joke, shared bad news, or want to stop or change the
+subject, do that first, in place of this reaction.
 """.strip()
 
 # For the moments when the learner is lost. The chat model often passed over a rule about them and chatted
@@ -279,6 +299,7 @@ class Coach:
         self._interview = interview
         self._mode = mode
         self._history: list[dict] = []
+        self._first_reaction = random.randrange(len(_REACTIONS))
         self.opening = opening or OPENINGS[mode]
 
     @property
@@ -362,6 +383,8 @@ class Coach:
                 yield move.says
                 return
             system += f"\n\n{move.follow_up}"
+        way = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
+        system += f"\n\n{_HOW_TO_REACT.format(way=way)}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,

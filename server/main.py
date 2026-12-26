@@ -85,6 +85,7 @@ def create_app(
                     first=first,
                     on_first_answer=count,
                     interview=interview,
+                    way=deck.used * 3,  # A few further on than in the last chat.
                     about=" ".join(filter(None, (needs, subjects))),
                     keep_report=keep_report,
                     keyterms=keyterms(account.name if account else "", job),
