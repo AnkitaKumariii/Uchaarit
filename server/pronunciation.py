@@ -74,13 +74,13 @@ def places(sentence: Sentence, said: list[Said]) -> dict[int, Said]:
 
 def swapped(one: Said, names: dict[str, str]) -> tuple[float, str, str] | None:
     """How sure it is, the sound that was wanted and the one that was heard. Only the set's own two sounds count, so an accent
-    does not matter."""
+    does not matter. When both sounds are as likely, it stays silent, because Azure once gave 100 to both for a right "feel"."""
     first, second = names
     other = {first: second, second: first}
     found = []
     for sound in one.sounds:
         instead = sound.heard.get(other.get(sound.wanted, ""))
-        if instead is not None and (lead := instead - sound.heard.get(sound.wanted, 0.0)) >= 0:
+        if instead is not None and (lead := instead - sound.heard.get(sound.wanted, 0.0)) > 0:
             found.append((lead, sound.wanted, other[sound.wanted]))
     return max(found, default=None)
 
