@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from sarvamai import AsyncSarvamAI
 from sarvamai.environment import SarvamAIEnvironment
 
+from server.config import SPEEDS
 from server import pronunciation
 from server.azure import Azure, Said, Sound, read
 from server.main import create_app
@@ -157,6 +158,15 @@ async def test_the_voice_is_made_only_once(monkeypatch):
         assert whole.content == again.content and len(whole.content) % 2 == 0 and whole.content
         await page.get(f"{TRY}/voice", params={"word": 3})
         assert sarvam.speech == ["She sent the shirt back to the shop.", "shirt."]
+
+
+async def test_the_voice_follows_the_chosen_speed(monkeypatch):
+    async with practice(monkeypatch) as (page, _, sarvam):
+        await page.get(f"{TRY}/voice")
+        assert sarvam.voice_options["pace"] == SPEEDS["normal"][0]
+        await page.get(f"{TRY}/voice", params={"speed": "slow", "word": 3})
+        assert sarvam.voice_options["pace"] == SPEEDS["slow"][1]
+        assert (await page.get(f"{TRY}/voice", params={"speed": "9"})).status_code == 404
 
 
 async def test_one_slow_answer_is_asked_again(monkeypatch):

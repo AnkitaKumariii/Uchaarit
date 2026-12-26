@@ -10,6 +10,7 @@ import { isNew, next, streak } from './memory'
 import { NextTime } from './NextTime'
 import { Register } from './Register'
 import { RolePicker } from './Role'
+import { CoachSettings } from './Settings'
 import { SignedIn } from './SignedIn'
 import type { Mode, Options } from './useConversation'
 import { Welcome } from './Welcome'
@@ -95,6 +96,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
               <button onClick={() => setPickingRole(true)}>Job interview</button>
             </nav>
           )}
+          {canTalk && !registering && <CoachSettings />}
           {canTalk && !registering && !pickingRole && <SpeakToday onChallenge={onChallenge} />}
           {!usedUp && !registering && !pickingRole && <PractiseSounds onOpen={onSounds} />}
           {offerToSave && (

@@ -395,6 +395,38 @@ nav {
   }
 }
 
+/* The level and the speed */
+
+.settings {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.settings div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.35rem;
+}
+
+.settings span {
+  flex-basis: 100%;
+}
+
+.settings button {
+  font-size: 0.85rem;
+  padding: 0.55rem 0.6rem;
+}
+
+@media (min-width: 30rem) {
+  .settings button {
+    padding-inline: 1rem;
+  }
+}
+
+.settings + .small {
+  margin-top: 0.9rem;
+}
+
 /* Talk */
 
 .talk {
@@ -419,8 +451,33 @@ nav {
   color: var(--blue);
 }
 
-.end {
+.controls {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.controls button {
   padding: 0.55rem 1.1rem;
+  white-space: nowrap;
+}
+
+.controls svg {
+  display: block;
+  width: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+[popover] {
+  inset: 5.25rem clamp(1.25rem, 4vw, 3rem) auto auto;
+  width: min(27rem, calc(100vw - 2.5rem));
+  color: var(--ink);
+  background: #1a1b1f;
+  border: 1px solid var(--rule);
+  border-radius: 1.25rem;
+  padding: 1.25rem;
 }
 
 .stage {
