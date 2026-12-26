@@ -14,9 +14,12 @@ Skill" track.
 - **It waits.** If you stop partway through a thought, it holds back and offers a few words to carry on with. If you
   start again as it replies, it stops and adds your new words to the same answer.
 - **You can interrupt it.** Say "wait", or just start talking. "Okay" and "hmm" don't stop it.
-- **One thing to say better after each answer.** The coach says it aloud and shows it: a mistake put right, such as
-  "I have went" → "I went", or a fuller way to say a very short answer. Good sentences are left alone, and so is Indian
-  English.
+- **One thing to say better after each answer:** a mistake put right, such as "I have went" → "I went", or a fuller way to
+  say a very short answer. Good sentences are left alone, and so is Indian English.
+- **You fix it first.** The coach says back what you said and asks how you would say it better. If you are stuck, it offers
+  a choice of two, and only then the answer. It lets at least every second answer go on without stopping.
+- **Help with the answer itself**, in interview practice: one real example, what you did yourself, or how it ended. The
+  coach asks for the one thing that is missing.
 - **A second take.** Say the same answer again, then play both takes and compare your pauses. The coach tells you
   whether you used the fix, and the conversation carries on.
 
@@ -95,6 +98,8 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/turns.py` | Decides when you have finished |
 | `server/coach.py` | What the coach says, and the one fix |
 | `server/fixes.py` | Compares an answer with its corrected version |
+| `server/nudge.py` | Asks learners to put a mistake right themselves |
+| `server/advice.py` | What can be missing from an interview answer |
 | `server/first_win.py` | A new visitor's first question, second take and comparison |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |

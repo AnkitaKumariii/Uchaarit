@@ -166,6 +166,48 @@ OWN_LANGUAGE = {
     ),
 }
 
+# Interview answers, and what is missing from each: a name in ADVICE, or None when nothing is.
+INTERVIEW_ANSWERS = [
+    ("Tell me about a project you worked on.", "In our final year we made an attendance app and our team won second prize", "own_part"),
+    ("Tell me about your internship.", "Our team was handling the billing website and we fixed many bugs in it", "own_part"),
+    ("What is your biggest strength?", "I am a very hardworking and honest person", "example"),
+    ("Why should we hire you?", "I have good leadership skills and I am a quick learner", "example"),
+    ("Tell me about a problem you solved.", "The college website was crashing so I checked the logs and I changed the database", "result"),
+    ("Tell me about a project you worked on.", "Our team made an app and I wrote the login page, and now two hundred students use it", None),
+    ("What is your biggest strength?", "I am patient. Last year I taught my cousin maths every day and he passed", None),
+    ("To start, tell me a little about yourself.", "My name is Ravi, I am from Nagpur and I am studying computer science", None),
+    ("Why do you want this job?", "I want to learn how a big company works, and your office is near my home", None),
+    # The rest were added after the wording was settled, to show how it does on unfamiliar answers.
+    ("Tell me about a time you worked in a team.", "For the college fest we collected money from shops and we booked the band", "own_part"),
+    ("What are you good at?", "My communication is very good and I can handle pressure", "example"),
+    ("Tell me about a challenge you faced.", "Many students were not getting the notes so I made a WhatsApp group and I shared them daily", "result"),
+    ("Tell me about your internship.", "I tested the payment page and found four bugs, so refunds went down by half", None),
+    ("How did you hear about us?", "My senior works here and she told me about the opening", None),
+    ("Where do you see yourself in five years?", "I want to become a data analyst and move to Pune", None),
+]
+
+# After the coach asked for what is missing: did they add it?
+ADDED_ANSWERS = [
+    ("own_part", "I made the login page and the database", True),
+    ("own_part", "I don't know, we all did it together", False),
+    ("example", "last month I stayed till ten at night to finish the fest posters", True),
+    ("example", "I am always hardworking in everything", False),
+    ("result", "after that it never crashed again", True),
+]
+
+# Tries at a mistake, after the coach asked how to say it better: what they said, the better way, the try, is it right?
+TRIES = [
+    ("I have went to", "I went to", "I went", True),
+    ("I have went to", "I went to", "yesterday I went college", False),
+    ("I have went to", "I went to", "I have gone to", False),
+    ("he go to", "he goes to", "goes", True),
+    ("he go to", "he goes to", "he going to", False),
+    ("since two years", "for two years", "for two years", True),
+    ("since two years", "for two years", "from two years", False),
+    ("didn't went", "didn't go", "I don't know", False),
+    ("two car", "two cars", "cars", True),
+]
+
 # Mistakes from last time: what they said, the better way, an answer today that gets it right, and one that does not.
 LAST_TIME = [
     ("I have went to", "I went to", "last month I went to Jaipur with my cousins", "I have went to Jaipur last month"),

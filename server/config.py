@@ -58,6 +58,17 @@ class Settings:
     # but it missed one right answer in six.
     sure_of_recall: float = 0.8
 
+    # Ask them to put a mistake right themselves before they hear the answer. See nudge.py.
+    ask_first: bool = True
+
+    # When an interview answer needs something that is missing: at least this chance that it is needed, and at most
+    # this chance that it is there. Then the chance that they have added it, and the shortest answer to check.
+    # See advice.py.
+    sure_of_need: float = 0.7
+    surely_missing: float = 0.5  # In our tests, what was missing scored 0.49 or less, and what was there 0.65 or more.
+    sure_of_added: float = 0.7
+    advise_after_words: int = 4
+
     # An answer of this many words or fewer also gets a fuller way to say it. Longer ones are
     # usually whole sentences already.
     short_answer: int = 3

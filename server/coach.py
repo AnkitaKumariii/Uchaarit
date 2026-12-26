@@ -7,10 +7,11 @@ from collections.abc import AsyncIterator
 
 from sarvamai import AsyncSarvamAI
 
+from .advice import ADVICE, Advice
 from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chatlog import note
 from .config import Settings
-from .fixes import LONGEST_SPOKEN, Change, Fix, changes, contains, since_to_for, spelled_out, tidy, without_fillers
+from .fixes import LONGEST_SPOKEN, Change, Fix, changes, said_better, since_to_for, spelled_out, tidy, without_fillers
 from .own_language import SIMPLE_PROMPT, to_simplify
 
 log = logging.getLogger(__name__)
@@ -231,14 +232,37 @@ class Coach:
 
     async def got_right(self, phrase: Phrase, answer: str) -> bool:
         """Did they say it the better way this time, in the same words or in others?"""
-        if contains(answer, phrase.said):
-            return False
-        if contains(answer, phrase.better):
-            return True
+        if (certain := said_better(phrase.said, phrase.better, answer)) is not None:
+            return certain
         state = {"mistake": phrase.said, "better": phrase.better, "new_answer": tidy(answer)}
         chance = (await self._judge(state, right=GOT_IT_RIGHT))["right"]
         note("RECALL", f'chance they got "{phrase.better}" right: {chance:.2f}')
         return chance >= self._settings.sure_of_recall
+
+    async def advise(self, question: str, answer: str) -> Advice | None:
+        """What is missing from an interview answer, apart from its grammar."""
+        if len(tidy(answer).split()) < self._settings.advise_after_words or not await self.worth_repeating(answer):
+            return None
+        chances = await self.chances_missing(question, answer)
+        note("ADVICE", ", ".join(f"{name} needed {needed:.2f}, there {there:.2f}" for name, (needed, there) in chances.items()))
+        s = self._settings
+        missing = (name for name, (needed, there) in chances.items() if needed >= s.sure_of_need and there <= s.surely_missing)
+        return ADVICE.get(next(missing, ""))
+
+    async def chances_missing(self, question: str, answer: str) -> dict[str, tuple[float, float]]:
+        """For each kind of advice, the chance that the answer needs it, and that it is already there."""
+        asked = {f"{name}_needed": advice.needed for name, advice in ADVICE.items()}
+        asked |= {f"{name}_there": advice.there for name, advice in ADVICE.items()}
+        chances = await self._judge({"question": question, "answer": without_fillers(answer)}, **asked)
+        return {name: (chances[f"{name}_needed"], chances[f"{name}_there"]) for name in ADVICE}
+
+    async def added(self, advice: Advice, answer: str) -> bool:
+        """Did they add what the advice asked for?"""
+        return await self.chance_added(advice, answer) >= self._settings.sure_of_added
+
+    async def chance_added(self, advice: Advice, answer: str) -> float:
+        state = {"question": advice.asks, "answer": without_fillers(answer)}
+        return (await self._judge(state, there=advice.there))["there"]
 
     def forget_last_exchange(self) -> None:
         """The last answer was not over, so it and the reply to it never happened."""
@@ -373,14 +397,16 @@ class Coach:
         """
         return await self._think(SIMPLE_PROMPT, to_simplify(question, started, said, translation), max_tokens=80)
 
-    async def improve(self, question: str, answer: str) -> Fix | None:
-        """The one thing worth saying better: a mistake if there is one, or a fuller short answer."""
+    async def improve(self, question: str, answer: str) -> tuple[Fix | None, list[Fix]]:
+        """The one thing worth saying better, which is a mistake if there is one, or a fuller short answer.
+        Then every mistake, for the report."""
         if spelled_out(question, answer) or not await self.makes_sense(answer):
-            return None
+            return None, []
         if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
-            return await self.mistake(question, answer)
-        mistake, fuller = await asyncio.gather(self.mistake(question, answer), self._fuller(question, answer))
-        return mistake or fuller
+            mistakes, fuller = await self.mistakes(question, answer), None
+        else:
+            mistakes, fuller = await asyncio.gather(self.mistakes(question, answer), self._fuller(question, answer))
+        return (mistakes[0] if mistakes else fuller), mistakes
 
     async def explain(self, answer: str, fix: Fix) -> str:
         """Why the fix is right, in one simple sentence."""
@@ -389,7 +415,10 @@ class Coach:
         )
 
     async def mistake(self, question: str, answer: str) -> Fix | None:
-        """Correct the answer, compare the two in code, keep the surest change."""
+        return next(iter(await self.mistakes(question, answer)), None)
+
+    async def mistakes(self, question: str, answer: str) -> list[Fix]:
+        """Correct the answer, compare the two in code, keep the changes that are surely right. The surest is first."""
         corrected = await self._correct(question, answer)
         if changes(answer, corrected):
             # A second look catches a correction that is itself still wrong.
@@ -397,17 +426,21 @@ class Coach:
         note("FIX", f'corrected answer: "{corrected}"')
         found = changes(answer, corrected)
         if not found:
-            return None
+            return []
 
         chances = await self._chances_right(answer, found)
         for chance, change in zip(chances, found):
             note("FIX", f'"{change.said}" to "{change.better}", chance it is right: {chance:.2f}')
-        chance, change = max(zip(chances, found), key=lambda pair: pair[0])
-        if chance < self._settings.sure_of_fix:
-            return None
         # The whole answer is only worth saying if every change in it is right.
         whole = tidy(corrected) if min(chances) >= self._settings.sure_of_fix else ""
-        return Fix(change.said, change.better, chance=chance, aloud=whole if 0 < len(whole.split()) <= LONGEST_SPOKEN else change.phrase)
+        if len(whole.split()) > LONGEST_SPOKEN:
+            whole = ""
+        sure = [
+            Fix(change.said, change.better, chance=chance, aloud=whole or change.phrase)
+            for chance, change in zip(chances, found)
+            if chance >= self._settings.sure_of_fix
+        ]
+        return sorted(sure, key=lambda fix: fix.chance, reverse=True)
 
     async def _fuller(self, question: str, answer: str) -> Fix | None:
         text = await self._think(_FULLER_PROMPT, _asked(question, answer), max_tokens=60)

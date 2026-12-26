@@ -14,6 +14,7 @@ from dataclasses import replace
 
 from sarvamai import RealtimeAudioInput, RealtimeConfigUpdate, RealtimeEnd, RealtimeError, RealtimeTranscriptFinal
 
+from .advice import ADVICE
 from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
@@ -23,8 +24,10 @@ from .own_language import LANGUAGES, Language, translate
 from .report import Report
 from .samples import (
     ABOUT_THE_COACH,
+    ADDED_ANSWERS,
     BRUSHED_OFF,
     CLEAR,
+    INTERVIEW_ANSWERS,
     JUMBLED,
     LAST_TIME,
     NEW,
@@ -33,6 +36,7 @@ from .samples import (
     RANDOM,
     SEEN,
     SHORT,
+    TRIES,
     TURNS,
 )
 from .session import describe
@@ -108,7 +112,8 @@ async def main(only: str) -> None:
 
     async def improving() -> str:
         samples = [(coach.opening, answer, wanted) for answer, wanted in SEEN + NEW] + SHORT
-        fixes = await asyncio.gather(*(coach.improve(asked, answer) for asked, answer, _ in samples))
+        improved = await asyncio.gather(*(coach.improve(asked, answer) for asked, answer, _ in samples))
+        fixes = [fix for fix, _ in improved]
         results = []
         for (_, answer, wanted), fix in zip(samples, fixes):
             said = fix.better if fix else "SAME"
@@ -133,6 +138,26 @@ async def main(only: str) -> None:
         return score(
             [(g == wanted, f"{phrase.better}: {answer}", "right" if g else "not yet") for (phrase, answer, wanted), g in zip(cases, got)]
         )
+
+    async def trying() -> str:
+        """Do the coach's words after "How would you say that better?" fit the try?"""
+        got = await asyncio.gather(*(coach.got_right(Phrase(said, better, ""), attempt) for said, better, attempt, _ in TRIES))
+        return score(
+            [(g == right, f"{better}: {attempt}", "right" if g else "not yet") for (_, better, attempt, right), g in zip(TRIES, got)]
+        )
+
+    async def advising() -> str:
+        found = await asyncio.gather(*(coach.advise(asked, answer) for asked, answer, _ in INTERVIEW_ANSWERS))
+        chances = await asyncio.gather(*(coach.chances_missing(asked, answer) for asked, answer, _ in INTERVIEW_ANSWERS))
+        names = {advice: name for name, advice in ADVICE.items()} | {None: "nothing"}
+        results = [
+            (advice is ADVICE.get(missing), answer, f"{names[advice]} missing, should be {missing or 'nothing'}. { {name: tuple(round(n, 2) for n in pair) for name, pair in numbers.items()} }")
+            for (_, answer, missing), advice, numbers in zip(INTERVIEW_ANSWERS, found, chances)
+        ]
+        added = await asyncio.gather(*(coach.chance_added(ADVICE[name], answer) for name, answer, _ in ADDED_ANSWERS))
+        for (name, answer, wanted), got in zip(ADDED_ANSWERS, added):
+            results.append(((got >= settings.sure_of_added) == wanted, f"{name}: {answer}", f"{got:.2f}, should be {'added' if wanted else 'not added'}"))
+        return score(results)
 
     async def own_language() -> str:
         """All of it, as in a real chat: a voice says it, and it is heard, translated and made simple."""
@@ -179,6 +204,8 @@ async def main(only: str) -> None:
         "Something better to say (105B)": improving,
         "Last time's phrase, in a new question (105B)": asking_again,
         "Last time's phrase, right this time? (Prism)": recalling,
+        "Their own fix, right or not? (Prism)": trying,
+        "What is missing from an interview answer? (Prism)": advising,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
     }
     report = Report("check")

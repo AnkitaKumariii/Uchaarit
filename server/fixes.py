@@ -103,9 +103,16 @@ def used(fix: Fix, answer: str) -> bool | None:
     if fix.said is None:
         close = SequenceMatcher(None, plain(fix.better).split(), plain(answer).split()).ratio()
         return True if close >= CLOSE_ENOUGH else None
-    if contains(answer, fix.better):
+    return said_better(fix.said, fix.better, answer)
+
+
+def said_better(said: str, better: str, answer: str) -> bool | None:
+    """None if they said neither."""
+    if contains(said, better) and contains(answer, said):  # "Discuss about it" also has "discuss" in it.
+        return False
+    if contains(answer, better):
         return True
-    return False if contains(answer, fix.said) else None
+    return False if contains(answer, said) else None
 
 
 def contains(text: str, words: str) -> bool:
