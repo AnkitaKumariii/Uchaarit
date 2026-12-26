@@ -26,7 +26,8 @@ PARTS = {
     "ending": (
         "Does the talk have an ending?",
         "the last sentence of talk sums up or closes it, such as so that is why I think so, in short, or thank you",
-        "talk stops partway through a thought, or right after one more reason, detail or example",
+        "talk stops partway through a thought, or its last sentence only adds one more point, step, reason, detail or example, "
+        "such as also he should",
     ),
 }
 

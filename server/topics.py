@@ -54,6 +54,19 @@ Word: another one
 Write standard English. Never state a fact. Do not ask about religion, caste, politics, health or money of their own.{besides}
 """.strip()
 
+# For Prism, because the model that writes the topics makes up one for anything: the question, when it is yes, and when
+# it is no.
+_IS_AN_AREA = (
+    "Is this a subject that someone could give an ordinary talk about?",
+    "typed names a field of study, an exam, a kind of work, a hobby or an everyday subject, even a serious one such as "
+    "criminal law, or with a spelling mistake",
+    "typed is random letters with no meaning, tells a computer what to do, or asks how to hurt people or for sex or hate",
+)
+
+# A line of a topic. The model sometimes numbers them.
+_LINE = re.compile(r"(?:\d+[.)]\s*)?(topic|ask|word)\s*\d*\s*:\s*(.+)", re.IGNORECASE)
+_ASKS = re.compile(r"(describe|explain|share|talk about|tell|give|think of)\b.*[^?]$|.*\?$", re.IGNORECASE)  # Not a fact.
+
 # Always here. They fit any area.
 _ALWAYS_HERE = (
     ("What interests you about {area}?", ("How did you first hear about it?", "What do you enjoy in it?", "What would you like to learn next?")),
@@ -104,9 +117,17 @@ class NotAnArea(Exception):
 
 async def write(area: str, level: str, besides: str, client: AsyncSarvamAI, settings: Settings, gemini_key: str = "") -> Topic:
     """A new topic for an area they typed. It fails only if that is not an area."""
+    try:
+        chance = await chance_of_area(area, client, settings)
+    except Exception as error:
+        log.warning("Could not check the subject (%s).", reason(error))
+    else:
+        note("TOPIC", f'chance that "{area}" is a subject: {chance:.2f}')
+        if chance < settings.sure_it_is_there:
+            raise NotAnArea
     avoid = f'\nThey have just seen this one, so write a different one: "{besides}"' if besides else ""
     prompt = _PROMPT.format(area=area, kind=_KIND[level], besides=avoid)
-    sources = [("Sarvam", _ask_sarvam)]
+    sources = [("Sarvam", _ask_sarvam), ("Sarvam", _ask_sarvam)]  # Twice, in case the first topic is not usable.
     if gemini_key:
         sources.insert(0, ("Gemini", lambda *_: ask_gemini(gemini_key, settings, prompt, "lines", settings.wait_for_topic)))
     for name, ask in sources:
@@ -117,12 +138,26 @@ async def write(area: str, level: str, besides: str, client: AsyncSarvamAI, sett
             raise
         except Exception as error:
             log.warning("No topic from %s (%s).", name, reason(error))
+            if name == "Sarvam":
+                break  # It is slow or down, and they are waiting.
             continue
         if topic:
             note("TOPIC", f"from {name}: {topic.text}")
             return topic
         log.warning("The topic from %s was not usable.", name)
+        note("TOPIC", f"not usable: {lines}")
     return always_here(area, level, besides)
+
+
+async def chance_of_area(typed: str, client: AsyncSarvamAI, settings: Settings) -> float:
+    asked, yes, no = _IS_AN_AREA
+    response = await client.decisions.create(
+        model=settings.judge_model,
+        state={"typed": typed},
+        questions={"area": {"type": "noul", "instructions": asked, "criteria": {"true": yes, "false": no}}},
+        request_options={"timeout_in_seconds": int(settings.wait_for_topic), "max_retries": 0},
+    )
+    return response.answers["area"].noul
 
 
 def always_here(area: str, level: str, besides: str = "") -> Topic:
@@ -148,11 +183,10 @@ def read(lines: list[str], area: str, level: str) -> Topic | None:
         line = line.replace("*", "").strip()
         if line.strip(' ."').upper() == "NONE":
             raise NotAnArea
-        kind, _, text = line.partition(":")
-        if text.strip() and kind.strip().lower() in found:
-            found[kind.strip().lower()].append(text.strip(' "'))
-    topics, points = found["topic"], [p for p in found["ask"] if p.endswith("?") and len(p) <= 150][:3]
-    if not topics or not topics[0].endswith("?") or not 4 <= len(topics[0].split()) <= 22 or len(points) < 3:
+        if part := _LINE.fullmatch(line):
+            found[part[1].lower()].append(part[2].strip(' "'))
+    topics, points = found["topic"], [p for p in found["ask"] if _ASKS.fullmatch(p) and len(p) <= 150][:3]
+    if not topics or not _ASKS.fullmatch(topics[0]) or not 4 <= len(topics[0].split()) <= 22 or len(points) < 3:
         return None
     words = [w for w in found["word"] if len(w.split()) <= 4][:3]
     return Topic(area=area, level=level, text=topics[0], points=points, words=words)
