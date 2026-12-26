@@ -208,7 +208,12 @@ export default function App() {
           ) : talk.help && idle && !view.language && !view.said && !view.again && !view.nudge ? (
             <Helping help={talk.help} />
           ) : (
-            view.retaking === 'tapped' && !view.language && <p className="hint">Next time you can also say "let me start again".</p>
+            view.retaking === 'tapped' && !view.language ? (
+              <p className="hint">Next time you can also say "let me start again".</p>
+            ) : (
+              // In a discussion, the others do go on without them.
+              listening && view.you && talk.mode !== 'discussion' && <p className="hint patient">A short pause is fine. The coach waits for you to finish.</p>
+            )
           )}
         </div>
         {view.notice && (

@@ -114,8 +114,8 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
             />
           ) : (
             <nav className="cards" aria-label="Choose a conversation">
-              <Card name="Everyday chat" short="An easy talk about anything" first onClick={() => onStart('everyday')} />
-              <Card name="Job interview" short="Questions for the job you want" onClick={() => setPickingRole(true)} />
+              <Card name="Everyday chat" short="An easy talk about anything" tag="Solo" first onClick={() => onStart('everyday')} />
+              <Card name="Job interview" short="Questions for the job you want" tag="Any job" onClick={() => setPickingRole(true)} />
               {(Object.keys(SITUATIONS) as Situation[]).map((name) => (
                 <Card key={name} {...SITUATIONS[name]} onClick={() => setSituation(name)} />
               ))}
@@ -174,13 +174,14 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
   )
 }
 
-type CardProps = { name: string; short: string; people?: readonly string[]; first?: boolean; onClick: () => void }
+type CardProps = { name: string; short: string; tag?: string; people?: readonly string[]; first?: boolean; onClick: () => void }
 
-function Card({ name, short, people = [], first, onClick }: CardProps) {
+function Card({ name, short, tag, people = [], first, onClick }: CardProps) {
   return (
     <button className={first ? 'first' : undefined} onClick={onClick}>
       <span>{name}</span>
       <span className="small">{short}</span>
+      {tag && <span className="badge">{tag}</span>}
       {people.length > 0 && (
         <span className="faces" aria-hidden="true">
           {people.map((person) => (

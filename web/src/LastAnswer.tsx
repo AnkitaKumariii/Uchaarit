@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { LanguageSelect } from './LanguageSelect'
-import { nameOf } from './languages'
+import { kindOfFix } from './kindOfFix'
+import { LanguagePicker } from './LanguagePicker'
+import { nameOf, ownNameOf } from './languages'
+import { BADGES } from './reports'
 import type { Answer, Delivery, Doubt, InMyLanguage, Take } from './useConversation'
+import { useWaves } from './useWaves'
+import { Wave } from './Wave'
 
 const NAMES = ['Before', 'After'] as const
 export type TakeName = (typeof NAMES)[number]
@@ -30,12 +34,15 @@ const NOTHING_SHOWN: Record<Doubt, string> = {
 /** The one thing to fix in the last answer, and the two takes once there are two. */
 export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, language, onExplain, onAgain, onPlaying, onHeardBoth }: Props) {
   const { explained, fix, first, second, fixed, recalled, selfFixed, advice } = answer
+  const kind = fix?.said ? kindOfFix(fix.said, fix.better) : null
   if (fixing || (fix === undefined && !advice && !second && !recalled)) return null
 
   return (
     <section className="last" aria-label="Your last answer">
       <div className="what">
-        <p className="small">Your last answer</p>
+        <p className="small">
+          Your last answer {kind && <span className="badge">{BADGES[kind]}</span>}
+        </p>
         {recalled && <p className="recalled">You got last time's phrase right.</p>}
         {advice && (
           <div>
@@ -93,14 +100,25 @@ function Explained({ explained: { language, text }, onExplain }: ExplainedProps)
   return (
     <div className="explained" role="status">
       <p lang={language}>{text}</p>
-      <LanguageSelect label="Explain it in another language" value={language} onChoose={onExplain} />
+      <LanguagePicker label="Explain it in another language" value={language} onChoose={onExplain}>
+        Another language
+      </LanguagePicker>
     </div>
   )
 }
 
 function Explain({ mine, onExplain }: { mine: string; onExplain: (language: string) => void }) {
-  if (mine) return <button onClick={() => onExplain(mine)}>Explain in {nameOf(mine)}</button>
-  return <LanguageSelect label="Explain in my language" placeholder="Explain in my language" onChoose={onExplain} />
+  if (mine)
+    return (
+      <button onClick={() => onExplain(mine)}>
+        Explain in <span lang={mine}>{ownNameOf(mine)}</span>
+      </button>
+    )
+  return (
+    <LanguagePicker label="Explain it in my language" onChoose={onExplain}>
+      Explain in my language
+    </LanguagePicker>
+  )
 }
 
 const MEASURES: [string, (d: Delivery) => number][] = [
@@ -113,6 +131,7 @@ type TakesProps = { first: Take; second: Take } & Pick<Props, 'canPlay' | 'playB
 function Takes({ first, second, canPlay, playBoth, onPlaying, onHeardBoth }: TakesProps) {
   const [queue, setQueue] = useState<(string | null)[]>(() => (playBoth && first.audio && second.audio ? [first.audio, second.audio] : []))
   const audio = useRef<HTMLAudioElement>(null)
+  const waves = useWaves(first.audio, second.audio)
   const current = canPlay ? (queue[0] ?? null) : null
   const name = current && NAMES[current === first.audio ? 0 : 1]
   const heardBoth = playBoth && canPlay && queue.length === 0
@@ -152,6 +171,7 @@ function Takes({ first, second, canPlay, playBoth, onPlaying, onHeardBoth }: Tak
                   <path d={current === take.audio ? 'M1 1h8v8H1z' : 'M1.5 0v10L10 5z'} />
                 </svg>
                 {NAMES[i]}
+                <Wave bars={waves[i]} />
               </button>
             ),
         )}

@@ -17,11 +17,11 @@ export type Topic = {
 
 export type Part = 'point' | 'reason' | 'example' | 'ending'
 
-export const PARTS: { part: Part; name: string; tip: string }[] = [
-  { part: 'point', name: 'A clear point', tip: 'Say what you think in your first sentence.' },
-  { part: 'reason', name: 'A reason', tip: 'Say why, with "because".' },
-  { part: 'example', name: 'An example', tip: 'Give one real example.' },
-  { part: 'ending', name: 'An ending', tip: 'Finish with "So that is why..."' },
+export const PARTS: { part: Part; short: string; name: string; tip: string }[] = [
+  { part: 'point', short: 'Point', name: 'A clear point', tip: 'Say what you think in your first sentence.' },
+  { part: 'reason', short: 'Reason', name: 'A reason', tip: 'Say why, with "because".' },
+  { part: 'example', short: 'Example', name: 'An example', tip: 'Give one real example.' },
+  { part: 'ending', short: 'Ending', name: 'An ending', tip: 'Finish with "So that is why..."' },
 ]
 
 /** The parts a take had, as one sentence. */

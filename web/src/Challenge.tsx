@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { AREAS, type Choice, findTopic, lastChoice, type Level, LEVELS, PARTS, SECONDS, type Topic } from './topics'
+import { Ring } from './Ring'
 import type { Report as Made } from './reports'
 import { Report } from './Report'
 import { useChallenge } from './useChallenge'
@@ -26,8 +27,14 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
   const [preparing, setPreparing] = useState(false)
   const [finding, setFinding] = useState(false)
   const [problem, setProblem] = useState('')
+  const [thinkFor, setThinkFor] = useState(THINK)
   const talk = useChallenge(topic, onFirstTalk)
   const { stage, left, text, result } = talk
+
+  const take = (seconds: number) => {
+    setThinkFor(seconds)
+    void talk.take(seconds)
+  }
 
   const find = async (wanted: Choice, besides?: string) => {
     setFinding(true)
@@ -47,7 +54,7 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
     return (
       <Report report={result.report} earlier={[]} fresh message={text} audio={talk.audio}>
         {talk.open && (
-          <button className="main" onClick={() => talk.take(THINK)}>
+          <button className="main" onClick={() => take(THINK)}>
             Speak on it again
           </button>
         )}
@@ -77,18 +84,17 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
             {stage === 'speaking' && (left > NEARLY ? 'Speak now. Pauses are fine.' : 'Nearly there. Finish with your ending.')}
             {stage === 'writing' && 'You did it'}
           </p>
-          <button className="end" onClick={talk.leave}>
-            Stop
-          </button>
+          <div className="controls">
+            <span className="badge">Take {result ? 2 : 1} of 2</span>
+            <button onClick={talk.leave}>Stop</button>
+          </div>
         </header>
         <section className="stage">
           <div className="coach">
             <p>{stage === 'writing' ? 'Writing your report' : topic.text}</p>
           </div>
           {(stage === 'thinking' || stage === 'speaking') && (
-            <p className="clock" role="timer" aria-label={`${left} seconds left`}>
-              {left}
-            </p>
+            <Ring key={stage} left={left} of={stage === 'speaking' ? SECONDS : thinkFor} nearly={stage === 'speaking' && left <= NEARLY} />
           )}
           {stage === 'thinking' ? (
             <Tips of={result?.report ?? null} />
@@ -101,10 +107,21 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
             </button>
           )}
           {stage === 'speaking' && (
+            // Only a reminder. Nobody knows which parts they have said until the talk is checked.
+            <ol className="pace" aria-label="The parts of a good talk">
+              {PARTS.map(({ part, short }) => (
+                <li key={part} data-now={part === 'ending' && left <= NEARLY}>
+                  {short}
+                </li>
+              ))}
+            </ol>
+          )}
+          {stage === 'speaking' && (
             <button className="main" onClick={talk.finish} disabled={left > SECONDS - 5}>
               I'm done
             </button>
           )}
+          {stage === 'speaking' && <p className="hint finish">{left <= NEARLY && 'Finish with "So that is why..."'}</p>}
         </section>
       </main>
     )
@@ -132,12 +149,12 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
               )}
               <nav aria-label="How to begin">
                 {preparing ? (
-                  <button className="main" onClick={() => talk.take(GET_READY)}>
+                  <button className="main" onClick={() => take(GET_READY)}>
                     I'm ready to speak
                   </button>
                 ) : (
                   <>
-                    <button className="main" onClick={() => talk.take(THINK)}>
+                    <button className="main" onClick={() => take(THINK)}>
                       Start right away
                     </button>
                     <button onClick={() => setPreparing(true)}>Prepare first</button>

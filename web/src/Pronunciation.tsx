@@ -21,7 +21,12 @@ export function PractiseSounds({ onOpen }: { onOpen: (sets: SoundSet[]) => void 
 
   return (
     <section className="today" aria-label="Pronunciation practice">
-      <h2>Pronunciation practice</h2>
+      <h2>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 8v4m3.5-7v10M10 2v16m3.5-13v10M17 8v4" />
+        </svg>
+        Pronunciation practice
+      </h2>
       <p>Sounds that people often swap</p>
       <div>
         <button onClick={() => onOpen(sets)}>Practise pronunciation</button>
@@ -121,6 +126,11 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
         </button>
       </header>
       <section className="stage">
+        <ol className="dots" aria-hidden="true">
+          {queue.map((n, i) => (
+            <li key={n} data-is={i < place ? 'done' : i === place ? 'now' : undefined} />
+          ))}
+        </ol>
         <div className="coach">
           <p className="say">
             {wordsOf(sentence, word).map(({ word, target, unclear }, i) => (
