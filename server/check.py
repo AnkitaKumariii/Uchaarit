@@ -143,7 +143,7 @@ async def main(only: str) -> None:
             said = "".join([piece async for piece in one.reply(answer)])
             offered = [set(plain(question).split()) for question in EVERYDAY if question in about]
             heard = set(plain(said).split())
-            return any(len(words & heard) >= 0.6 * len(words) for words in offered), said
+            return any(len(words & heard) >= 0.75 * len(words) for words in offered), said
 
         cases = [(answer, False) for answer in STAYS * 2] + [(answer, True) for answer in MOVES_ON * 2]
         found = await asyncio.gather(*(moved(answer) for answer, _ in cases))
