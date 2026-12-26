@@ -65,9 +65,9 @@ def create_app(
                 deck = read_deck(browser.query_params.get("deck", ""))
                 phrase = await phrase_from(browser, deck)
                 first = first_question(browser.query_params.get("first", ""), deck)
+                subjects = new_subjects(deck) if mode == "everyday" else ""
                 timed = replace(settings, max_session_seconds=seconds)
                 needs = practice(await people.recent_reports(account), mode) if account else ""
-                subjects = new_subjects(deck) if mode == "everyday" else ""
                 role = ROLES.get(browser.query_params.get("role", "")) if mode == "interview" else None
                 interview = None
                 if role:
