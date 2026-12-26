@@ -7,20 +7,21 @@ signed in also in their account. It sends one when a chat starts.
 import json
 from dataclasses import dataclass
 
-from .fixes import tidy
+from .fixes import LONGEST_SPOKEN, tidy
 
 WELCOMES = (
     "Welcome back. Last time we practised: {phrase}.",
-    "Good to hear you again. This one is worth keeping: {phrase}.",
+    "Good to hear you again. Last time, you learned to say: {phrase}.",
     "Hello again. Here is one from last time: {phrase}.",
     "Hi, welcome back. Let's use this one again: {phrase}.",
-    "Nice to have you back. You learned to say: {phrase}.",
-    "Hey, you're back! Let's see if this one stayed with you: {phrase}.",
-    "Hello! Before anything new, one from last time: {phrase}.",
+    "Nice to have you back. Let's start with this one: {phrase}.",
+    "Hey, you're back! Let's see if you remember this one: {phrase}.",
+    "Hello! Here is one to remember: {phrase}.",
 )
 
 LONGEST = 100  # Letters. A page sends the phrase, so it could be anything.
-LONGEST_ALOUD = 10  # Words. A longer sentence is too much before a question.
+LONGEST_ALOUD = LONGEST_SPOKEN  # Words. A longer sentence is too much before a question.
+WITHOUT_IT = "Welcome back. Let's practise something from last time."
 
 QUESTION_PROMPT = """
 You are an English coach. Last time, a learner made a mistake and learned the better way to say it. Write one
@@ -74,9 +75,13 @@ class Phrase:
     aloud: str  # The better words in their sentence.
     hello: str = WELCOMES[0]
 
+    @property
+    def sentence(self) -> str:
+        """Empty if it is too long to say. The better words alone would make little sense."""
+        return self.aloud if len(self.aloud) <= 2 * LONGEST and len(self.aloud.split()) <= LONGEST_ALOUD else ""
+
     def welcome(self, question: str) -> str:
-        phrase = self.aloud if 0 < len(self.aloud.split()) <= LONGEST_ALOUD else self.better
-        return f"{self.hello.format(phrase=phrase)} {question}"
+        return f"{self.hello.format(phrase=self.sentence) if self.sentence else WITHOUT_IT} {question}"
 
 
 def read_phrase(message: str) -> Phrase | None:

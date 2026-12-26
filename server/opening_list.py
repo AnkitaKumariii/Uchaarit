@@ -28,7 +28,7 @@ HELLOS = (
     "Hello! Think for a moment, then tell me.",
     "Hi, let's get you talking.",
     "Hey! Here is something to think about.",
-    "Hello there. This one always has interesting answers.",
+    "Hello there. I'm curious to hear your answer to this one.",
 )
 
 _YOUR_DAY = (
@@ -155,11 +155,11 @@ _WORK = (
     "How do you plan a busy day?",
     "Would you rather work alone or in a team, and why?",
     "What kind of business would you start?",
-    "What helps you to keep going when work is hard?",
+    "What keeps you going when work is hard?",
     "Where do you see yourself in five years?",
     "What makes a workplace good to be in?",
     "What is something you did that took a lot of courage?",
-    "Which jobs do you think will be new in twenty years?",
+    "What new jobs do you think there will be in twenty years?",
     "Would you rather work from home or in an office, and why?",
     "What do you do when you have too many things to do?",
     "Who has a job that you admire?",
@@ -167,7 +167,7 @@ _WORK = (
 )
 _PHONES = (
     "Which app do you use the most, and what for?",
-    "What would you do for a day without your phone?",
+    "How would you spend a day without your phone?",
     "How did your family manage before mobile phones?",
     "What would you like a robot to do for you?",
     "What was the last thing you bought online?",
@@ -228,7 +228,7 @@ _OPINIONS = (
     "What makes a good neighbour?",
     "Is it better to be early or exactly on time, and why?",
     "What do people worry about too much?",
-    "What is something old that is better than the new one?",
+    "What old thing do you like better than the new version?",
     "Which rule at school made no sense to you?",
     "What is worth spending more money on?",
     "What does success mean to you?",
@@ -259,7 +259,7 @@ _AROUND_YOU = (
     "What is the most useful thing in your bag?",
     "Which thing at home do you use every single day?",
     "How do you like to celebrate your birthday?",
-    "What did you notice on your way somewhere this week?",
+    "What interesting thing did you see outside this week?",
     "What do you like about the place where you live?",
     "What makes a house feel like home?",
     "What would you put on your wall?",

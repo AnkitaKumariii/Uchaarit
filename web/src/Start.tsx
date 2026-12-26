@@ -6,9 +6,11 @@ import { SpeakToday } from './SpeakToday'
 import type { Topic } from './topics'
 import { Briefing } from './Briefing'
 import { Example } from './Example'
+import { Cloud } from './Cloud'
 import { Face } from './People'
 import { freeChallengesUsed, freeChatsUsed, notNow, saidNotNow } from './freeChats'
 import { isNew, next, streak } from './memory'
+import { Mascot } from './Mascot'
 import { NextTime } from './NextTime'
 import { Register } from './Register'
 import { RolePicker } from './Role'
@@ -101,7 +103,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
               onBack={usedUp ? undefined : later}
             />
           ) : doneToday ? (
-            <h2>You've had all your chats for today. Come back tomorrow!</h2>
+            <h2>You've used all your chats for today. Come back tomorrow!</h2>
           ) : isNew() ? (
             <Welcome onStart={onStart} />
           ) : pickingRole ? (
@@ -114,8 +116,8 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
             />
           ) : (
             <nav className="cards" aria-label="Choose a conversation">
-              <Card name="Everyday chat" short="An easy talk about anything" first onClick={() => onStart('everyday')} />
-              <Card name="Job interview" short="Questions for the job you want" onClick={() => setPickingRole(true)} />
+              <Card name="Everyday chat" short="An easy talk about anything" tag="Solo" first onClick={() => onStart('everyday')} />
+              <Card name="Job interview" short="Questions for the job you want" tag="Any job" onClick={() => setPickingRole(true)} />
               {(Object.keys(SITUATIONS) as Situation[]).map((name) => (
                 <Card key={name} {...SITUATIONS[name]} onClick={() => setSituation(name)} />
               ))}
@@ -128,8 +130,8 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
               ) : (
                 <p className="small">
                   {account
-                    ? "You've had your 45-second challenges for today. New ones come tomorrow."
-                    : 'You have used your free 45-second challenges. Sign in for more every day.'}
+                    ? "You've used all your 45-second challenges for today. You'll get more tomorrow."
+                    : "You've used your free 45-second challenges. Sign in to get more every day."}
                 </p>
               )}
               {!usedUp && <PractiseSounds onOpen={onSounds} />}
@@ -137,7 +139,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
           )}
           {offerToSave && (
             <section className="invite" aria-label="Save your streak">
-              <p>Save your streak and your reports, and see how your English changes. It's free.</p>
+              <p>Save your streak and your reports, and see how your English changes over time. It's free.</p>
               <div>
                 <button onClick={() => setRegistering(true)}>Save your streak</button>
                 <button className="quiet" onClick={later}>
@@ -148,22 +150,31 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
           )}
         </div>
 
-        <div className="panel">
-          {comesBack ? (
-            <NextTime
-              onForget={() => setForgotten((now) => !now)}
-              onTry={canTalk ? (phrase) => onStart(phrase.mode, { phrase }) : undefined}
-            />
-          ) : (
-            <Example />
-          )}
+        <div className="thinking">
+          <div className="panel thought">
+            <Cloud />
+            {comesBack ? (
+              <NextTime
+                onForget={() => setForgotten((now) => !now)}
+                onTry={canTalk ? (phrase) => onStart(phrase.mode, { phrase }) : undefined}
+              />
+            ) : (
+              <Example />
+            )}
+          </div>
+          <div className="trail" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
+          <Mascot />
         </div>
       </div>
 
       <footer>
         <p className="small">
-          Your voice is sent to Sarvam to be understood. Your takes stay in this tab and are gone when you end the
-          conversation. {account ? 'Your account keeps your reports, phrases and streak.' : 'Only this browser remembers your phrases and streak.'}{' '}
+          Your voice goes to Sarvam, which turns it into text. Your recordings stay in this tab and are deleted when you end
+          the chat. {account ? 'Your account keeps your reports, phrases and streak.' : 'Only this browser remembers your phrases and streak.'}{' '}
           <a href="/privacy.html">What we keep</a>
         </p>
         {account && (
@@ -174,13 +185,14 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
   )
 }
 
-type CardProps = { name: string; short: string; people?: readonly string[]; first?: boolean; onClick: () => void }
+type CardProps = { name: string; short: string; tag?: string; people?: readonly string[]; first?: boolean; onClick: () => void }
 
-function Card({ name, short, people = [], first, onClick }: CardProps) {
+function Card({ name, short, tag, people = [], first, onClick }: CardProps) {
   return (
-    <button className={first ? 'first' : undefined} onClick={onClick}>
+    <button className={first ? 'first' : undefined} data-feel={first ? 'happy' : undefined} onClick={onClick}>
       <span>{name}</span>
       <span className="small">{short}</span>
+      {tag && <span className="badge">{tag}</span>}
       {people.length > 0 && (
         <span className="faces" aria-hidden="true">
           {people.map((person) => (

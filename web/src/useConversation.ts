@@ -17,8 +17,9 @@ export type Options = { phrase?: Phrase; goal?: Goal; role?: Role; resume?: Resu
 export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'reporting'
 
 // said is null when nothing was wrong, and better is a fuller way to say the whole answer.
-// aloud is the better words in their sentence. instead_of is their correct answer, if better is only more natural.
-export type Fix = { said: string | null; better: string; why: string; aloud: string; instead_of: string }
+// aloud is the better words in their sentence. guess: their words were broken, and better is what they probably meant.
+// instead_of is their correct answer, if better is only more natural.
+export type Fix = { said: string | null; better: string; why: string; aloud: string; instead_of: string; guess: boolean }
 
 export type Delivery = {
   words: number
@@ -306,7 +307,7 @@ export function useConversation(onFirstAnswer: () => void) {
         if (session.mic) send(session.mic.describe())
         tell(settings()) // They may have changed while it was connecting.
       }
-      socket.onclose = () => stop('The coach is not reachable. Check that the server is still running.')
+      socket.onclose = () => stop('The connection to the coach was lost. Please try again.')
       socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
         if (typeof data !== 'string') return speaker.play(data)
         const message = JSON.parse(data) as Message<ServerTake>

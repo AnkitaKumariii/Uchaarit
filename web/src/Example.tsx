@@ -10,11 +10,11 @@ export function Example() {
         <dd>
           Yesterday <s>I have went</s> to my cousin's wedding.
         </dd>
-        <dt className="from-coach">One thing to say better</dt>
+        <dt className="from-coach">One thing to improve</dt>
         <dd>
           Yesterday <mark>I went</mark> to my cousin's wedding.
         </dd>
-        <dt className="from-you">You, second take</dt>
+        <dt className="from-you">You, the second time</dt>
         <dd>Yesterday I went to my cousin's wedding.</dd>
       </dl>
     </figure>

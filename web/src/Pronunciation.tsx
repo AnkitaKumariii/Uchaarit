@@ -21,8 +21,13 @@ export function PractiseSounds({ onOpen }: { onOpen: (sets: SoundSet[]) => void 
 
   return (
     <section className="today" aria-label="Pronunciation practice">
-      <h2>Pronunciation practice</h2>
-      <p>Sounds that people often swap</p>
+      <h2>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 8v4m3.5-7v10M10 2v16m3.5-13v10M17 8v4" />
+        </svg>
+        Pronunciation practice
+      </h2>
+      <p>Sounds that people often mix up</p>
       <div>
         <button onClick={() => onOpen(sets)}>Practise pronunciation</button>
       </div>
@@ -51,7 +56,7 @@ export function Sounds({ sets, onLeave }: { sets: SoundSet[]; onLeave: () => voi
       <div className="panel">
         <ol className="steps">
           <li>Hear a sentence, then say it.</li>
-          <li>If one sound turned into another, you hear that word slowly and try again.</li>
+          <li>If you mix up two sounds, you hear that word slowly and try again.</li>
           <li>There is no score, and you don't need to change your accent.</li>
           <li>Microsoft Azure checks your recording and does not keep it.</li>
         </ol>
@@ -70,7 +75,7 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
     return (
       <Page onLeave={onLeave}>
         <div className="choose">
-          <h1 className="topic">{again.length ? 'Good practice. These words need a little more.' : 'You finished the set.'}</h1>
+          <h1 className="topic">{again.length ? 'Good work. These words need a little more practice.' : 'You finished the set.'}</h1>
           {again.length > 0 && (
             <p className="better">
               <mark>{[...new Set(words)].join(', ')}</mark>
@@ -121,6 +126,11 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
         </button>
       </header>
       <section className="stage">
+        <ol className="dots" aria-hidden="true">
+          {queue.map((n, i) => (
+            <li key={n} data-is={i < place ? 'done' : i === place ? 'now' : undefined} />
+          ))}
+        </ol>
         <div className="coach">
           <p className="say">
             {wordsOf(sentence, word).map(({ word, target, unclear }, i) => (
@@ -143,7 +153,7 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
             <p>{list(sentence.targets.map((place) => `"${bare(words[place])}"`))} came through clearly.</p>
           ) : (
             <>
-              <p>{result.swap ? `In "${name}", we heard ${result.swap.heard} and not ${result.swap.wanted}.` : `We didn't hear "${name}".`} Listen to it, then say the sentence again.</p>
+              <p>{result.swap ? `In "${name}", we heard ${result.swap.heard} instead of ${result.swap.wanted}.` : `We didn't hear "${name}".`} Listen to it, then say the sentence again.</p>
               <p className="hint">{set.tip}</p>
             </>
           )}

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { ChallengeTakes, KeyPoints } from './ChallengeReport'
+import { Correction } from './Correction'
 import { next } from './memory'
-import { dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './reports'
+import { BADGES, dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './reports'
 import { PARTS } from './situations'
 import { partsOf } from './topics'
 import { Wordmark } from './Wordmark'
@@ -63,9 +64,9 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
             </section>
           )}
           {challenge && <KeyPoints challenge={challenge} />}
-          {news.length > 0 && <Mistakes title={challenge || situation ? 'To say better' : 'We also noticed'} mistakes={news} />}
+          {news.length > 0 && <Mistakes title={challenge || situation ? 'Things to improve' : 'We also noticed'} mistakes={news} />}
           {talkedAbout.length > 0 && <Mistakes title="You worked on" mistakes={talkedAbout} />}
-          {!mistakes.length && <p>We found no mistake that we were sure of.</p>}
+          {!mistakes.length && <p>We didn't find any clear mistakes.</p>}
           {natural.length > 0 && (
             <section>
               <h2>More natural ways to say it</h2>
@@ -96,7 +97,7 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
           )}
           {stronger && (
             <section>
-              <h2>{challenge ? 'Your talk, said better' : 'One answer, said better'}</h2>
+              <h2>{challenge ? 'A better version of your talk' : 'A better version of one answer'}</h2>
               {!challenge && <p className="small">{stronger.question}</p>}
               <p className="better">{stronger.better}</p>
               <details>
@@ -107,9 +108,9 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
           )}
           {phrase && (
             <section>
-              <h2>Coming back</h2>
+              <h2>To practise next time</h2>
               <p>
-                A new question will bring back <mark>{phrase.better}</mark>
+                <mark>{phrase.aloud}</mark>
               </p>
             </section>
           )}
@@ -142,14 +143,10 @@ function Covered({ parts }: { parts: { name: string; there: boolean }[] }) {
 }
 
 function Best({ best }: { best: NonNullable<Made['best']> }) {
-  const change = (
-    <>
-      <s>{best.said}</s> <mark>{best.better}</mark>
-    </>
-  )
+  const change = <Correction said={best.said} better={best.better} aloud={best.aloud} />
   switch (best.kind) {
     case 'self_fixed':
-      return <>You put it right yourself: {change}</>
+      return <>You fixed it yourself: {change}</>
     case 'used_fix':
       return <>Your second take was better: {change}</>
     case 'chose_fix':
@@ -163,7 +160,7 @@ function Best({ best }: { best: NonNullable<Made['best']> }) {
     case 'fewer_pauses':
       return (
         <>
-          Your long pauses went from {best.first} to <mark>{best.second || 'none'}</mark> in one more take.
+          Your long pauses went from {best.first} to <mark>{best.second || 'none'}</mark> in your second take.
         </>
       )
   }
@@ -202,16 +199,16 @@ function Mistakes({ title, mistakes }: { title: string; mistakes: Mistake[] }) {
     <section>
       <h2>{title}</h2>
       <ul>
-        {mistakes.map(({ said, better, why, fixed }) => (
+        {mistakes.map(({ said, better, aloud, why, fixed, topic }) => (
           <li key={`${said} ${better}`}>
-            <p>
-              <s>{said}</s> <mark>{better}</mark>
+            <p className="kind">
+              <span className="badge">{BADGES[topic]}</span>
+              {fixed && <span className="fixed">✓ Fixed</span>}
             </p>
-            {(why || fixed) && (
-              <p className="small">
-                {why} {fixed && 'You then said it the better way.'}
-              </p>
-            )}
+            <p>
+              <Correction said={said} better={better} aloud={aloud} />
+            </p>
+            {why && <p className="small">{why}</p>}
           </li>
         ))}
       </ul>

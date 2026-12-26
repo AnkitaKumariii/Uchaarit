@@ -43,7 +43,7 @@ async def test_english_to_learn_is_not_translated():
         sarvam.translate = lambda text: "<" + text + ">"
         await browser.socket.send("translate hi-IN")
         given = browser.log[await browser.until(type="translation")]
-        assert '"I have went".' in given["text"]
+        assert f'"{MISTAKE}".' in given["text"]
         assert not any("went" in sent["input"] for sent in sarvam.translations)
 
 

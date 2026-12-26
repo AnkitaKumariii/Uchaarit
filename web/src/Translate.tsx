@@ -1,5 +1,5 @@
-import { LanguageSelect } from './LanguageSelect'
-import { nameOf } from './languages'
+import { LanguagePicker } from './LanguagePicker'
+import { nameOf, ownNameOf } from './languages'
 import type { InMyLanguage } from './useConversation'
 
 type Props = {
@@ -16,28 +16,32 @@ export function Translate({ text, mine, translation, onTranslate, onHide }: Prop
   const label = open ? 'Hide the translation' : `Translate to ${mine ? nameOf(mine) : 'your language'}`
   return (
     <>
-      <p>
+      <div>
         {text}{' '}
         <span className="translate">
           {mine ? (
             <button aria-label={label} title={label} aria-expanded={open} onClick={() => (open ? onHide() : onTranslate(mine))}>
               <Icon />
+              <span lang={mine}>{ownNameOf(mine)}</span>
             </button>
           ) : (
-            <>
+            <LanguagePicker label={label} onChoose={onTranslate}>
               <Icon />
-              <LanguageSelect label={label} placeholder="Translate to" onChoose={onTranslate} />
-            </>
+            </LanguagePicker>
           )}
         </span>
-      </p>
+      </div>
       {translation && (
         <div className="translation" role="status">
           <p lang={translation.text ? translation.language : undefined}>
             {translation.text ?? 'Translating'}
             {translation.text === '' && 'That did not work. Tap the icon to try again.'}
           </p>
-          {translation.text && <LanguageSelect label="Translate to another language" value={translation.language} onChoose={onTranslate} />}
+          {translation.text && (
+            <LanguagePicker label="Translate to another language" value={translation.language} onChoose={onTranslate}>
+              Another language
+            </LanguagePicker>
+          )}
         </div>
       )}
     </>

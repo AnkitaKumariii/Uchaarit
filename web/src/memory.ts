@@ -1,3 +1,4 @@
+import { isSentence } from './sentences.ts'
 import type { Fix, Talk } from './useConversation'
 
 /** What this browser remembers between chats: mistakes that were put right, and the streak.
@@ -117,9 +118,10 @@ export function isNew(): boolean {
   return load().lastDay === 0
 }
 
-/** The phrase that comes back first. Of those for the same day, the newest. */
+/** The phrase that comes back first. Of those for the same day, the newest. Never a few words that make no sense alone,
+ *  which older memories can still have. */
 export function next(): Phrase | undefined {
-  return load().phrases.reduce<Phrase | undefined>((first, p) => (first && first.due < p.due ? first : p), undefined)
+  return load().phrases.filter((p) => isSentence(p.aloud)).reduce<Phrase | undefined>((first, p) => (first && first.due < p.due ? first : p), undefined)
 }
 
 export function due(): Phrase | undefined {
@@ -135,11 +137,11 @@ export function bringBack({ said, better, aloud }: Phrase): string {
 const same = (a: { better: string }, b: { better: string }) => a.better.toLowerCase() === b.better.toLowerCase()
 
 /** Keep a mistake for tomorrow, or a more natural way to say something. A fuller way to say a short answer does not
- *  come back. */
+ *  come back, and nor do a few words that make no sense alone. */
 export function remember(fix: Pick<Fix, 'better' | 'aloud'> & Partial<Fix>, mode: Talk, days = 1) {
   const { better, aloud } = fix
   const said = fix.said || fix.instead_of
-  if (!said || Math.max(said.length, better.length) > LONGEST) return
+  if (!said || Math.max(said.length, better.length) > LONGEST || !isSentence(aloud)) return
   const phrase = { said, better, aloud, mode, due: today() + days, recalled: 0 }
   save({ phrases: [...load().phrases.filter((p) => !same(p, phrase)), phrase].slice(-MOST_PHRASES) })
 }

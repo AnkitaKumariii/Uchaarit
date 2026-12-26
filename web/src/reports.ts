@@ -1,3 +1,4 @@
+import { isSentence } from './sentences.ts'
 import { SITUATIONS } from './situations.ts'
 import type { Part } from './topics'
 import type { Mode } from './useConversation'
@@ -36,6 +37,7 @@ export type Report = {
     kind: 'self_fixed' | 'used_fix' | 'chose_fix' | 'recalled' | 'fewer_pauses'
     said: string
     better: string
+    aloud?: string // Older reports don't have it.
     first: number
     second: number
   } | null
@@ -65,6 +67,17 @@ export const TOPICS: Record<Topic, string> = {
   words: 'Choice of words',
 }
 
+/** The same, short enough for a badge. */
+export const BADGES: Record<Topic, string> = {
+  past: 'Past tense',
+  agreement: 'He goes, they go',
+  articles: 'A, an, the',
+  prepositions: 'Small words',
+  plurals: 'One and many',
+  verbs: 'Verb forms',
+  words: 'Choice of words',
+}
+
 const ENOUGH_WORDS = 40 // With fewer, the numbers of a chat say little.
 const USUAL = 5 // The chats before this one that make "your usual".
 const GROUP = 3 // The first chats, and the latest ones.
@@ -72,10 +85,10 @@ const GROUP = 3 // The first chats, and the latest ones.
 export type Measure = { name: string; of: (speech: Speech) => number }
 
 /** A stretch ends with a long pause or with the answer. */
-export const IN_ONE_GO: Measure = { name: 'Words in one go', of: (s) => s.words / s.stretches }
+export const IN_ONE_GO: Measure = { name: 'Words without a long pause', of: (s) => s.words / s.stretches }
 export const MEASURES: Measure[] = [
   IN_ONE_GO,
-  { name: 'Um and uh in 100 words', of: (s) => (100 * s.fillers) / Math.max(1, s.words) },
+  { name: 'Um and uh per 100 words', of: (s) => (100 * s.fillers) / Math.max(1, s.words) },
 ]
 
 export function kindOf({ mode, role, challenge }: Report): string {
@@ -85,12 +98,20 @@ export function kindOf({ mode, role, challenge }: Report): string {
   return mode === 'interview' ? 'Job interview' : 'Everyday chat'
 }
 
+/** The name for a list that already says if it was a chat or a talk. */
+export const titleOf = (report: Report) => report.challenge?.topic ?? kindOf(report)
+
+export type Track = 'chats' | 'talks'
+
+export const on = (reports: Report[], track: Track) => reports.filter((r) => !!r.challenge === (track === 'talks'))
+
 /** Only their chats, or only their 45-second talks: whichever they do more. People speak differently in the two,
  *  so mixing them would show a change that is not there. */
 export function alike(reports: Report[]): Report[] {
-  const talks = reports.filter((r) => r.challenge)
-  return talks.length * 2 > reports.length ? talks : reports.filter((r) => !r.challenge)
+  return on(reports, mainTrack(reports))
 }
+
+export const mainTrack = (reports: Report[]): Track => (on(reports, 'talks').length * 2 > reports.length ? 'talks' : 'chats')
 
 export const dayOf = ({ made }: Report) =>
   new Date(made).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
@@ -141,5 +162,12 @@ export function habits(reports: Report[]): { topic: Topic; first: Count; latest:
     .sort((a, b) => b.first.mistakes + b.latest.mistakes - a.first.mistakes - a.latest.mistakes)
 }
 
-/** Phrases from earlier chats that they got right on a later day. */
-export const learned = (reports: Report[]) => [...new Set(reports.map((r) => r.recalled).filter(Boolean))]
+/** Phrases from earlier chats that they got right on a later day. Older reports have only a few words of each, so its
+ *  sentence comes from the report of the mistake. Without one, it is left out. */
+export function learned(reports: Report[]): string[] {
+  const mistakes = reports.flatMap((r) => r.mistakes)
+  const sentences = reports
+    .filter((r) => r.recalled)
+    .map(({ recalled }) => (isSentence(recalled) ? recalled : (mistakes.find((m) => m.better === recalled)?.aloud ?? '')))
+  return [...new Set(sentences.filter(isSentence))]
+}

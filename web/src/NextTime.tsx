@@ -1,3 +1,4 @@
+import { inSentence } from './sentences'
 import { type Day, forget, next, type Phrase, streak, today, week } from './memory'
 
 /** Why to come back: the streak, and the mistake that returns in a new question. */
@@ -13,32 +14,26 @@ export function NextTime({ onTry, onForget }: { onTry?: (phrase: Phrase) => void
         <div className="streak">
           {lately && <Week days={lately} />}
           <p>
-            {days}-day streak{covered && '. You missed yesterday, and it is covered.'}
+            {days}-day streak{covered && '. You missed yesterday, but your streak is safe.'}
           </p>
         </div>
       )}
       <div className="returns">
         {phrase ? (
-          <>
-            <p className="question">
-              {when(phrase.due - today())}, a new question to practise <mark>{phrase.better}</mark>
-            </p>
-            <p className="before">
-              <span>You said</span> {phrase.said}
-            </p>
-          </>
+          <Returning phrase={phrase} />
         ) : (
-          <p className="question">One spoken answer a day keeps your streak.</p>
+          <p className="question">Answer one question a day to keep your streak.</p>
         )}
       </div>
       <div className="choices">
         {phrase && onTry && (
-          <button className="main" onClick={() => onTry(phrase)}>
+          <button className="main" data-feel="happy" onClick={() => onTry(phrase)}>
             Try it now
           </button>
         )}
         <button
           className="quiet"
+          data-feel="worried"
           onClick={() => {
             forget()
             onForget()
@@ -51,7 +46,7 @@ export function NextTime({ onTry, onForget }: { onTry?: (phrase: Phrase) => void
   )
 }
 
-function Week({ days }: { days: Day[] }) {
+export function Week({ days }: { days: Day[] }) {
   const done = days.filter(({ is }) => is === 'done').length
   return (
     <ol className="week" role="img" aria-label={`You talked on ${done} of the last 7 days`}>
@@ -64,7 +59,27 @@ function Week({ days }: { days: Day[] }) {
   )
 }
 
+/** Their own sentence put right, and how they said it. */
+function Returning({ phrase: { said, better, aloud, due } }: { phrase: Phrase }) {
+  const [before, after] = inSentence(better, aloud) ?? ['', '']
+  return (
+    <>
+      <p>Practise this {when(due - today())}</p>
+      <p className="question">
+        {before}
+        <mark>{better}</mark>
+        {after}
+      </p>
+      <p className="before">
+        <span>You said</span> {before}
+        {said}
+        {after}
+      </p>
+    </>
+  )
+}
+
 function when(days: number): string {
-  if (days <= 0) return 'Today'
-  return days === 1 ? 'Tomorrow' : `In ${days} days`
+  if (days <= 0) return 'today'
+  return days === 1 ? 'tomorrow' : `in ${days} days`
 }

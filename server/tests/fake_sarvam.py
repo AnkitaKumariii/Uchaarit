@@ -169,6 +169,10 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             content = "I was sick, so I could not go."
         elif "They said: " in asked and "\nBetter: " in asked:
             content = "Where did you go last weekend?"
+        elif body["messages"][0]["content"].startswith("Someone who is just starting to speak English"):
+            content = "NONE" if "Green" in asked else "I went to the blue house."
+        elif "you could not follow it" in body["messages"][0]["content"]:
+            content = "Thanks for trying. Is it red or green?"
         elif body["messages"][0]["content"].startswith("You help"):
             content = "I mostly slept today." if asked.endswith("I slept.") else "SAME"
         elif "\nAnswer: " in asked:
@@ -221,6 +225,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         new_answer = body["state"].get("new_answer", "went")
         chance = 0.05 if unfinished or "went" not in new_answer or "blah" in body["state"].get("answer", "") else 0.95
         chances = dict.fromkeys(body["questions"], chance)
+        if "meant" in chances:
+            chances["meant"] = 0.95
         if "exact" in chances:
             chances["exact"] = 0.95 if app.state.reason_is_true else 0.05
         answer = body["state"].get("answer", "")
