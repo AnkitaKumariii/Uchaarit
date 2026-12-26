@@ -62,16 +62,16 @@ export function aDay(): Help {
   return { title: 'Your day', lines: DAYS[Math.floor(Math.random() * DAYS.length)] }
 }
 
-/** What a good one has, as the report names it. The server decides which of them were there. */
+/** What a good one has, as the report names it, both when it was there and when it was missing. The server decides which of them were there. */
 export const PARTS: Record<string, string> = {
   finished: 'What you finished',
   next: 'What you are doing next',
   in_the_way: 'What is in your way',
-  started: 'You spoke first',
-  side: 'You took a clear side',
-  reason: 'You gave a reason or an example',
-  answered: "You answered someone else's point",
-  summed_up: 'You summed up what others said',
+  started: 'Speaking first',
+  side: 'A clear side',
+  reason: 'A reason or an example',
+  answered: "An answer to someone else's point",
+  summed_up: 'A summary of what the others said',
   purpose: 'Who it is for, or why you did it',
   own_part: 'What you did yourself',
   how: 'How it works or was done',

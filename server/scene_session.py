@@ -153,7 +153,10 @@ class SceneSession(Session):
         # Nobody talked about their mistakes, so all of them are news.
         mistakes = [mistake.model_copy(update={"mentioned": False}) for mistake in report.mistakes]
         parts = [Part(name=name, there=there) for name, there in (done or {}).items()]
-        return report.model_copy(update={"mistakes": mistakes, "situation": Situation(about=scene.about, parts=parts)})
+        changes = {"mistakes": mistakes, "situation": Situation(about=scene.about, parts=parts)}
+        if report.stronger and scene.about:  # What someone said just before is not always a question.
+            changes["stronger"] = report.stronger.model_copy(update={"question": scene.about})
+        return report.model_copy(update=changes)
 
 
 async def words_of(line: Line) -> AsyncIterator[str]:
