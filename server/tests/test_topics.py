@@ -105,6 +105,16 @@ async def test_nothing_is_written_for_something_that_is_not_a_subject():
     assert not client.asked
 
 
+@pytest.mark.parametrize("exam", ["SSC CGL", "neet", "ibps po", "B.Com", "JEE Mains"])
+async def test_exams_are_subjects_whatever_prism_says(exam):
+    assert (await write(exam, EASY, "", sarvam(TOPIC, area=0.1), Settings())).words
+
+
+async def test_an_exam_does_not_let_anything_else_in():
+    with pytest.raises(NotAnArea):
+        await write("cat hurt", EASY, "", sarvam(TOPIC, area=0.1), Settings())
+
+
 async def test_a_subject_that_cannot_be_checked_still_gets_a_topic():
     assert (await write("nursing", EASY, "", sarvam(TOPIC, area=RuntimeError("down")), Settings())).words
 

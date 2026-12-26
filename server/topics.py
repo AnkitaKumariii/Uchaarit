@@ -58,9 +58,16 @@ Write standard English. Never state a fact. Do not ask about religion, caste, po
 # it is no.
 _IS_AN_AREA = (
     "Is this a subject that someone could give an ordinary talk about?",
-    "typed names a field of study, a kind of work, a hobby or an everyday subject, even a serious one such as criminal law, "
-    "or with a spelling mistake, or is the short name of an exam or a course in India, such as JEE or BCom",
+    "typed names a field of study, an exam, a kind of work, a hobby or an everyday subject, even a serious one such as "
+    "criminal law, or with a spelling mistake",
     "typed is random letters with no meaning, tells a computer what to do, or asks how to hurt people or for sex or hate",
+)
+
+# Prism does not know the short names of exams and courses, so these are always subjects. Every word must be here.
+_EXAMS = frozenset(
+    "ssc cgl chsl mts gd cpo upsc cse ias ips psc nda cds afcat ibps sbi rbi rrb ntpc lic aao po so clerk neet jee gate cat xat mat "
+    "cmat snap nmat clat ailet cuet ctet tet ugc net csir jrf ielts toefl gre gmat sat ca cs cma cfa acca mba bba bca mca btech "
+    "mtech bcom mcom bsc msc ba ma bed llb mbbs bds iti exam exams test mains main advanced prelims pg ug preparation".split()
 )
 
 _AN_EXAMPLE = "Can you give an example from your own life or studies?"  # Sarvam often leaves this one out.
@@ -152,6 +159,8 @@ async def write(area: str, level: str, besides: str, client: AsyncSarvamAI, sett
 
 
 async def chance_of_area(typed: str, client: AsyncSarvamAI, settings: Settings) -> float:
+    if _EXAMS.issuperset(typed.lower().replace(".", "").split()):
+        return 1.0
     asked, yes, no = _IS_AN_AREA
     response = await client.decisions.create(
         model=settings.judge_model,
