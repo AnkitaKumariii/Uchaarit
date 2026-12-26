@@ -27,6 +27,7 @@ DECK = Deck(shuffle=5, used=3)
 EVERYDAY = opening("everyday", DECK)  # What the coach says first in these tests.
 QUIET = bytes(3200)
 LOUD = (b"\x00\x20" * 1600)
+FAR = (b"\x20\x03" * 1600)  # Somebody across the room.
 
 
 @asynccontextmanager
@@ -51,12 +52,13 @@ class Browser:
         self.log: list[dict] = []
         self.audio = 0
         self.loud = False
+        self.far = False
         self.playback = 0.0  # Seconds the coach takes to say something.
         self._new = asyncio.Event()
 
     async def mic(self):
         while True:
-            await self.socket.send(LOUD if self.loud else QUIET)
+            await self.socket.send(LOUD if self.loud else FAR if self.far else QUIET)
             await asyncio.sleep(0.02)  # Five times faster than real time.
 
     async def listen(self):

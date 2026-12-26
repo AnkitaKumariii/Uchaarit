@@ -165,7 +165,9 @@ export default function App() {
         <VoiceGrid level={talk.level} speaker={listening ? 'you' : 'coach'} />
         <div className="you">
           <p>{view.you}</p>
-          {view.hint ? (
+          {view.faint ? (
+            <p className="hint">That sounded far away, so the coach is still waiting for you. If it was you, press "I'm done".</p>
+          ) : view.hint ? (
             <Hint text={view.hint} carryOn={!!view.you} />
           ) : view.starters.length > 0 && !view.language && !view.said ? (
             <Starters texts={view.starters} />
@@ -186,7 +188,7 @@ export default function App() {
             <button onClick={talk.retake} disabled={!view.you || !(listening || view.turn === 'thinking')}>
               Retake
             </button>
-            <button className="main" onClick={talk.done} disabled={!listening || !view.you}>
+            <button className="main" onClick={talk.done} disabled={!listening || !view.you || view.finishing}>
               I'm done
             </button>
           </div>
@@ -218,7 +220,8 @@ export default function App() {
   )
 }
 
-function yourTurn({ again, language, said, comparing, nudge, retaking }: View): string {
+function yourTurn({ again, language, said, comparing, nudge, retaking, finishing }: View): string {
+  if (finishing) return 'Got it. One moment.'
   if (comparing) return 'Listen to yourself, before and after.'
   if (nudge) return 'You fix it. Take your time.'
   if (language) return `Say it in ${nameOf(language)}. Take your time.`
