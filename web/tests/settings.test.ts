@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { keep, read, settings } from '../src/settings.ts'
+import { follow, keep, read, settings } from '../src/settings.ts'
 
 const kept = new Map<string, string>()
 const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) }
@@ -27,4 +27,13 @@ test('it works when the browser keeps nothing', () => {
   Object.assign(globalThis, { localStorage: undefined })
   keep({ level: 'advanced', speed: 'fast' })
   assert.deepEqual(settings(), { level: 'advanced', speed: 'fast' })
+})
+
+test('a chat hears about changes until it ends', () => {
+  const heard: string[] = []
+  const unfollow = follow(({ speed }) => heard.push(speed))
+  keep({ speed: 'slow' })
+  unfollow()
+  keep({ speed: 'fast' })
+  assert.deepEqual(heard, ['slow'])
 })

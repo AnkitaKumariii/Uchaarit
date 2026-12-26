@@ -1,16 +1,11 @@
 import { useState } from 'react'
 import { keep, LEVELS, type Settings, settings, SPEEDS } from './settings'
 
-type Props = { onChange?: (setting: keyof Settings, choice: string) => void }
-
 /** The learner's level and the coach's speed. This browser remembers them. */
-export function CoachSettings({ onChange }: Props) {
+export function CoachSettings() {
   const [now, setNow] = useState(settings)
 
-  const choose = (changes: Partial<Settings>) => {
-    setNow(keep(changes))
-    for (const [setting, choice] of Object.entries(changes)) onChange?.(setting as keyof Settings, choice)
-  }
+  const choose = (changes: Partial<Settings>) => setNow(keep(changes))
 
   return (
     <section className="settings" aria-label="Settings">

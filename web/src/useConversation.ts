@@ -4,7 +4,7 @@ import { nextCard } from './deck'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import type { Report } from './reports'
 import type { Role } from './roles'
-import { type Settings, settings } from './settings'
+import { follow, type Settings, settings } from './settings'
 import { Tape } from './tape'
 import type { Goal } from './Welcome'
 
@@ -177,7 +177,7 @@ export function explain(error: unknown): string {
   return 'The microphone could not start. Try again in Chrome.'
 }
 
-type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean; answered?: boolean; result?: Result }
+type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean; answered?: boolean; result?: Result; unfollow?: () => void }
 export type Result = { report: Report; kept: boolean }
 
 const WAIT_FOR_REPORT = 20_000 // Milliseconds.
@@ -191,8 +191,9 @@ export function useConversation(onFirstAnswer: () => void) {
   const live = useRef<Live>({})
 
   const stop = useCallback((message = '') => {
-    const { socket, mic, speaker, tape, result } = live.current
+    const { socket, mic, speaker, tape, result, unfollow } = live.current
     live.current = {}
+    unfollow?.()
     if (socket) {
       socket.onclose = socket.onmessage = null
       socket.close()
@@ -219,6 +220,9 @@ export function useConversation(onFirstAnswer: () => void) {
       const send = (data: ArrayBuffer | string) => {
         if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(data)
       }
+
+      const tell = ({ level, speed }: Settings) => [`level:${level}`, `speed:${speed}`].forEach(send)
+      session.unfollow = follow(tell)
 
       const hear = (block: ArrayBuffer) => {
         if (session.socket?.readyState !== WebSocket.OPEN) return
@@ -251,6 +255,7 @@ export function useConversation(onFirstAnswer: () => void) {
       socket.onopen = () => {
         if (phrase) send(bringBack(phrase))
         if (session.mic) send(session.mic.describe())
+        tell(settings()) // They may have changed while it was connecting.
       }
       socket.onclose = () => stop('The coach is not reachable. Check that the server is still running.')
       socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
@@ -297,7 +302,6 @@ export function useConversation(onFirstAnswer: () => void) {
   const heardBoth = useCallback(() => live.current.socket?.send('heard_both'), [])
   const retake = useCallback(() => live.current.socket?.send('retake'), [])
   const sayIn = useCallback((code: string) => live.current.socket?.send(code), [])
-  const choose = useCallback((setting: keyof Settings, choice: string) => live.current.socket?.send(`${setting}:${choice}`), [])
   const again = useCallback(() => {
     live.current.speaker?.stop()
     live.current.socket?.send('again')
@@ -316,5 +320,5 @@ export function useConversation(onFirstAnswer: () => void) {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, choose, setDeaf, level }
+  return { mode, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, setDeaf, level }
 }

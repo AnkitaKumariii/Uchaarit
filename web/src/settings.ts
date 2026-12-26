@@ -12,6 +12,7 @@ export type Settings = { level: keyof typeof LEVELS; speed: keyof typeof SPEEDS 
 const KEY = 'uchaarit-settings'
 const USUAL: Settings = { level: 'intermediate', speed: 'normal' }
 
+const followers = new Set<(now: Settings) => void>()
 let chosen: Settings | null = null // For when the browser keeps nothing.
 
 export function settings(): Settings {
@@ -25,7 +26,14 @@ export function keep(changes: Partial<Settings>): Settings {
   } catch {
     // It still counts until the page is closed.
   }
+  for (const follower of followers) follower(chosen)
   return chosen
+}
+
+/** Hear about each change, until you call what this returns. */
+export function follow(follower: (now: Settings) => void): () => void {
+  followers.add(follower)
+  return () => void followers.delete(follower)
 }
 
 export function read(): Settings {

@@ -18,7 +18,7 @@ type Props = {
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
 export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, onAgain, onPlaying, onHeardBoth }: Props) {
-  const { fix, first, second, fixed, recalled, selfFixed, advice, small } = answer
+  const { fix, first, second, fixed, recalled, selfFixed, advice } = answer
   if (fixing || (fix === undefined && !advice && !second && !recalled)) return null
 
   return (
@@ -40,7 +40,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, o
           </p>
         </div>
       ) : (
-        fix === null && !recalled && <p>{small ? 'Only a small slip there. You will see it in your report.' : 'Nothing to fix there.'}</p>
+        fix === null && !recalled && <p>{answer.small ? 'Only a small slip there. You will see it in your report.' : 'Nothing to fix there.'}</p>
       )}
       {second && (
         <Takes

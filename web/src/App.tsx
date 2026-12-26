@@ -163,7 +163,7 @@ export default function App() {
           <button onClick={talk.end}>End chat</button>
         </div>
         <div id="settings" popover="auto">
-          <CoachSettings onChange={talk.choose} />
+          <CoachSettings />
           <p className="small">Changes start with the coach's next words.</p>
         </div>
       </header>
