@@ -14,6 +14,7 @@ import {
   together,
   TOPICS,
 } from './reports'
+import { Wordmark } from './Wordmark'
 
 const MOST_BARS = 20
 
@@ -30,7 +31,7 @@ export function Progress({ reports, problem, onOpen, onBack, onDelete }: Props) 
   return (
     <main className="start report">
       <header>
-        <p className="wordmark">Uchaarit</p>
+        <Wordmark />
         <button className="end" onClick={onBack}>
           Back
         </button>

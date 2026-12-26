@@ -6,6 +6,8 @@ export type Help = { title: string; lines: readonly string[] } // Stays on scree
 
 type About = {
   name: string
+  short: string
+  people: readonly string[] // The project has one listener, whom they choose.
   who: string // Who is there, and what happens.
   help: Help
 }
@@ -13,6 +15,8 @@ type About = {
 export const SITUATIONS: Record<Situation, About> = {
   standup: {
     name: 'Daily standup',
+    short: 'Give your update to a small team',
+    people: ['Neha', 'Rohan'],
     who: 'Neha leads a short team meeting. Rohan gives his update first, then you give yours. They will ask you about it.',
     help: {
       title: 'A good update says',
@@ -21,6 +25,8 @@ export const SITUATIONS: Record<Situation, About> = {
   },
   discussion: {
     name: 'Group discussion',
+    short: 'Share your view, and cut in politely',
+    people: ['Dev', 'Rohan', 'Ishita'],
     who: 'Dev gives a topic to you, Rohan and Ishita. They talk to you and to each other, and they go on without you if you stay silent. You can cut in at any time.',
     help: {
       title: 'Ways to come in',
@@ -29,6 +35,8 @@ export const SITUATIONS: Record<Situation, About> = {
   },
   project: {
     name: 'Explain a project',
+    short: 'To a newcomer, an expert or a busy manager',
+    people: [],
     who: 'Pick anything you made or did, at college, at work or at home. Your listener asks questions, tells you what they understood, and then you explain it once more in thirty seconds.',
     help: {
       title: 'Cover these',
@@ -43,6 +51,13 @@ export const LISTENERS = [
   { listener: 'expert', name: 'Dev, an expert in your field' },
   { listener: 'manager', name: 'Neha, a manager with little time' },
 ] as const
+
+/** Everyone but the learner. */
+export function othersIn(mode: string, listener?: Listener): readonly string[] {
+  if (!(mode in SITUATIONS)) return []
+  const chosen = LISTENERS.filter((one) => one.listener === listener).map(({ name }) => name.split(',')[0])
+  return chosen.length ? chosen : SITUATIONS[mode as Situation].people
+}
 
 export type Listener = (typeof LISTENERS)[number]['listener']
 

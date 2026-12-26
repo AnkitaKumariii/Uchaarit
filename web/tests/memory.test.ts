@@ -15,6 +15,7 @@ import {
   sync,
   today,
   unsaved,
+  week,
 } from '../src/memory.ts'
 
 const kept = new Map<string, string>()
@@ -157,7 +158,7 @@ test('once saved, the account decides, so another device can move it on', () => 
   assert.equal(unsaved(), false)
 
   sync({ progress: { phrases: [phrase], streak: 9, lastDay: today() } })
-  assert.deepEqual(progress(), { phrases: [phrase], streak: 9, lastDay: today() })
+  assert.deepEqual(progress(), { phrases: [phrase], streak: 9, lastDay: today(), days: [] })
 })
 
 test('signing out clears the browser, but a visitor keeps their progress', () => {
@@ -183,4 +184,34 @@ test('a more natural way comes back too, but not a fuller answer or a long one',
   remember({ ...natural, better: 'I just slept today.', instead_of: '' }, 'everyday')
   remember({ ...natural, better: 'x'.repeat(101) }, 'everyday')
   assert.deepEqual(progress().phrases.map((p) => [p.said, p.better]), [[natural.instead_of, natural.better]])
+})
+
+test('the week shows the days they talked, a covered day and today', () => {
+  answered()
+  daysLater(2)
+  answered()
+  daysLater(1)
+  assert.deepEqual(week()?.map(({ is }) => is), ['missed', 'missed', 'missed', 'done', 'covered', 'done', 'open'])
+})
+
+test('yesterday is covered while the streak is alive', () => {
+  answered()
+  daysLater(2)
+  assert.deepEqual(week()?.slice(-3).map(({ is }) => is), ['done', 'covered', 'open'])
+})
+
+test('an older memory shows no week until it knows enough days', () => {
+  kept.set('uchaarit-memory', JSON.stringify({ phrases: [], streak: 6, lastDay: today() }))
+  assert.equal(week(), undefined)
+  for (const _ of [1, 2, 3]) {
+    daysLater(1)
+    answered()
+  }
+  assert.equal(week()?.filter(({ is }) => is === 'done').length, 3)
+})
+
+test('signing in joins the days of both', () => {
+  answered()
+  sync({ progress: { phrases: [], streak: 1, lastDay: today() - 1, days: [today() - 1] } })
+  assert.deepEqual(progress().days, [today() - 1, today()])
 })

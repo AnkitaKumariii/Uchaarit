@@ -6,8 +6,9 @@ export function SignedIn({ name, email, onSignOut, onDelete }: Props) {
   const [deleting, setDeleting] = useState(false)
 
   return (
-    <section className="account small" aria-label="Your account">
-      <p title={email}>Signed in as {name}.</p>
+    <details className="account small">
+      <summary>Signed in as {name}</summary>
+      <p>{email}</p>
       {deleting ? (
         <>
           <p>This deletes your account, reports, streak and phrases for good.</p>
@@ -30,6 +31,6 @@ export function SignedIn({ name, email, onSignOut, onDelete }: Props) {
           </button>
         </div>
       )}
-    </section>
+    </details>
   )
 }

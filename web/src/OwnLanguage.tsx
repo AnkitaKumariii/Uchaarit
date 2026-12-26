@@ -12,8 +12,8 @@ export function OwnLanguage({ mine, disabled, onChoose }: Props) {
   return (
     <div className="own-language">
       {mine && (
-        <button className="quiet" disabled={disabled} onClick={() => onChoose(mine)}>
-          Say it in {nameOf(mine)}
+        <button disabled={disabled} onClick={() => onChoose(mine)}>
+          Stuck?<i> Say it in {nameOf(mine)}</i>
         </button>
       )}
       <LanguageSelect

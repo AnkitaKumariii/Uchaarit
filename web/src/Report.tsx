@@ -4,6 +4,7 @@ import { next } from './memory'
 import { dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './reports'
 import { PARTS } from './situations'
 import { partsOf } from './topics'
+import { Wordmark } from './Wordmark'
 
 type Props = {
   report: Made
@@ -24,7 +25,7 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
   return (
     <main className="start report">
       <header>
-        <p className="wordmark">Uchaarit</p>
+        <Wordmark />
         <p className="small">
           {challenge ? challenge.area : kindOf(report)}, {dayOf(report)}
         </p>

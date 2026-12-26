@@ -7,12 +7,14 @@ import { countFreeChallenge, countFreeChat } from './freeChats'
 import { LastAnswer, type TakeName } from './LastAnswer'
 import { myLanguage, nameOf, rememberLanguage } from './languages'
 import { OwnLanguage } from './OwnLanguage'
+import { People } from './People'
 import { Progress } from './Progress'
 import type { Report as Made } from './reports'
 import { Report } from './Report'
 import { Sounds } from './Pronunciation'
 import type { SoundSet } from './sounds'
-import { CoachSettings } from './Settings'
+import { SettingsMenu } from './Settings'
+import { othersIn } from './situations'
 import { Start } from './Start'
 import { Translate } from './Translate'
 import { useReports } from './useReports'
@@ -159,6 +161,7 @@ export default function App() {
       </main>
     )
   const listening = view.turn === 'listening'
+  const others = othersIn(talk.mode, talk.listener)
   const idle = listening && !view.you
   const hearing = view.comparing && playing && latest ? (playing === 'Before' ? latest.first : latest.second) : null
 
@@ -169,19 +172,10 @@ export default function App() {
           {listening ? yourTurn(view) : view.name && view.turn !== 'connecting' ? WITH_OTHERS[view.turn] : STATUS[view.turn]}
         </p>
         <div className="controls">
-          <button popoverTarget="settings" aria-label="Settings">
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M2 6h9m5 0h2M2 14h2m5 0h9" />
-              <circle cx="13.5" cy="6" r="2.5" />
-              <circle cx="6.5" cy="14" r="2.5" />
-            </svg>
-          </button>
+          <SettingsMenu short note="Changes start with the coach's next words." />
           <button onClick={talk.end}>End chat</button>
         </div>
-        <div id="settings" popover="auto">
-          <CoachSettings />
-          <p className="small">Changes start with the coach's next words.</p>
-        </div>
+        {others.length > 0 && <People names={others} turn={listening ? 'You' : view.turn === 'speaking' ? view.name : ''} />}
       </header>
 
       <section className="stage">
@@ -217,6 +211,14 @@ export default function App() {
             view.retaking === 'tapped' && !view.language && <p className="hint">Next time you can also say "let me start again".</p>
           )}
         </div>
+        {view.notice && (
+          <p className="notice" role="alert">
+            {view.notice} {view.you && `Your answer is still here, so press "I'm done" to retry.`}
+          </p>
+        )}
+      </section>
+
+      <div className="dock">
         {view.comparing && idle ? (
           <button className="main" onClick={talk.skip}>
             Keep talking
@@ -226,26 +228,21 @@ export default function App() {
             {view.nudge ? 'Tell me the answer' : view.again ? 'Skip this' : 'Back to English'}
           </button>
         ) : (
-          <div className="actions">
+          <>
             <button onClick={talk.retake} disabled={!view.you || !(listening || view.turn === 'thinking')}>
               Retake
             </button>
             <button className="main" onClick={talk.done} disabled={!listening || !view.you || view.finishing}>
               I'm done
             </button>
-          </div>
+          </>
         )}
         <OwnLanguage
           mine={language}
           disabled={!listening || !!view.again || !!view.language || view.comparing || !!view.nudge}
           onChoose={inLanguage(talk.sayIn)}
         />
-        {view.notice && (
-          <p className="notice" role="alert">
-            {view.notice} {view.you && `Your answer is still here, so press "I'm done" to retry.`}
-          </p>
-        )}
-      </section>
+      </div>
 
       {latest && (
         <LastAnswer

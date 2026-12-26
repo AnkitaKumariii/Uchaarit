@@ -17,8 +17,8 @@ export function SpeakToday({ onChallenge }: { onChallenge: (topic?: Topic) => vo
 
   return (
     <section className="today" aria-label="45-second challenge">
-      <h2>Or speak for 45 seconds{topic && " on today's topic"}</h2>
-      {topic && <p className="question">{topic.text}</p>}
+      <h2>{topic ? "Today's 45-second talk" : 'Speak for 45 seconds'}</h2>
+      {topic && <p>{topic.text}</p>}
       <div>
         {topic && <button onClick={() => onChallenge(topic)}>Take this topic</button>}
         <button className={topic ? 'quiet' : ''} onClick={() => onChallenge()}>

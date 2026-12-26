@@ -130,6 +130,7 @@ class Progress(BaseModel):
     phrases: Annotated[list[SavedPhrase], Field(max_length=20)]
     streak: Count
     lastDay: Count
+    days: Annotated[list[Count], Field(max_length=8)] = []
 
 
 class SignIn(BaseModel):

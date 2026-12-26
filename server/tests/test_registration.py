@@ -25,6 +25,7 @@ PROGRESS = {
     "phrases": [{"said": "I have went", "better": "I went", "aloud": "I went home", "mode": "everyday", "due": 20_812, "recalled": 1}],
     "streak": 4,
     "lastDay": 20_811,
+    "days": [20_810, 20_811],
 }
 
 needs_database = pytest.mark.skipif(not DATABASE, reason="TEST_DATABASE_URL is not set")
