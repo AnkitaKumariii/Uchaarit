@@ -76,7 +76,7 @@ class Settings:
     # what they probably meant and asks if that is right. In our tests, jumbled answers scored 0.39 or less, and clear ones 0.84 or more.
     sense_check: int = 5
     sure_of_sense: float = 0.5
-    sure_of_guess: float = 0.5  # At least this chance that it is what they meant.
+    sure_of_guess: float = 0.7  # At least this chance that it is what they meant. In our tests, fair guesses scored 0.72 or more.
 
     # How sure Prism must be that they got last time's mistake right. In our tests it never praised a wrong answer,
     # but it missed one right answer in six.
