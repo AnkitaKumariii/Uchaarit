@@ -329,17 +329,19 @@ WHOLE_ANSWERS = [
     ),
 ]
 
-# For pronunciation practice: the set, the sentence, what is said instead of it, and the word that should come back.
-# Only the coach's voice says these, so they show if Azure hears a wrong sound, and not how it hears real learners.
+# For pronunciation practice, besides every sentence as it is: the set, the sentence, and one with a wrong sound, with the word
+# that should come back. Only the coach's voice says these, so they don't show how Azure hears real learners.
 PRONOUNCED = [
-    ("v-w", 0, "", None),
-    ("s-sh", 0, "", None),
-    ("long-short", 1, "", None),
-    ("silent", 0, "", None),
-    ("interview", 0, "", None),
-    ("v-w", 1, "Wear a warm west in this weather.", "vest"),
-    ("s-sh", 1, "The sip brings sugar and salt.", "ship"),
+    ("s-sh", 0, "She sent the sirt back to the shop.", "shirt"),
+    ("s-sh", 1, "The ship brings sugar and shalt.", "salt"),
+    ("s-sh", 3, "I am sure the station is shafe.", "safe"),
     ("z-j", 0, "The joo is busy in January.", "zoo"),
+    ("z-j", 2, "These jeans have a broken jip.", "zip"),
+    ("z-j", 4, "The judge gave us a prije.", "prize"),
+    ("f-p", 0, "Please pill in the form.", "fill"),
     ("f-p", 2, "The poto is on my phone.", "photo"),
-    ("together", 1, "My iskool starts in spring.", "school"),
+    ("f-p", 3, "Put the coffee near the pan.", "fan"),
+    ("i-ee", 0, "The sheep was carrying sheep.", "ship"),
+    ("i-ee", 3, "Please seat in this seat.", "sit"),
+    ("i-ee", 4, "Eat a bit of the chizz.", "cheese"),
 ]

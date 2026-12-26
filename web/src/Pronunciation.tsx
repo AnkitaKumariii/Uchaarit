@@ -49,7 +49,7 @@ export function Sounds({ sets, onLeave }: { sets: SoundSet[]; onLeave: () => voi
       <div className="panel">
         <ol className="steps">
           <li>Hear a sentence, then say it.</li>
-          <li>If one word was not clear, you hear it slowly and try again.</li>
+          <li>If one sound turned into another, you hear that word slowly and try again.</li>
           <li>There is no score, and you don't need to change your accent.</li>
           <li>Microsoft Azure checks your recording and does not keep it.</li>
         </ol>
@@ -97,7 +97,8 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
 
   const sentence = set.sentences[number]
   const word = result?.word ?? null
-  const name = word === null ? '' : bare(sentence.text.split(' ')[word])
+  const words = sentence.text.split(' ')
+  const name = word === null ? '' : bare(words[word])
   const recording = stage === 'recording'
   const busy = stage !== 'ready'
 
@@ -137,11 +138,11 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
           ) : !result.heard ? (
             <p>We didn't hear the sentence. Say it a little louder, close to the microphone.</p>
           ) : word === null ? (
-            <p>Every word was clear.</p>
+            <p>{list(sentence.targets.map((place) => `"${bare(words[place])}"`))} came through clearly.</p>
           ) : (
             <>
-              <p>{result.missed ? `We didn't hear "${name}".` : `"${name}" was not clear yet.`} Listen to it, then say the sentence again.</p>
-              {sentence.targets.includes(word) && <p className="hint">{set.tip}</p>}
+              <p>{result.swap ? `In "${name}", we heard ${result.swap.heard} and not ${result.swap.wanted}.` : `We didn't hear "${name}".`} Listen to it, then say the sentence again.</p>
+              <p className="hint">{set.tip}</p>
             </>
           )}
         </div>
@@ -203,7 +204,10 @@ function Page({ onLeave, children }: { onLeave: () => void; children: ReactNode 
   )
 }
 
-/** Two of its words, such as "visited, winter". */
+/** "a", "b" and "c". */
+const list = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+
+/** Two of its words, such as "she, shop". */
 function examples({ sentences: [first] }: SoundSet): string {
   const words = first.text.split(' ')
   return [first.targets[0], first.targets.at(-1)!]

@@ -38,8 +38,8 @@ Skill" track.
   Prepare with key points and useful words, or start right away. The coach stays silent while you speak. Then see whether
   you had a clear point, a reason, an example and an ending, and which key points you covered. Speak on it again and
   compare both takes. There is also a new topic every day, the same for everyone.
-- **Pronunciation practice.** Pick a sound, such as V and W, hear a sentence and say it. If one word was not clear, the coach
-  says it slowly and you try again. There is no score, and nobody has to change their accent. It needs an Azure key.
+- **Pronunciation practice.** Pick two sounds that people swap, such as S and SH, hear a sentence and say it. If you swapped them, the
+  coach says that word slowly and you try again. There is no score, and nobody has to change their accent. It needs an Azure key.
 - **A report after every chat.** It shows your best moment, the mistakes the coach noticed but did not mention, one of
   your answers said better, and how you spoke. For people who are signed in it is saved, the next chats practise the
   mistakes that keep coming back, and a progress page compares you only with your own first chats. There is no score.
@@ -95,7 +95,7 @@ Stuck?    your language ──► Saaras ──► Sarvam Translate ──► Sa
 | Sarvam Translate (`sarvam-translate:v1`) | Turning what you say in your own language into English |
 | Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`), optional | Writing the interview questions, and topics for typed subjects. It gets only the job or the subject. Without it, Sarvam 105B writes them. |
 | Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice, also for the sentences in pronunciation practice |
-| Azure pronunciation assessment, optional | Finding a word that was not clear. It gets the sentence and the recording, and only in that practice. |
+| Azure pronunciation assessment, optional | Hearing that one sound was swapped for another. It gets the sentence and the recording, and only in that practice. |
 
 The fix is found by comparing your answer with its corrected version in code. The model does not get to describe your
 mistake, so it cannot quote one you did not make.
@@ -125,7 +125,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/challenge_session.py` | Runs one challenge: two takes and the report |
 | `server/pronunciation.py` | Pronunciation practice: the voice, the check, and which word to work on |
 | `server/pronunciation_list.py` | Its sentences and tips |
-| `server/azure.py` | Asks Azure how clear each word was |
+| `server/azure.py` | Asks Azure which sounds it heard |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/chat_report.py` | The report after a chat, and what the next chat should practise |
@@ -202,7 +202,8 @@ subjects, or the subject that someone typed.
 This is optional. Without a key, the page does not offer it.
 
 1. In the [Azure portal](https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices), create a **Speech**
-   resource. Choose the region **Central India** and the pricing tier **Free F0**.
+   resource. Choose the pricing tier **Free F0** and the region **Central India**, or the nearest one that your
+   subscription allows.
 2. Open the resource, then **Keys and Endpoint**. Copy **KEY 1** and the **Location/Region**, such as `centralindia`.
 3. On Google Cloud Run, run `bash deploy.sh your-project-id` and paste both when it asks. On Render, add them as
    `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` under **Environment**. On your computer, put them in `.env`, then try them
