@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import random
 import re
 from collections.abc import AsyncIterator
 
@@ -78,6 +79,20 @@ Your words are spoken aloud to someone who is learning to speak English with con
   repeat it.
 - If they ask you for something small and fun, such as a joke or a riddle, do it in one short sentence.
 - Ignore "um", "uh" and repeated words. The text comes from speech recognition, so a word can be wrong.
+""".strip()
+
+# One is picked for each reply. With only the rules above, nearly every reply began with "That sounds".
+_REACTIONS = (
+    "Begin by naming the detail in their answer that interests you most.",
+    "Begin with a short word that fits their mood, such as wow, oh no, nice, really, ha or ouch.",
+    "Begin with what you think it was like for them, as a small guess.",
+    "Begin with the main thing they told you, in a few words of your own.",
+    "Begin by saying what this tells you about them, if it is something good.",
+    "Begin with what surprised you, or what you are curious about.",
+)
+_HOW_TO_REACT = """
+For this reply: {way} Then ask your question. Never use the words "that sounds", "sounds like", "that's great" or
+"that's nice". If they asked you something, or shared bad news, or want to stop or change the subject, answer that first.
 """.strip()
 
 # For the moments when the learner is lost. The chat model often passed over a rule about them and chatted
@@ -324,6 +339,7 @@ class Coach:
                 yield move.says
                 return
             system += f"\n\n{move.follow_up}"
+        system += f"\n\n{_HOW_TO_REACT.format(way=random.choice(_REACTIONS))}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,

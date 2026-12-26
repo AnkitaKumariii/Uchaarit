@@ -3,8 +3,9 @@
 from dataclasses import replace
 
 from server.advice import ADVICE
-from server.fixes import Fix, used
-from server.nudge import Nudge, worth_asking
+from server.coach import I_HEARD
+from server.fixes import CORRECTED, Fix, used
+from server.nudge import ASKS, Nudge, worth_asking
 from server.openings import opening
 from server.tests.test_conversation import DECK, EVERYDAY, SETTINGS, conversation
 
@@ -44,7 +45,7 @@ async def test_they_fix_it_themselves():
         ready = await answer(browser, done)  # The next answer is not stopped.
         await browser.until(after=ready, type="answer", number=2)
         await browser.until(after=ready, type="coach", text=REPLY)
-        assert sarvam.speech[-1].startswith("Small fix: I went to the shop.")
+        assert sarvam.speech[-1].startswith(f"{CORRECTED[1]}: I went to the shop.")
         assert talk_requests(sarvam)[-1] == [EVERYDAY, SAID, REPLY, "I have went to the shop."]
         assert len([m for m in browser.log if m["type"] == "nudge"]) == 1
 
@@ -142,6 +143,24 @@ def test_understands_first_and_second():
     assert choosing.picked("I went") is None
     assert NUDGE.picked("the first one") is None
     assert replace(choosing, number=2).picked("The first one.") is False
+
+
+def test_every_way_to_ask_says_the_mistake_and_never_the_answer():
+    for way in range(len(ASKS)):
+        nudge = replace(NUDGE, way=way)
+        assert "I have went" in nudge.words and "I went" not in nudge.words
+        assert not nudge.words.startswith(I_HEARD)  # The coach would think it had asked what they meant.
+        assert replace(nudge, choosing=True).words.endswith("First: I went. Or second: I have went.")
+        assert nudge.praise().endswith(": I went.") and nudge.tell().endswith(": Yesterday I went to college.")
+    assert len({replace(NUDGE, way=way).words for way in range(len(ASKS))}) == len(ASKS)
+
+
+async def test_the_next_correction_starts_in_another_way():
+    async with conversation([SAID, "I have went to the shop."]) as (browser, sarvam):
+        first = await browser.until(after=await answer(browser), type="answer", number=1)
+        await browser.until(after=await answer(browser, first), type="fix", number=2)
+        await browser.until(after=await browser.until(type="answer", number=2), type="audio_end")
+        assert [line.split(":")[0] for line in sarvam.speech[1:]] == list(CORRECTED[:2])
 
 
 def test_better_words_inside_the_wrong_ones():

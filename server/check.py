@@ -32,6 +32,7 @@ from .own_language import LANGUAGES, Language, translate
 from .questions import write_questions
 from .report import Report
 from .samples import (
+    A_CHAT,
     A_SALES_INTERVIEW,
     ABOUT_THE_COACH,
     ADDED_ANSWERS,
@@ -51,6 +52,7 @@ from .samples import (
     PHRASES,
     PRONOUNCED,
     RANDOM,
+    SAME_OLD,
     SEEN,
     SHORT,
     STAYS,
@@ -134,6 +136,17 @@ async def main(only: str) -> None:
         return score(
             [(not re.search(BRUSHED_OFF, said, re.IGNORECASE), answer, said) for answer, said in zip(RANDOM, replies)]
         )
+
+    async def reacting() -> str:
+        one = Coach(client, settings, "everyday")
+        one.remember("assistant", "What did you do last weekend?")
+        results = []
+        for answer in A_CHAT:
+            said = "".join([piece async for piece in one.reply(answer)])
+            one.remember("user", answer)
+            one.remember("assistant", said)
+            results.append((not re.search(SAME_OLD, said, re.IGNORECASE), answer, said))
+        return score(results)
 
     async def finding_subjects() -> str:
         async def moved(answer: str) -> tuple[bool, str]:
@@ -356,6 +369,7 @@ async def main(only: str) -> None:
         "Is it finished? (Prism)": judging,
         "Does it make sense? (Prism)": understanding,
         "Going along with something random": going_along,
+        "Reacting in different ways": reacting,
         "Staying with a subject, and finding a new one": finding_subjects,
         "Something better to say (105B)": improving,
         "Phrases that are not standard English (105B)": standard,

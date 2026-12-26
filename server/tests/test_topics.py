@@ -8,6 +8,7 @@ import pytest
 from server import topics
 from server.config import Settings
 from server.interview import ROLES
+from server.openings import Deck
 from server.tests.fake_sarvam import TOPIC
 from server.topic_list import EASY, HARD, MEDIUM, TOPICS
 from server.topics import LISTED, NotAnArea, of_the_day, pick, read, write
@@ -34,19 +35,24 @@ def sarvam(*says: str | Exception, area: float | Exception = 0.95):
 
 def test_the_list_is_complete():
     assert set(TOPICS) == {"general", *ROLES} - {"any"}
-    assert len(LISTED) > 100 and len({t.text for t in LISTED.values()}) == len(LISTED)
+    assert len(LISTED) > 400 and len({t.text for t in LISTED.values()}) == len(LISTED)
     for levels in TOPICS.values():
         assert list(levels) == [EASY, MEDIUM, HARD]
         for found in levels.values():
-            assert len(found) >= 3
+            assert len(found) >= 8
             for text, points, words in found:
                 assert len(text.split()) <= 16 and len(points) == len(words) == 3
                 assert all(word.count(": ") == 1 for word in words)
 
 
 def test_a_new_topic_is_never_the_one_they_just_saw():
-    seen = pick("sales", EASY).text
-    assert all(pick("sales", EASY, seen).text != seen for _ in range(50))
+    seen = pick("sales", EASY, Deck(3, 0)).text
+    assert pick("sales", EASY, Deck(3, 0), besides=seen).text != seen
+
+
+def test_every_topic_has_its_turn_before_one_comes_back():
+    topics = TOPICS["sales"][EASY]
+    assert len({pick("sales", EASY, Deck(3, used)).text for used in range(len(topics))}) == len(topics)
 
 
 def test_every_everyday_topic_has_its_day():
