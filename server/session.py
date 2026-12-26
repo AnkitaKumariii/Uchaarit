@@ -90,7 +90,7 @@ class Session:
         phrase: Phrase | None = None,
         first: FirstQuestion | None = None,
         on_first_answer: Callable[[], Awaitable[None]] | None = None,
-        practice: str = "",
+        about: str = "",
         keep_report: Callable[[Report], Awaitable[bool]] | None = None,
         interview: Interview | None = None,
         keyterms: str | None = None,
@@ -101,7 +101,7 @@ class Session:
         self._interview = interview  # None unless they picked a job.
         self._keyterms = keyterms  # See keyterms.py.
         self._role = interview.role.name if interview and interview.role is not ROLES["any"] else ""  # For the report.
-        about = join(first.about if first else "", practice)
+        about = join(first.about if first else "", about)
         self._coach = Coach(client, settings, mode, first.opening if first else opening, about, interview)
         self._turns = TurnTaker(
             settings.patience,

@@ -15,6 +15,7 @@ from server.coach import I_HEARD, Coach
 from server.config import Patience, Settings
 from server.limits import BUSY, USED_UP, Limits
 from server.main import create_app
+from server.openings import Deck, opening
 from server.tests.fake_sarvam import create_fake
 
 SETTINGS = Settings(
@@ -22,6 +23,8 @@ SETTINGS = Settings(
     silence_ms=200,
     patience=Patience(breath=0.1, wait_if_unsure=0.3, wait_if_unfinished=2.0, wait_if_broken_off=2.0, hint_mid_answer=0.3, hint_before_answer=5),
 )
+DECK = Deck(shuffle=5, used=3)
+EVERYDAY = opening("everyday", DECK)  # What the coach says first in these tests.
 QUIET = bytes(3200)
 LOUD = (b"\x00\x20" * 1600)
 
@@ -106,7 +109,8 @@ async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail
         )
         async with serve(create_app(client, settings, limits, people)) as port:
             host = f"127.0.0.1:{port}"
-            asked = "?phrase" if phrase else f"?first={first}" if first else f"?role={role}" if role else ""
+            asked = f"?deck={DECK.shuffle}.{DECK.used}"
+            asked += "&phrase" if phrase else f"&first={first}" if first else f"&role={role}" if role else ""
             address = f"ws://{host}/talk/{mode}{asked}"
             headers = {"Cookie": cookie} if cookie else None
             async with websockets.connect(address, origin=f"http://{host}", additional_headers=headers) as socket:
@@ -124,7 +128,7 @@ async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail
 async def test_a_full_turn():
     async with conversation(["Yesterday I have went to college."]) as (browser, sarvam):
         ready = await browser.until(type="state", state="listening")
-        assert browser.log[await browser.until(type="coach")]["text"].startswith("Hi, I'm your English coach")
+        assert browser.log[await browser.until(type="coach")]["text"] == EVERYDAY
         assert browser.audio == 24_000 * 2 * 0.5
 
         await browser.speak()
@@ -189,7 +193,7 @@ async def test_second_take_is_compared_and_the_conversation_goes_on():
         await browser.until(type="fix")
         await browser.socket.send("again")  # The coach is still talking, and must stop.
         again = await browser.until(type="again")
-        assert browser.log[again]["question"].startswith("Hi, I'm your English coach")
+        assert browser.log[again]["question"] == EVERYDAY
         await browser.until(after=again, type="state", state="listening")
 
         await browser.speak()
@@ -205,7 +209,7 @@ async def test_second_take_is_compared_and_the_conversation_goes_on():
         await browser.until(after=ready, type="answer", number=2)
         talk = [c for c in sarvam.chats if c.get("stream")][-1]["messages"]
         assert [m["content"] for m in talk[1:]] == [
-            "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
+            EVERYDAY,
             "Yesterday I have went to college.",
             "That sounds fun. What did you do there?",
             "I met my friends.",

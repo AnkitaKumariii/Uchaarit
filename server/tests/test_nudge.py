@@ -3,10 +3,10 @@
 from dataclasses import replace
 
 from server.advice import ADVICE
-from server.coach import OPENINGS
 from server.fixes import Fix, used
 from server.nudge import Nudge, worth_asking
-from server.tests.test_conversation import SETTINGS, conversation
+from server.openings import opening
+from server.tests.test_conversation import DECK, EVERYDAY, SETTINGS, conversation
 
 ASKING = replace(SETTINGS, ask_first=True)
 FIX = Fix("I have went", "I went", aloud="Yesterday I went to college")
@@ -40,13 +40,13 @@ async def test_they_fix_it_themselves():
         await browser.until(after=done, type="coach", text=REPLY)
         assert sarvam.speech[-1] == f"That's it: I went. {REPLY}"
         # The conversation carries on from the answer, as if there had been no detour.
-        assert talk_requests(sarvam)[-1] == [OPENINGS["everyday"], SAID]
+        assert talk_requests(sarvam)[-1] == [EVERYDAY, SAID]
 
         ready = await answer(browser, done)  # The next answer is not stopped.
         await browser.until(after=ready, type="answer", number=2)
         await browser.until(after=ready, type="coach", text=REPLY)
         assert sarvam.speech[-1].startswith("Small fix: I went to the shop.")
-        assert talk_requests(sarvam)[-1] == [OPENINGS["everyday"], SAID, REPLY, "I have went to the shop."]
+        assert talk_requests(sarvam)[-1] == [EVERYDAY, SAID, REPLY, "I have went to the shop."]
         assert len([m for m in browser.log if m["type"] == "nudge"]) == 1
 
 
@@ -111,8 +111,7 @@ async def test_talking_about_something_new_is_the_next_answer():
         await browser.until(after=asked, type="answer", number=2)
         await browser.until(after=asked, type="coach", text=REPLY)
         assert sarvam.speech[-1].startswith("The better way is")
-        opening = OPENINGS["everyday"]
-        assert talk_requests(sarvam)[-1] == [opening, SAID, opening, new]
+        assert talk_requests(sarvam)[-1] == [EVERYDAY, SAID, EVERYDAY, new]
 
 
 async def test_carrying_on_over_the_question():
@@ -125,7 +124,7 @@ async def test_carrying_on_over_the_question():
         await browser.speak()
         await browser.until(type="interrupted", number=1)
         await browser.until(type="answer", number=1, after=await browser.until(type="interrupted"))
-        assert talk_requests(sarvam)[-1][0] == OPENINGS["everyday"] and len(talk_requests(sarvam)[-1]) == 2
+        assert talk_requests(sarvam)[-1][0] == EVERYDAY and len(talk_requests(sarvam)[-1]) == 2
 
 
 async def test_an_interview_answer_without_their_own_part():
@@ -138,7 +137,7 @@ async def test_an_interview_answer_without_their_own_part():
         followed = await browser.until(after=asked, type="answer", number=2)
         await browser.until(after=followed, type="coach", text=REPLY)
         assert sarvam.speech[-1] == f"{advice.praise} {REPLY}"
-        assert talk_requests(sarvam)[-1] == [OPENINGS["interview"], script[0], advice.asks, script[1]]
+        assert talk_requests(sarvam)[-1] == [opening("interview", DECK), script[0], advice.asks, script[1]]
         assert not [m for m in browser.log if m["type"] == "fix" and m["number"] == 1]  # One thing at a time.
 
         await answer(browser, followed)

@@ -9,6 +9,16 @@ from dataclasses import dataclass
 
 from .fixes import tidy
 
+WELCOMES = (
+    "Welcome back. Last time we practised: {phrase}.",
+    "Good to hear you again. This one is worth keeping: {phrase}.",
+    "Hello again. Here is one from last time: {phrase}.",
+    "Hi, welcome back. Let's use this one again: {phrase}.",
+    "Nice to have you back. You learned to say: {phrase}.",
+    "Hey, you're back! Let's see if this one stayed with you: {phrase}.",
+    "Hello! Before anything new, one from last time: {phrase}.",
+)
+
 LONGEST = 100  # Letters. A page sends the phrase, so it could be anything.
 LONGEST_ALOUD = 10  # Words. A longer sentence is too much before a question.
 
@@ -62,10 +72,11 @@ class Phrase:
     said: str
     better: str
     aloud: str  # The better words in their sentence.
+    hello: str = WELCOMES[0]
 
     def welcome(self, question: str) -> str:
         phrase = self.aloud if 0 < len(self.aloud.split()) <= LONGEST_ALOUD else self.better
-        return f"Welcome back. Last time we practised: {phrase}. {question}"
+        return f"{self.hello.format(phrase=phrase)} {question}"
 
 
 def read_phrase(message: str) -> Phrase | None:

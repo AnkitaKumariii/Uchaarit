@@ -13,6 +13,8 @@ Skill" track.
 - **Everyday chat or a job interview**, by voice, in the browser.
 - **A mock interview for your job.** Pick one of nine jobs, or any job. While you introduce yourself, the coach gets fresh
   questions for it. It asks them, follows up on what you say, and tells you when it is the last one.
+- **It rarely starts the same way.** The coach picks from more than 200 questions, and each browser hears the others first
+  before one comes back.
 - **It waits.** If you stop partway through a thought, it holds back and offers a few words to carry on with. If you
   start again as it replies, it stops and adds your new words to the same answer.
 - **You can retake an answer.** If you hear yourself go wrong, press "Retake" or say "let me start again". What you said so
