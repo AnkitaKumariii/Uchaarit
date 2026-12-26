@@ -1,3 +1,4 @@
+import { SITUATIONS } from './situations.ts'
 import type { Part } from './topics'
 import type { Mode } from './useConversation'
 
@@ -50,6 +51,7 @@ export type Report = {
     second: ChallengeTake | null
     best_sentence: string
   } | null
+  situation?: { about: string; parts: { name: string; there: boolean }[] } | null // Practised with other people.
 }
 
 export const TOPICS: Record<Topic, string> = {
@@ -78,6 +80,7 @@ export const MEASURES: Measure[] = [
 export function kindOf({ mode, role, challenge }: Report): string {
   if (challenge) return `45 seconds: ${challenge.topic}`
   if (role) return `Interview: ${role}`
+  if (mode in SITUATIONS) return SITUATIONS[mode as keyof typeof SITUATIONS].name
   return mode === 'interview' ? 'Job interview' : 'Everyday chat'
 }
 

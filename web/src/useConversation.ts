@@ -4,11 +4,14 @@ import { nextCard } from './deck'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import type { Report } from './reports'
 import type { Role } from './roles'
+import type { Help, Listener } from './situations'
 import { Tape } from './tape'
 import type { Goal } from './Welcome'
 
-export type Mode = 'everyday' | 'interview'
-export type Options = { phrase?: Phrase; goal?: Goal; role?: Role }
+export type Talk = 'everyday' | 'interview' // Alone with the coach.
+export type Situation = 'standup' | 'discussion' | 'project' // With other people. See situations.ts.
+export type Mode = Talk | Situation
+export type Options = { phrase?: Phrase; goal?: Goal; role?: Role; listener?: Listener; help?: Help }
 export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'reporting'
 
 // said is null when nothing was wrong, and better is a fuller way to say the whole answer.
@@ -42,7 +45,9 @@ type ServerTake = Omit<Take, 'audio'> & { clip: { start: number; end: number } |
 
 type Message<T> =
   | { type: 'state'; state: Turn }
-  | { type: 'coach' | 'you' | 'hint' | 'notice'; text: string }
+  | { type: 'coach'; text: string; name: string } // The name of someone else who is talking, if it is not the coach.
+  | { type: 'scene'; about: string }
+  | { type: 'you' | 'hint' | 'notice'; text: string }
   | { type: 'answer'; number: number; take: T; reply_seconds: number | null }
   | { type: 'fix'; number: number; fix: Fix | null }
   | { type: 'recalled'; number: number }
@@ -63,6 +68,8 @@ type Message<T> =
 export type View = {
   turn: Turn
   coach: string
+  name: string // Who said that, when other people take part.
+  about: string // The topic of a group discussion.
   you: string
   hint: string
   notice: string
@@ -79,6 +86,8 @@ export type View = {
 const START: View = {
   turn: 'connecting',
   coach: '',
+  name: '',
+  about: '',
   you: '',
   hint: '',
   notice: '',
@@ -102,7 +111,9 @@ function update(view: View, message: Message<Take>): View {
         ? { ...view, turn: message.state }
         : { ...view, turn: message.state, hint: '', retaking: null }
     case 'coach':
-      return { ...view, coach: message.text, notice: '' }
+      return { ...view, coach: message.text, name: message.name, notice: '' }
+    case 'scene':
+      return { ...view, about: message.about }
     case 'you':
       return { ...view, you: message.text, hint: '', notice: '', retaking: message.text ? null : view.retaking }
     case 'retake':
@@ -133,7 +144,7 @@ function update(view: View, message: Message<Take>): View {
       return { ...view, again: message.question, comparing: false, you: '', hint: '', notice: '', said: '' }
     case 'own_language': {
       const { language, question: coach } = message
-      return { ...view, language, coach, you: '', hint: '', notice: '', said: '' }
+      return { ...view, language, coach, name: '', you: '', hint: '', notice: '', said: '' }
     }
     case 'sentence':
       return { ...view, said: message.said }
@@ -184,6 +195,7 @@ const LATER = 2 // Days. A mistake the coach did not mention comes back after th
 export function useConversation(onFirstAnswer: () => void) {
   const [mode, setMode] = useState<Mode | null>(null)
   const [view, setView] = useState(START)
+  const [help, setHelp] = useState<Help>()
   const [ending, setEnding] = useState('')
   const [result, setResult] = useState<Result | null>(null)
   const live = useRef<Live>({})
@@ -204,7 +216,10 @@ export function useConversation(onFirstAnswer: () => void) {
   }, [])
 
   const start = useCallback(
-    async (chosen: Mode, { phrase = due(), goal, role }: Options = {}) => {
+    async (chosen: Mode, { phrase, goal, role, listener, help }: Options = {}) => {
+      const alone = chosen === 'everyday' || chosen === 'interview'
+      if (alone) phrase ??= due() // With other people, the coach does not choose the questions.
+      const kind: Talk = alone ? chosen : 'everyday' // The chat in which their mistakes come back.
       const speaker = new Speaker()
       const tape = new Tape()
       const session: Live = { speaker, tape }
@@ -213,6 +228,7 @@ export function useConversation(onFirstAnswer: () => void) {
       setEnding('')
       setResult(null)
       setMode(chosen)
+      setHelp(help)
 
       const send = (data: ArrayBuffer | string) => {
         if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(data)
@@ -243,6 +259,7 @@ export function useConversation(onFirstAnswer: () => void) {
       if (phrase) asked.set('phrase', '')
       else if (goal) asked.set('first', goal)
       if (role) asked.set('role', role)
+      if (listener) asked.set('listener', listener)
       const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}?${asked}`)
       session.socket = socket
       socket.binaryType = 'arraybuffer'
@@ -257,7 +274,7 @@ export function useConversation(onFirstAnswer: () => void) {
         if (message.type === 'ended') stop(message.message)
         else if (message.type === 'report') {
           session.result = message
-          for (const mistake of message.report.mistakes) if (!mistake.mentioned) remember(mistake, chosen, LATER)
+          for (const mistake of message.report.mistakes) if (!mistake.mentioned) remember(mistake, kind, LATER)
         } else if (message.type === 'audio_end') speaker.whenFinished(() => send('playback_ended'))
         else {
           if (message.type === 'state' && message.state === 'reporting') {
@@ -273,7 +290,7 @@ export function useConversation(onFirstAnswer: () => void) {
             if (!session.answered) onFirstAnswer()
             session.answered = true
           }
-          if (message.type === 'fix' && message.fix) remember(message.fix, chosen)
+          if (message.type === 'fix' && message.fix) remember(message.fix, kind)
           if (message.type === 'recalled' && phrase) recalled(phrase)
           // Cut the tape here and not in update, which React may run twice.
           const ready = 'take' in message ? { ...message, take: keep(message.take) } : message
@@ -313,5 +330,5 @@ export function useConversation(onFirstAnswer: () => void) {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, setDeaf, level }
+  return { mode, help, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, setDeaf, level }
 }

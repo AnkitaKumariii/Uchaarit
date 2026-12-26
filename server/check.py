@@ -35,6 +35,7 @@ from .questions import write_questions
 from .report import Report
 from .samples import (
     A_SALES_INTERVIEW,
+    ABOUT_A_PROJECT,
     ABOUT_THE_COACH,
     ADDED_ANSWERS,
     ALSO_NOT,
@@ -42,6 +43,8 @@ from .samples import (
     BRUSHED_OFF,
     CLEAR,
     FALSE_REASONS,
+    IN_A_DISCUSSION,
+    IN_A_STANDUP,
     INTERVIEW_ANSWERS,
     JUMBLED,
     LAST_TIME,
@@ -55,6 +58,7 @@ from .samples import (
     PRONOUNCED,
     RANDOM,
     REASONS,
+    SCENE_PARTS,
     SEEN,
     SHORT,
     STAYS,
@@ -64,6 +68,8 @@ from .samples import (
     TYPED,
     WHOLE_ANSWERS,
 )
+from .scene import LISTENERS, SCENES, Line, exchanges, remembered, scene_for, transcript
+from .scene_session import WHAT_WENT_WELL
 from .session import describe
 from .sound import to_16k
 from .topic_list import EASY, HARD, MEDIUM
@@ -299,6 +305,52 @@ async def main(only: str) -> None:
                 return "\n      ".join(lines)
         raise RuntimeError("\n      ".join(["it did not come to an end", *lines]))
 
+    async def situations() -> str:
+        """In writing, from start to end. Read them: do the others fit what the learner said?"""
+        async def play(mode: str, answers: list[str], listener: str = "") -> str:
+            scene = scene_for(mode, Deck(), settings.last_question_at, listener)
+            scene.begin(settings.max_session_seconds)
+            one = Coach(client, settings, mode, setting=scene.setting)
+            lines, slowest = [], 0.0
+
+            def speaks(line: Line) -> None:
+                one.remember(**{"text" if k == "content" else k: v for k, v in remembered(line).items()})
+                lines.append(f"{line.who.name}: {line.text}")
+
+            for line in scene.opening:
+                speaks(line)
+            for answer in answers:
+                one.remember("user", answer)
+                lines.append(f"      Learner: {answer}")
+                started = time.monotonic()
+                async for line in scene.next_lines(one, one.history):
+                    slowest = max(slowest, time.monotonic() - started)
+                    speaks(line)
+                    started = time.monotonic()
+                    if line.text == scene.over:
+                        best = await one.line(WHAT_WENT_WELL.format(setting=scene.setting), transcript(one.history), "Coach")
+                        lines += [f"Coach: {best or '(nothing)'}", f"parts: {await scene.done(one, one.history)}"]
+                        return "\n            ".join([f"{mode} {scene.about}, slowest line {slowest:.1f}s", *lines])
+            raise RuntimeError("\n            ".join([f"{mode} did not come to an end", *lines]))
+
+        plays = [play("standup", IN_A_STANDUP * 2), play("discussion", IN_A_DISCUSSION)]
+        plays += [play("project", ABOUT_A_PROJECT, listener) for listener in LISTENERS]
+        return "\n      ".join([await one for one in plays])  # One at a time, to stay under Sarvam's limit.
+
+    async def scene_parts() -> str:
+        async def found(mode: str, asked: str, answer: str) -> dict[str, float]:
+            history = [{"role": "assistant", "content": asked, "name": "Rohan"}, {"role": "user", "content": answer}]
+            return await coach.chances({"conversation": exchanges(history)}, SCENES[mode].parts)
+
+        chances = await asyncio.gather(*(found(*sample[:3]) for sample in SCENE_PARTS))
+        return score(
+            [
+                ((chance >= settings.sure_it_is_there) == (part in there), f"{part}: {answer}", f"{chance:.2f}, should be {'there' if part in there else 'missing'}")
+                for (_, _, answer, there), got in zip(SCENE_PARTS, chances)
+                for part, chance in got.items()
+            ]
+        )
+
     async def explaining() -> str:
         mistakes = [Mistake(said=said, better=better, aloud=better, mentioned=True, fixed=False) for said, better, _ in MISTAKE_KINDS]
         found = await coach.explain_all(mistakes)
@@ -418,6 +470,8 @@ async def main(only: str) -> None:
         "Pronunciation: which sound was swapped? (Bulbul, Azure)": pronouncing,
         "Interview questions (Gemini or 105B)": interviewing,
         "A short interview, from start to end": whole_interview,
+        "Situations: what the learner covered (Prism)": scene_parts,
+        "Situations: standup, discussion and project, from start to end": situations,
     }
     report = Report("check")
     for name, check in checks.items():

@@ -28,6 +28,8 @@ from .limits import Limits, Refused, from_environment
 from .openings import Deck, new_subjects, opening, read_deck
 from .questions import write_questions
 from .registration import DAY_DONE, Registration, same_site
+from .scene import SCENES, scene_for
+from .scene_session import SceneSession
 from .session import Session
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,7 +54,7 @@ def create_app(
     @app.websocket("/talk/{mode}")
     async def talk(browser: WebSocket, mode: str) -> None:
         # Other websites must not be able to open a session with your key.
-        if not same_site(browser) or mode not in OPENINGS:
+        if not same_site(browser) or mode not in {*OPENINGS, *SCENES}:
             await browser.close(code=1008)
             return
         await browser.accept()
@@ -64,6 +66,14 @@ def create_app(
                 raise Refused(DAY_DONE)
             async with limits.chat(settings.max_session_seconds) as seconds:
                 deck = read_deck(browser.query_params.get("deck", ""))
+                if mode in SCENES:
+                    timed = replace(settings, max_session_seconds=seconds)
+                    scene = scene_for(mode, deck, timed.last_question_at, browser.query_params.get("listener", ""))
+                    terms = keyterms(account.name if account else "")
+                    await SceneSession(
+                        browser, client, timed, scene, on_first_answer=count, keep_report=keep_report, keyterms=terms
+                    ).run()
+                    return
                 phrase = await phrase_from(browser, deck)
                 first = first_question(browser.query_params.get("first", ""), deck)
                 subjects = new_subjects(deck) if mode == "everyday" else ""

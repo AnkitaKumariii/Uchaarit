@@ -377,3 +377,41 @@ PRONOUNCED = [
     ("i-ee", 3, "Please seat in this seat.", "sit"),
     ("i-ee", 4, "Eat a bit of the chizz.", "cheese"),
 ]
+
+# For each situation in scene.py: what a learner says, in order.
+IN_A_STANDUP = [
+    "Yesterday I have completed the login page and I checked it on two phones.",
+    "Today I am making the sign up page. The design is not ready, so I am waiting for it.",
+    "Maybe on Thursday you can use it.",
+    "I would tell to Neha, and I would say what is ready and what is not.",
+]
+IN_A_DISCUSSION = [
+    "I agree with this, because every person is different and they know what is good for them.",
+    "But that can be a problem for people who don't have money. My cousin had that problem.",
+    "I think we can do both. First we try it for some months, then we decide.",
+    "Yes, I agree with your point, but people need some help at the start.",
+    "It depends on the person. Some people are very lazy also.",
+    "So some of us said it gives freedom and some said it is risky. I still think it is good, if there is help.",
+]
+ABOUT_A_PROJECT = [
+    "I made an app which finds blood donors near a hospital. It is for families who need blood quickly.",
+    "It keeps a list of donors with their blood group, and it sends a message to the nearest ones.",
+    "I did the backend, and my two friends did the screens.",
+    "We used a geohash for finding the nearest people, because checking every donor was slow.",
+    "Yes that is right, but also we tested it with thirty people in our college.",
+    "We made an app for finding blood donors. I built the backend. It messages the nearest donors, and thirty people tested it.",
+]
+# For Prism: the situation, one answer after its question, and the parts that the answer has.
+SCENE_PARTS = [
+    ("standup", "Your turn. What did you finish, what's next, and what is in your way?", "Yesterday I finished the report.", {"finished"}),
+    ("standup", "Over to you.", "I fixed two bugs, today I am testing them, and nothing is stopping me.", {"finished", "next", "in_the_way"}),
+    ("standup", "Over to you.", "Today I will call the supplier, but he is not picking up my calls.", {"next", "in_the_way"}),
+    ("standup", "What could get in your way?", "No, nothing.", {"in_the_way"}),
+    ("discussion", "I think exams help students to learn.", "I don't agree with you, exams only test memory. My brother forgot everything after a week.", {"side", "reason", "answered"}),
+    ("discussion", "Anyone can start.", "I agree with the topic.", {"side"}),
+    ("discussion", "Anyone can start.", "Phones should be banned, because students play games in the class.", {"side", "reason"}),
+    ("project", "What is your project?", "It is a website for selling old books, so that students can save money.", {"purpose"}),
+    ("project", "What is your project?", "We made a robot.", set()),
+    ("project", "How did it turn out in the end?", "I wrote the code for the sensor, and in the end it worked and we won second prize.", {"own_part", "result"}),
+    ("project", "How does it work, step by step?", "First the camera takes a photo, then the program looks for the number plate, and then it opens the gate.", {"how"}),
+]

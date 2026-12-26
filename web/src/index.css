@@ -272,6 +272,34 @@ nav {
   padding: 0.7rem 1.2rem;
 }
 
+.briefing {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 34rem;
+}
+
+.briefing > .quiet {
+  justify-self: start;
+}
+
+h3 {
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.helping {
+  color: var(--soft);
+}
+
+.helping ul {
+  list-style: none;
+  padding: 0;
+}
+
+.helping li {
+  color: var(--ink);
+}
+
 .ready,
 .invite div,
 .account div {
@@ -443,6 +471,19 @@ nav {
   font-size: clamp(1.8rem, 4.4vw, 2.9rem);
   line-height: 1.14;
   text-wrap: balance;
+}
+
+.about {
+  color: var(--soft);
+  text-wrap: balance;
+}
+
+.speaker {
+  font-family: var(--sans);
+  font-size: 1.05rem;
+  letter-spacing: 0;
+  color: var(--blue);
+  margin-bottom: 0.6rem;
 }
 
 .said {

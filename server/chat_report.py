@@ -155,9 +155,23 @@ class Challenge(BaseModel):
     best_sentence: Text = ""  # Their own words.
 
 
+class Part(BaseModel):
+    """One thing that a good answer has in this situation, such as what is in the way at a standup."""
+
+    name: Annotated[str, Field(max_length=30)]
+    there: bool
+
+
+class Situation(BaseModel):
+    """What was practised with other people. See scene.py."""
+
+    about: Text  # The topic of a group discussion.
+    parts: Annotated[list[Part], Field(max_length=8)]  # Empty if they could not be checked.
+
+
 class Report(BaseModel):
     made: AwareDatetime
-    mode: Literal["everyday", "interview", "challenge"]
+    mode: Literal["everyday", "interview", "challenge", "standup", "discussion", "project"]
     role: Annotated[str, Field(max_length=100)] = ""  # The job, in a mock interview.
     answers: Count
     speech: Speech | None
@@ -167,6 +181,7 @@ class Report(BaseModel):
     advice: Annotated[list[Advice], Field(max_length=20)] = []
     recalled: Text = ""  # The phrase from an earlier chat that they got right.
     challenge: Challenge | None = None  # Only after the 45-second challenge.
+    situation: Situation | None = None
 
 
 def asked_in(coach_words: str) -> str:

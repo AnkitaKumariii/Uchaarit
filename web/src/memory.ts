@@ -1,4 +1,4 @@
-import type { Fix, Mode } from './useConversation'
+import type { Fix, Talk } from './useConversation'
 
 /** What this browser remembers between chats: mistakes that were put right, and the streak.
  *  For someone who is signed in, account.ts keeps it in step with their account. */
@@ -7,7 +7,7 @@ export type Phrase = {
   said: string
   better: string
   aloud: string
-  mode: Mode // The kind of chat it came from.
+  mode: Talk // The kind of chat it came from.
   due: number // The day it comes back. Days are whole numbers, by the learner's own calendar.
   recalled: number // How many times they got it right on a later day.
 }
@@ -123,7 +123,7 @@ export function bringBack({ said, better, aloud }: Phrase): string {
 const same = (a: { better: string }, b: { better: string }) => a.better.toLowerCase() === b.better.toLowerCase()
 
 /** Keep a mistake for tomorrow. A fuller way to say a short answer is not a mistake, so it does not come back. */
-export function remember({ said, better, aloud }: Pick<Fix, 'said' | 'better' | 'aloud'>, mode: Mode, days = 1) {
+export function remember({ said, better, aloud }: Pick<Fix, 'said' | 'better' | 'aloud'>, mode: Talk, days = 1) {
   if (!said) return
   const phrase = { said, better, aloud, mode, due: today() + days, recalled: 0 }
   save({ phrases: [...load().phrases.filter((p) => !same(p, phrase)), phrase].slice(-MOST_PHRASES) })

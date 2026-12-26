@@ -123,6 +123,8 @@ I_HEARD = "I heard: "
 _BRUSH_OFF = re.compile(r"\bI (didn't|did not) (quite |really )?(catch|get|understand|hear)\b", re.IGNORECASE)
 SAY_THE_WORD = "Sorry, I don't catch single letters well. Could you say the whole word?"
 WAIT_FOR_QUESTION = 4  # Seconds. After this, the usual opening is better than more silence.
+WAIT_FOR_LINE = 5  # Seconds. After this, someone in a situation says something that is always ready.
+LONGEST_LINE = 45  # Words. Anything longer is a speech.
 LONGEST_LOST = 8  # Words. A longer answer says more than that they are lost.
 
 _ROLES = {
@@ -270,16 +272,23 @@ class Coach:
         opening: str = "",
         about: str = "",
         interview: Interview | None = None,
+        setting: str = "",
     ):
+        """With a setting, the mode is one of the situations in scene.py, and other people do the talking."""
         self._client = client
         self._settings = settings
-        self._setting = _SETTINGS[mode]
+        self._setting = setting or _SETTINGS[mode]
         about = " ".join(filter(None, (about, interview and interview.about)))
-        self._system = f"{_ROLES[mode]} {about}".strip() + f"\n\n{_SHARED_RULES}"
+        self._system = f"{_ROLES.get(mode, _ROLES['everyday'])} {about}".strip() + f"\n\n{_SHARED_RULES}"
         self._interview = interview
         self._mode = mode
         self._history: list[dict] = []
         self.opening = opening or OPENINGS[mode]
+
+    @property
+    def history(self) -> list[dict]:
+        """All that was said. In a situation, the others' words also have a name."""
+        return list(self._history)
 
     @property
     def last_question(self) -> str:
@@ -336,21 +345,45 @@ class Coach:
         while self._history and self._history.pop()["role"] != "user":
             pass
 
-    def remember(self, role: str, text: str) -> None:
-        self._history.append({"role": role, "content": text})
+    def remember(self, role: str, text: str, name: str = "") -> None:
+        self._history.append({"role": role, "content": text} | ({"name": name} if name else {}))
+
+    async def help(self, answer: str) -> str:
+        """What to say when they are lost, or their words were not clear. Empty for a usual answer."""
+        if helping := self._help_if_lost(answer):
+            instructions, question = helping
+            return await self._think(instructions, f"{self._setting}\nQuestion: {question}", max_tokens=100)
+        if spelled_out(self.last_question, answer):
+            return SAY_THE_WORD
+        asked_already = self.last_question.startswith(I_HEARD)  # Once is enough. After that, go along with it.
+        if not asked_already and not await self.makes_sense(answer):
+            return f"{I_HEARD}{without_fillers(answer).rstrip(' .?!')}. What do you mean by that?"
+        return ""
+
+    async def line(self, instructions: str, so_far: str, name: str) -> str:
+        """What someone in a situation says next. Empty if the model failed, was cut off or wrote a speech."""
+        try:
+            text = await asyncio.wait_for(self._think(instructions, so_far, max_tokens=120), WAIT_FOR_LINE)
+        except Exception as error:
+            log.warning("No line for %s (%s).", name, type(error).__name__)
+            return ""
+        text = re.sub(rf"^{name}:\s*", "", text.split("\n")[0].replace("*", "")).strip(' "')
+        return text if text.endswith((".", "?", "!")) and len(text.split()) <= LONGEST_LINE else ""
+
+    async def chances(self, state: dict, questions: dict[str, tuple[str, str, str]]) -> dict[str, float]:
+        """How sure Prism is of each part of a situation. See scene.py."""
+        found = await self._judge(state, **questions)
+        note("PARTS", ", ".join(f"{part}: {chance:.2f}" for part, chance in found.items()))
+        return found
+
+    @property
+    def sure_it_is_there(self) -> float:
+        return self._settings.sure_it_is_there
 
     async def reply(self, answer: str) -> AsyncIterator[str]:
         """Stream the coach's next words."""
-        if helping := self._help_if_lost(answer):
-            instructions, question = helping
-            yield await self._think(instructions, f"{self._setting}\nQuestion: {question}", max_tokens=100)
-            return
-        if spelled_out(self.last_question, answer):
-            yield SAY_THE_WORD
-            return
-        asked_already = self.last_question.startswith(I_HEARD)  # Once is enough. After that, go along with it.
-        if not asked_already and not await self.makes_sense(answer):
-            yield f"{I_HEARD}{without_fillers(answer).rstrip(' .?!')}. What do you mean by that?"
+        if help := await self.help(answer):
+            yield help
             return
         system = self._system
         if self._interview:

@@ -37,6 +37,7 @@ from .fixes import Fix, tidy, used
 from .interview import GOODBYE, ROLES, Interview
 from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate
+from .scene import Person
 from .retake import Cut, after_starting_again
 from .turns import TurnTaker
 from .voice import ahead, speak
@@ -243,12 +244,15 @@ class Session:
         if self._background:
             await asyncio.wait(self._background, timeout=WAIT_FOR_LAST_FIX)
         try:
-            report = await write(self._coach, self._answers, self._mode, self._role, self._phrase)
+            report = await self._write_report()
             kept = bool(self._keep_report) and await self._keep_report(report)
         except Exception as error:  # The chat itself went well, so end it as usual.
             log.error("No report: %s", describe(error))
             return
         await self._send(type="report", report=report.model_dump(mode="json"), kept=kept)
+
+    async def _write_report(self) -> Report:
+        return await write(self._coach, self._answers, self._mode, self._role, self._phrase)
 
     # --- Sarvam to turns ---------------------------------------------------
 
@@ -742,13 +746,18 @@ class Session:
         remember: bool = True,
         not_before: float = 0.0,
         pace: float | None = None,
-    ) -> None:
-        """Speak and show the pieces. What say_first returns is spoken, but not shown or remembered."""
+        who: Person | None = None,
+        then_listen: bool = True,
+    ) -> bool:
+        """Speak and show the pieces. What say_first returns is spoken, but not shown or remembered.
+        Who is someone other than the coach. Returns whether there was any sound."""
         spoken: list[str] = []
         shown = 0
         asked = time.monotonic()
-        self._coach_words = ""
+        if self._state != SPEAKING:  # Otherwise the end of what was just said may still come back as an echo.
+            self._coach_words = ""
         self._replying_to = None
+        name = who.name if who else ""
 
         async def keep_text() -> AsyncIterator[str]:
             if say_first and (line := await say_first()):
@@ -763,6 +772,8 @@ class Session:
                 yield piece
 
         settings = replace(self._settings, voice_pace=pace or self._settings.voice_pace)
+        if who and who.voice:
+            settings = replace(settings, voice=who.voice, voice_pace=who.pace)
         audio_bytes, started, plays_until = 0, 0.0, 0.0
         try:
             async with aclosing(speak(self._client, settings, keep_text())) as audio:
@@ -778,7 +789,7 @@ class Session:
                         await self._set_state(SPEAKING)
                     if len(spoken) > shown:
                         shown = len(spoken)
-                        await self._send(type="coach", text="".join(spoken).strip())
+                        await self._send(type="coach", text="".join(spoken).strip(), name=name)
                     now = time.monotonic()
                     if now - plays_until > 0.1:
                         note("COACH", f"voice stopped for {now - plays_until:.1f}s, waiting for more sound")
@@ -790,20 +801,25 @@ class Session:
             if not started:
                 await self._send(type="notice", text=friendly(error))
                 await self._set_state(LISTENING)
-                return
+                return False
         finally:
             # Also when "Say it again" cuts the coach short.
-            note("COACH", f'said: "{"".join(spoken).strip()}"')
+            note(name.upper() or "COACH", f'said: "{"".join(spoken).strip()}"')
             if spoken and started and remember and not self._nudge:
-                self._coach.remember("assistant", "".join(spoken).strip())
+                self._coach.remember("assistant", "".join(spoken).strip(), name)
 
-        await self._send(type="coach", text="".join(spoken).strip())
+        await self._send(type="coach", text="".join(spoken).strip(), name=name)
         await self._send(type="audio_end")
         await self._wait_for_playback(started, audio_bytes)
         if self._interview and "".join(spoken).strip().endswith(GOODBYE):
             self._last_words = INTERVIEW_OVER
             self._over.set()
-            return
+        elif then_listen:
+            await self._listen()
+        return True
+
+    async def _listen(self) -> None:
+        """It is their turn."""
         await self._set_state(LISTENING)
         if self._speech_started_at:
             self._turns.speech_started()

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useAccount } from './account'
+import { Helping } from './Briefing'
 import { Challenge } from './Challenge'
 import type { Topic } from './topics'
 import { countFreeChat } from './freeChats'
@@ -23,6 +24,9 @@ const STATUS: Record<Turn, string> = {
   thinking: 'Coach is thinking',
   reporting: 'Chat over',
 }
+
+// While other people take part, as in a group discussion.
+const WITH_OTHERS = { ...STATUS, speaking: 'Listen. You can cut in.', thinking: 'One moment' }
 
 // Open the page with ?details to see what was measured in each answer.
 const SHOW_DETAILS = new URLSearchParams(location.search).has('details')
@@ -149,7 +153,7 @@ export default function App() {
     <main className="talk" data-turn={view.turn}>
       <header>
         <p className="status" role="status">
-          {listening ? yourTurn(view) : STATUS[view.turn]}
+          {listening ? yourTurn(view) : view.name && view.turn !== 'connecting' ? WITH_OTHERS[view.turn] : STATUS[view.turn]}
         </p>
         <button className="end" onClick={talk.end}>
           End chat
@@ -157,7 +161,9 @@ export default function App() {
       </header>
 
       <section className="stage">
+        {view.about && <p className="about">{view.about}</p>}
         <div className="coach">
+          {view.name && !view.again && <p className="speaker">{view.name}</p>}
           {view.said && <p className="said">{view.said}</p>}
           {hearing && <p className="said">{playing}</p>}
           <p>{hearing?.text || (view.turn !== 'speaking' && view.again) || view.coach}</p>
@@ -169,6 +175,8 @@ export default function App() {
             <Hint text={view.hint} carryOn={!!view.you} />
           ) : view.starters.length > 0 && !view.language && !view.said ? (
             <Starters texts={view.starters} />
+          ) : talk.help && idle && !view.language && !view.said && !view.again && !view.nudge ? (
+            <Helping help={talk.help} />
           ) : (
             view.retaking === 'tapped' && !view.language && <p className="hint">Next time you can also say "let me start again".</p>
           )}

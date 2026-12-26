@@ -43,6 +43,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.switches = []  # Each language the app asked to listen in, and the mode.
     app.state.translate = lambda text: "Due to ill health I was unable to attend."
     app.state.translations = []
+    app.state.missing = set()  # Parts of a situation that the learner has not said. See scene.py.
+    app.state.voices = []  # The voice of each thing said.
 
     @app.websocket("/speech-to-text-realtime/ws")
     async def listen(socket: WebSocket) -> None:
@@ -103,6 +105,7 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
                 message = await socket.receive_json()
                 if message["type"] == "config":
                     app.state.voice_options = message["data"]
+                    app.state.voices.append(message["data"]["speaker"])
                 elif message["type"] == "text":
                     spoken += message["data"]["text"]
                 elif message["type"] == "flush":
@@ -139,6 +142,16 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             content = app.state.topic
         elif body["messages"][0]["content"].startswith("You get numbered sentences"):
             content = "2"
+        elif "practice group discussion" in body["messages"][0]["content"]:
+            content = f"I have point number {len(app.state.chats)}."
+        elif body["messages"][0]["content"].startswith("You are Rohan"):
+            content = "Rohan: Good to hear. When can I use it?"
+        elif body["messages"][0]["content"].startswith("You are a kind English coach. Someone"):
+            content = "I liked how you gave a reason."
+        elif "is explaining a project to you" in body["messages"][0]["content"]:
+            content = "A game, nice. Who plays it?"
+        elif body["messages"][0]["content"].startswith("Someone explained a project"):
+            content = "So, you made a game."
         elif body["messages"][0]["content"].startswith("You are a calm, fair interviewer"):
             content = "I see. What was that like?"
         elif "Translation: " in asked:
@@ -191,6 +204,7 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
                 chances[name] = 0.95 if needs[name] else 0.05
             elif name.endswith("_there"):
                 chances[name] = 0.05
+        chances |= {name: 0.05 for name in chances if name in app.state.missing}
         talk = body["state"].get("talk", "")
         for name in chances:
             if name in ("point", "reason", "example", "ending") or name.startswith("covers_"):
