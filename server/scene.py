@@ -85,9 +85,13 @@ class Scene(ABC):
 
     async def done(self, coach: Coach, history: list[dict]) -> dict[str, bool]:
         """Which parts of a good one the learner had, for the report."""
-        chances = await coach.chances({"conversation": exchanges(history)}, self.parts)
+        chances = await coach.chances(self.state(exchanges(history)), self.parts)
         words = " ".join(m["content"] for m in history if m["role"] == "user")
         return self.there(chances, coach.sure_it_is_there, words)
+
+    def state(self, conversation: str) -> dict[str, str]:
+        """For Prism. Without the topic, it could not tell which side "I think it is good" is on."""
+        return {"conversation": conversation} | ({"topic": self.about} if self.about else {})
 
     def there(self, chances: dict[str, float], enough: float, learner_said: str) -> dict[str, bool]:
         return {part: chance >= enough for part, chance in chances.items()}
@@ -190,12 +194,12 @@ You {side} with the topic, and you keep to that side the whole time. You get the
 say next, aloud.
 
 {task}
-This time, think about {angle}.
+This time, look for a point about {angle}. If none truly helps your side, use another.
 
-- One or two sentences, at most 28 words in all, in simple, standard spoken English.
+- One or two whole, correct sentences, at most 28 words in all, in simple, standard spoken English.
 - Your point must be a new one. Look at what everyone has already said, and never say any of it again.
 - Never begin with "you said", "you make", "I agree" or "that's". Never say that someone said a thing they did not say.
-- Say "you" to the person you answer. Be polite, above all when you disagree.
+- Talk to the person you answer, not about them. Be polite, above all when you disagree.
 - Never give a number, a study, a news story, or the name of a company or a famous person.
 - Do not talk about anyone's English. Do not lead the discussion or sum it up.
 
@@ -213,7 +217,7 @@ _ANSWER_AND_ASK = (
 _REPLY_TO_OTHER = "{other} has just spoken, and is on the other side. Answer {other} from your side. Do not ask a question."
 # One for each thing that Rohan and Ishita say, in a new order each time. Without them, the two said the same few points.
 ANGLES = (
-    "money", "time", "health", "families", "friends", "finding a job", "what is fair to everyone", "small towns", "shy people",
+    "money", "time", "health", "families", "friends", "finding a job", "what is fair to everyone", "people in small towns", "people who are shy",
     "making mistakes", "what happens years later", "a normal day", "people who need more help", "having fun", "being responsible",
 )
 _CAN_ONLY_NOD = "I see it a little differently, but that is a fair point."  # When the model does not answer.
