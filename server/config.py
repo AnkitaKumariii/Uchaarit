@@ -87,6 +87,11 @@ class Settings:
     # With this many seconds left, the interviewer asks the last question.
     last_question_at: float = 100.0
 
+    # The 45-second challenge. See challenge.py. The time counts sound, so a slow connection takes nothing from it.
+    challenge_seconds: int = 45
+    sure_it_is_there: float = 0.5  # At least this chance that a talk has a part, such as an example, or a key point.
+    wait_for_topic: float = 6.0  # For each source of a topic about an area that they typed.
+
     # Silence that closes one piece of speech. This is not the end of the
     # answer: turns.py decides that.
     silence_ms: int = 700

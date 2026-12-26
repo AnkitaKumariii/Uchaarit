@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  alike,
   type Count,
   dayOf,
   firstAndLatest,
@@ -12,7 +13,7 @@ import {
   spoke,
   together,
   TOPICS,
-} from './progress'
+} from './reports'
 
 const MOST_BARS = 20
 
@@ -22,7 +23,9 @@ type Props = { reports: Made[]; problem: string; onOpen: (report: Made) => void;
 export function Progress({ reports, problem, onOpen, onBack, onDelete }: Props) {
   const [deleting, setDeleting] = useState(false)
   const phrases = learned(reports)
-  const changes = habits(reports)
+  const compared = alike(reports)
+  const changes = habits(compared)
+  const kind = compared[0]?.challenge ? 'talk' : 'chat'
 
   return (
     <main className="start report">
@@ -45,12 +48,12 @@ export function Progress({ reports, problem, onOpen, onBack, onDelete }: Props) 
         <div className="split">
           <div className="panel">
             <div className="moment">
-              <Headline reports={reports.filter(spoke)} />
+              <Headline reports={compared.filter(spoke)} />
             </div>
           </div>
 
           <div className="findings">
-            {changes.length > 0 && <Habits changes={changes} chats={firstAndLatest(reports)!.first.length} />}
+            {changes.length > 0 && <Habits changes={changes} chats={firstAndLatest(compared)!.first.length} kind={kind} />}
             {phrases.length > 0 && (
               <section>
                 <h2>Right on a later day</h2>
@@ -146,7 +149,7 @@ function Bars({ reports }: { reports: (Made & { speech: NonNullable<Made['speech
   )
 }
 
-function Habits({ changes, chats }: { changes: ReturnType<typeof habits>; chats: number }) {
+function Habits({ changes, chats, kind }: { changes: ReturnType<typeof habits>; chats: number; kind: string }) {
   const say = ({ mistakes, answers }: Count) => `${mistakes || 'None'} in ${answers} ${answers === 1 ? 'answer' : 'answers'}`
   return (
     <section>
@@ -155,8 +158,8 @@ function Habits({ changes, chats }: { changes: ReturnType<typeof habits>; chats:
         <thead>
           <tr>
             <td />
-            <th scope="col">{chats === 1 ? 'First chat' : `First ${chats} chats`}</th>
-            <th scope="col">{chats === 1 ? 'Latest chat' : `Latest ${chats}`}</th>
+            <th scope="col">{chats === 1 ? `First ${kind}` : `First ${chats} ${kind}s`}</th>
+            <th scope="col">{chats === 1 ? `Latest ${kind}` : `Latest ${chats}`}</th>
           </tr>
         </thead>
         <tbody>

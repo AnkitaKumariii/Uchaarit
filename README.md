@@ -32,6 +32,10 @@ Skill" track.
   it right and it returns after 3 days, then 7, then it is learned. One spoken answer keeps your streak, and a missed day
   is covered.
 
+- **The 45-second challenge.** Pick a subject, such as sales, banking or teaching, or type your own, and get a random topic.
+  Prepare with key points and useful words, or start right away. The coach stays silent while you speak. Then see whether
+  you had a clear point, a reason, an example and an ending, and which key points you covered. Speak on it again and
+  compare both takes. There is also a new topic every day, the same for everyone.
 - **A report after every chat.** It shows your best moment, the mistakes the coach noticed but did not mention, one of
   your answers said better, and how you spoke. For people who are signed in it is saved, the next chats practise the
   mistakes that keep coming back, and a progress page compares you only with your own first chats. There is no score.
@@ -85,7 +89,7 @@ Stuck?    your language ──► Saaras ──► Sarvam Translate ──► Sa
 | Sarvam 105B (`sarvam-105b`, `sarvam-105b-conversations`) | The conversation, and the corrected answer |
 | Sarvam Prism (`sarvam-prism`) | Deciding when you have finished, and rejecting wrong corrections |
 | Sarvam Translate (`sarvam-translate:v1`) | Turning what you say in your own language into English |
-| Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`), optional | Writing the interview questions. It gets only the job. Without it, Sarvam 105B writes them. |
+| Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`), optional | Writing the interview questions, and topics for typed subjects. It gets only the job or the subject. Without it, Sarvam 105B writes them. |
 | Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice |
 
 The fix is found by comparing your answer with its corrected version in code. The model does not get to describe your
@@ -109,6 +113,10 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/first_win.py` | A new visitor's first question, second take and comparison |
 | `server/interview.py` | The jobs, and what the interviewer does next |
 | `server/questions.py` | Gets the interview questions |
+| `server/topic_list.py` | The topics for the 45-second challenge, with key points and useful words |
+| `server/topics.py` | Picks a topic, or gets one for a subject that someone typed |
+| `server/challenge.py` | What makes a good short talk |
+| `server/challenge_session.py` | Runs one challenge: two takes and the report |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/chat_report.py` | The report after a chat, and what the next chat should practise |
@@ -125,7 +133,8 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `web/src/Start.tsx` | The start page, and when to offer registering |
 | `web/src/memory.ts` | The phrases and the streak, kept in the browser |
 | `web/src/Report.tsx` | The report on screen |
-| `web/src/Progress.tsx` | The progress page. `web/src/progress.ts` does its sums |
+| `web/src/Progress.tsx` | The progress page. `web/src/reports.ts` does its sums |
+| `web/src/Challenge.tsx` | The 45-second challenge on screen |
 | `web/src/account.ts` | Keeps them in step with an account |
 | `web/privacy.html` | What we keep, for visitors |
 
@@ -167,14 +176,16 @@ On Google Cloud Run, `deploy.sh` asks for the same two values.
 
 ### Let Gemini write the interview questions
 
-This is optional. Without a key, Sarvam writes them.
+It then also writes the topics for subjects that people type in the 45-second challenge. This is optional. Without a key,
+Sarvam writes both.
 
 1. Open [Google AI Studio](https://aistudio.google.com/api-keys), choose **Create API key** and copy it.
 2. On Google Cloud Run, run `bash deploy.sh your-project-id` and paste the key when it asks. On Render, add it as
    `GEMINI_API_KEY` under **Environment**. On your computer, put it in `.env`.
 
 To stop using it on Google Cloud Run, run `GEMINI=off bash deploy.sh your-project-id`. On Google's free plan, what we send
-may be used to improve Google's products, so we send only the job and a few subjects.
+may be used to improve Google's products, so we send only the job and a few
+subjects, or the subject that someone typed.
 
 ### With Google Cloud Run
 

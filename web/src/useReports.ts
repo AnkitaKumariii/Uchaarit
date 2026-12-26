@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ask } from './account'
-import type { Report } from './progress'
+import type { Report } from './reports'
 
 /** The reports in this person's account, newest first. Visitors have none. */
 export function useReports(account: string | undefined) {

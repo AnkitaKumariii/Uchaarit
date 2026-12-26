@@ -20,14 +20,24 @@ QUESTIONS = [
     "Why do you want to work in sales?",
 ]
 
+TOPIC = """Topic: What makes nursing a hard job?
+Ask: Which part is the hardest?
+Ask: Why do people choose it?
+Ask: Have you met a good nurse?
+Word: patient care
+Word: night shift
+Word: ward"""
+
 
 def create_fake(script: list[str], reply: str = "That sounds fun. What did you do there?") -> FastAPI:
     app = FastAPI()
     app.state.chats = []
+    lines = iter(script)  # A challenge listens twice, and the second take gets the next line.
     app.state.speech = []
     app.state.reply_delay = 0.0
     app.state.questions_delay = 0.0
     app.state.fail_chat = False
+    app.state.topic = TOPIC
     app.state.switches = []  # Each language the app asked to listen in, and the mode.
     app.state.translate = lambda text: "Due to ill health I was unable to attend."
     app.state.translations = []
@@ -39,7 +49,6 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         app.state.listen_options = asked
         silence_needed = int(asked["silence_duration_ms"]) / 1000
         await socket.send_json({"event": "session.begin", "request_id": "fake"})
-        lines = iter(script)
         clock = quiet = 0.0
         number, talking, began = 0, False, 0.0
         try:
@@ -122,6 +131,10 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         elif body["messages"][0]["content"].startswith("You prepare mock interviews"):
             await asyncio.sleep(app.state.questions_delay)
             content = "\n".join(f"{i}. {question}" for i, question in enumerate(QUESTIONS, 1))
+        elif body["messages"][0]["content"].startswith("You prepare speaking practice"):
+            content = app.state.topic
+        elif body["messages"][0]["content"].startswith("You get numbered sentences"):
+            content = "2"
         elif body["messages"][0]["content"].startswith("You are a calm, fair interviewer"):
             content = "I see. What was that like?"
         elif "Translation: " in asked:
@@ -172,6 +185,11 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
                 chances[name] = 0.95 if needs[name] else 0.05
             elif name.endswith("_there"):
                 chances[name] = 0.05
+        talk = body["state"].get("talk", "")
+        for name in chances:
+            if name in ("point", "reason", "example", "ending") or name.startswith("covers_"):
+                sign = {"reason": "because", "example": "last year", "ending": "that is why", "covers_1": "need"}.get(name, "")
+                chances[name] = 0.9 if sign in talk else 0.1
         return {
             "model": body["model"],
             "answers": {name: {"type": "noul", "noul": chance} for name, chance in chances.items()},

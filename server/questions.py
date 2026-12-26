@@ -65,13 +65,13 @@ async def write_questions(
     prompt = _PROMPT.format(count=HOW_MANY, job=job, first=first, second=second, third=third)
     sources = [("Sarvam", _ask_sarvam(client, settings, prompt))]
     if gemini_key:
-        sources.insert(0, ("Gemini", _ask_gemini(gemini_key, settings, prompt)))
+        sources.insert(0, ("Gemini", ask_gemini(gemini_key, settings, prompt, "questions", settings.wait_for_questions)))
     try:
         for name, asking in sources:
             try:
                 questions = usable(await asking)
             except Exception as error:
-                log.warning("No interview questions from %s (%s).", name, _reason(error))
+                log.warning("No interview questions from %s (%s).", name, reason(error))
                 continue
             if len(questions) >= ENOUGH:
                 note("ASKS", f"{len(questions)} questions from {name}: {questions}")
@@ -84,8 +84,9 @@ async def write_questions(
     return [f"Why do you want to work in {field}?", *random.sample(_ALWAYS_HERE, HOW_MANY - 1)]
 
 
-async def _ask_gemini(key: str, settings: Settings, prompt: str) -> list[str]:
-    async with httpx.AsyncClient(timeout=settings.wait_for_questions) as web:
+async def ask_gemini(key: str, settings: Settings, prompt: str, wanted: str, timeout: float) -> list[str]:
+    """What is wanted, such as "questions", names the list that Gemini fills in."""
+    async with httpx.AsyncClient(timeout=timeout) as web:
         response = await web.post(
             GEMINI,
             headers={"x-goog-api-key": key},
@@ -98,8 +99,8 @@ async def _ask_gemini(key: str, settings: Settings, prompt: str) -> list[str]:
                     "mime_type": "application/json",
                     "schema": {
                         "type": "object",
-                        "properties": {"questions": {"type": "array", "items": {"type": "string"}}},
-                        "required": ["questions"],
+                        "properties": {wanted: {"type": "array", "items": {"type": "string"}}},
+                        "required": [wanted],
                     },
                 },
             },
@@ -112,7 +113,7 @@ async def _ask_gemini(key: str, settings: Settings, prompt: str) -> list[str]:
         for part in step["content"]
         if part["type"] == "text"
     )
-    return json.loads(written)["questions"]
+    return json.loads(written)[wanted]
 
 
 async def _ask_sarvam(client: AsyncSarvamAI, settings: Settings, prompt: str) -> list[str]:
@@ -140,7 +141,7 @@ def usable(written: list[str]) -> list[str]:
     return questions[:HOW_MANY]
 
 
-def _reason(error: Exception) -> str:
+def reason(error: Exception) -> str:
     """For the log, without the key or a whole reply."""
     status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
     if isinstance(error, ApiError):

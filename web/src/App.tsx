@@ -1,15 +1,17 @@
 import { useCallback, useState } from 'react'
 import { useAccount } from './account'
+import { Challenge } from './Challenge'
+import type { Topic } from './topics'
 import { countFreeChat } from './freeChats'
 import { LastAnswer } from './LastAnswer'
 import { nameOf } from './languages'
 import { OwnLanguage } from './OwnLanguage'
 import { Progress } from './Progress'
-import type { Report as Made } from './progress'
+import type { Report as Made } from './reports'
 import { Report } from './Report'
 import { Start } from './Start'
 import { useReports } from './useReports'
-import { type Answer, type Turn, type View, useConversation } from './useConversation'
+import { type Answer, type Result, type Turn, type View, useConversation } from './useConversation'
 import { VoiceGrid } from './VoiceGrid'
 
 const STATUS: Record<Turn, string> = {
@@ -32,27 +34,28 @@ export default function App() {
   const talk = useConversation(onFirstAnswer)
   const saved = useReports(people.account?.email)
   const [page, setPage] = useState<'start' | 'progress' | Made>('start')
+  const [challenge, setChallenge] = useState<{ topic?: Topic } | null>(null)
   const [seen, setSeen] = useState<Made | null>(null) // The last chat's report, once they have moved on.
 
   if (!talk.mode) {
     const { result } = talk
-    if (result && result.report !== seen) {
+    const afterReport = ({ report, kept }: Result, leave: () => void) => {
       const go = (next: 'start' | 'progress') => {
-        setSeen(result.report)
+        leave()
         setPage(next)
-        if (result.kept) saved.load()
+        if (kept) saved.load()
       }
       return (
-        <Report report={result.report} earlier={saved.reports} fresh message={talk.ending}>
-          <button className="main" onClick={() => go('start')}>
+        <>
+          <button className={challenge ? '' : 'main'} onClick={() => go('start')}>
             Done
           </button>
-          {result.kept ? (
+          {kept ? (
             <button onClick={() => go('progress')}>See your progress</button>
           ) : visitor ? (
             <button
               onClick={() => {
-                saved.keep(result.report)
+                saved.keep(report)
                 go('start')
               }}
             >
@@ -61,9 +64,24 @@ export default function App() {
           ) : (
             people.account && <p className="notice">This report could not be saved.</p>
           )}
-        </Report>
+        </>
       )
     }
+    if (challenge)
+      return (
+        <Challenge
+          today={challenge.topic}
+          onFirstTalk={onFirstAnswer}
+          onLeave={() => setChallenge(null)}
+          afterReport={(result) => afterReport(result, () => setChallenge(null))}
+        />
+      )
+    if (result && result.report !== seen)
+      return (
+        <Report report={result.report} earlier={saved.reports} fresh message={talk.ending}>
+          {afterReport(result, () => setSeen(result.report))}
+        </Report>
+      )
     if (page === 'progress' && people.account)
       return (
         <Progress
@@ -91,6 +109,7 @@ export default function App() {
           saved.load()
         }}
         onStart={talk.start}
+        onChallenge={(topic) => setChallenge({ topic })}
       />
     )
   }

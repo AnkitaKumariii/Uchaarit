@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Level, Mic, Speaker } from './audio'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
-import type { Report } from './progress'
-import type { Role } from './Role'
+import type { Report } from './reports'
+import type { Role } from './roles'
 import { Tape } from './tape'
 import type { Goal } from './Welcome'
 
@@ -159,7 +159,7 @@ function update(view: View, message: Message<Take>): View {
   }
 }
 
-function explain(error: unknown): string {
+export function explain(error: unknown): string {
   const name = error instanceof DOMException ? error.name : ''
   if (name === 'NotAllowedError')
     return 'The microphone is blocked. Click the icon next to the web address, allow the microphone, and try again.'
@@ -249,8 +249,7 @@ export function useConversation(onFirstAnswer: () => void) {
         if (message.type === 'ended') stop(message.message)
         else if (message.type === 'report') {
           session.result = message
-          const { mistakes, mode } = message.report
-          for (const mistake of mistakes) if (!mistake.mentioned) remember(mistake, mode, LATER)
+          for (const mistake of message.report.mistakes) if (!mistake.mentioned) remember(mistake, chosen, LATER)
         } else if (message.type === 'audio_end') speaker.whenFinished(() => send('playback_ended'))
         else {
           if (message.type === 'state' && message.state === 'reporting') {

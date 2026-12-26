@@ -126,11 +126,16 @@ class Accounts:
         )
 
     async def save_report(self, google_id: str, report: Report) -> None:
-        await self._run("insert into reports (google_id, report) values ($1, $2)", google_id, report.model_dump_json())
+        """If it was saved before, this takes its place. A challenge gets its second take later."""
+        saved = report.model_dump_json()
+        await self._run("insert into reports (google_id, report) values ($1, $2)", google_id, saved)
         await self._run(
-            """delete from reports where google_id = $1 and id not in
-            (select id from reports where google_id = $1 order by id desc limit $2)""",
-            google_id, MOST_REPORTS,
+            """delete from reports where google_id = $1 and (
+                id not in (select id from reports where google_id = $1 order by id desc limit $2)
+                or id in (select id from reports where google_id = $1 and report->>'made' = $3::jsonb->>'made'
+                          order by id desc offset 1)
+            )""",
+            google_id, MOST_REPORTS, saved,
         )
 
     async def reports(self, google_id: str, most: int = MOST_REPORTS) -> list[Report]:

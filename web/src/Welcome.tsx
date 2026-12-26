@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { type Role, RolePicker } from './Role'
+import { RolePicker } from './Role'
+import type { Role } from './roles'
 import type { Mode, Options } from './useConversation'
 
 // The server has the first question and the starters for each, in server/first_win.py.
