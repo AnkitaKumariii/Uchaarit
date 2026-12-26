@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 import time
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
@@ -85,9 +86,10 @@ class Scene(ABC):
     async def done(self, coach: Coach, history: list[dict]) -> dict[str, bool]:
         """Which parts of a good one the learner had, for the report."""
         chances = await coach.chances({"conversation": exchanges(history)}, self.parts)
-        return self.there(chances, coach.sure_it_is_there)
+        words = " ".join(m["content"] for m in history if m["role"] == "user")
+        return self.there(chances, coach.sure_it_is_there, words)
 
-    def there(self, chances: dict[str, float], enough: float) -> dict[str, bool]:
+    def there(self, chances: dict[str, float], enough: float, learner_said: str) -> dict[str, bool]:
         return {part: chance >= enough for part, chance in chances.items()}
 
     async def _missing(self, coach: Coach, history: list[dict]) -> list[str]:
@@ -158,8 +160,8 @@ class Standup(Scene):
         self._hard_question = deck.deal(words.HARD_QUESTIONS)
         self._deck = deck
 
-    def there(self, chances: dict[str, float], enough: float) -> dict[str, bool]:
-        found = super().there(chances, enough)
+    def there(self, chances: dict[str, float], enough: float, learner_said: str) -> dict[str, bool]:
+        found = super().there(chances, enough, learner_said)
         nothing_is = found.pop("in_the_way_or_not")
         return found | {"in_the_way": found["in_the_way"] or nothing_is}
 
@@ -184,12 +186,15 @@ class Standup(Scene):
 
 _STUDENT = """
 You are {name}, one of three students in a practice group discussion. The topic is: {topic}
-Your side: you {side} with it. You get the discussion so far. Write only what you say next, aloud.
+You {side} with the topic, and you keep to that side the whole time. You get the discussion so far. Write only what you
+say next, aloud.
 
 {task}
+This time, think about {angle}.
 
 - One or two sentences, at most 28 words in all, in simple, standard spoken English.
-- Give a new reason or an everyday example. Never repeat a point that anyone has already made.
+- Your point must be a new one. Look at what everyone has already said, and never say any of it again.
+- Never begin with "you said", "you make", "I agree" or "that's". Never say that someone said a thing they did not say.
 - Say "you" to the person you answer. Be polite, above all when you disagree.
 - Never give a number, a study, a news story, or the name of a company or a famous person.
 - Do not talk about anyone's English. Do not lead the discussion or sum it up.
@@ -198,14 +203,19 @@ Reply with your words alone, without your name.
 """.strip()
 _START = "Nobody has spoken yet, so you start. Say which side you are on, and give one reason."
 _ANSWER = (
-    "The learner has just spoken. Answer them: name the main thing they said in a few words, say whether you agree with "
-    "it, and then give your own point."
+    "The learner has just spoken. If what they said goes against your side, say why you see it differently. If it helps "
+    "your side, add to it."
 )
 _ANSWER_AND_ASK = (
-    "The learner has just spoken. Answer them: name the main thing they said in a few words, and say whether you agree "
-    "with it. Then ask them one short question about it that starts with what, how or why."
+    "The learner has just spoken. Answer them in one sentence, from your side. Then end with one short question that asks "
+    "what they think about the point you have just made. The question starts with what, how or why, and comes last."
 )
-_REPLY_TO_OTHER = "{other} has just spoken. Answer {other}, and add your own point. Do not ask a question."
+_REPLY_TO_OTHER = "{other} has just spoken, and is on the other side. Answer {other} from your side. Do not ask a question."
+# One for each thing that Rohan and Ishita say, in a new order each time. Without them, the two said the same few points.
+ANGLES = (
+    "money", "time", "health", "families", "friends", "finding a job", "what is fair to everyone", "small towns", "shy people",
+    "making mistakes", "what happens years later", "a normal day", "people who need more help", "having fun", "being responsible",
+)
 _CAN_ONLY_NOD = "I see it a little differently, but that is a fair point."  # When the model does not answer.
 _CAN_ONLY_START = "Let me start, then. I can see good reasons on both sides here."
 
@@ -244,6 +254,7 @@ class Discussion(Scene):
         super().__init__(last_question_at)
         self.about = deck.deal(words.DISCUSSION_TOPICS)
         self._deck = deck
+        self._angles = random.sample(ANGLES, len(ANGLES))
         self._sides = dict(zip((ROHAN, ISHITA), random.sample(("agree", "disagree"), 2)))
         self.opening = (
             Line(DEV, f"{deck.deal(words.DISCUSSION_HELLOS)} Here is our topic. {self.about} {words.RULES}"),
@@ -298,7 +309,9 @@ class Discussion(Scene):
         return both if last != both[0].name else both[::-1]
 
     async def _speaks(self, coach: Coach, who: Person, history: list[dict], task: str) -> Line:
-        prompt = _STUDENT.format(name=who.name, topic=self.about, side=self._sides[who], task=task)
+        points = sum(m.get("name") in (ROHAN.name, ISHITA.name) for m in history)
+        angle = self._angles[points % len(self._angles)]
+        prompt = _STUDENT.format(name=who.name, topic=self.about, side=self._sides[who], task=task, angle=angle)
         line = await coach.line(prompt, transcript(history), who.name)
         return Line(who, line or (_CAN_ONLY_START if task == _START else _CAN_ONLY_NOD))
 
@@ -320,7 +333,7 @@ LISTENERS = {
         ISHITA,
         words.NEWCOMER_HELLOS,
         "You know nothing about their field. If they used a word that only people in the field know, ask what it means in "
-        "simple words. If not, ask about the thing that is still hardest to picture.",
+        "simple words. If not, ask about something that you still cannot imagine.",
         "Which part of that would you explain with an example from daily life?",
     ),
     "expert": Listener(
@@ -401,6 +414,11 @@ class Project(Scene):
         self._listener = LISTENERS.get(listener) or deck.deal(tuple(LISTENERS.values()))
         self._deck = deck
         self.opening = (Line(self._listener.who, deck.deal(self._listener.hellos)),)
+
+    def there(self, chances: dict[str, float], enough: float, learner_said: str) -> dict[str, bool]:
+        """Prism often took "we made it" for something that they did themselves."""
+        found = super().there(chances, enough, learner_said)
+        return found | {"own_part": found["own_part"] and bool(re.search(r"\b(I|my|me|myself)\b", learner_said))}
 
     async def next_lines(self, coach: Coach, history: list[dict]) -> AsyncIterator[Line]:
         who = self._listener.who

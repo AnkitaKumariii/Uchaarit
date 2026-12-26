@@ -28,6 +28,7 @@ from .fixes import plain
 from .interview import GOODBYE, ROLES, Interview
 from .keyterms import keyterms
 from .level import LEVELS as ENGLISH
+from .level import USUAL
 from .main import load_client
 from .opening_list import EVERYDAY
 from .openings import Deck, new_subjects
@@ -420,10 +421,11 @@ async def main(only: str) -> None:
 
     async def situations() -> str:
         """In writing, from start to end. Read them: do the others fit what the learner said?"""
-        async def play(mode: str, answers: list[str], listener: str = "") -> str:
+        async def play(mode: str, answers: list[str], listener: str = "", level: str = USUAL) -> str:
             scene = scene_for(mode, Deck(), settings.last_question_at, listener)
             scene.begin(settings.max_session_seconds)
             one = Coach(client, settings, mode, scene.opening[-1].text, setting=scene.setting)
+            one.choose_level(level)
             lines, slowest = [], 0.0
 
             def speaks(line: Line) -> None:
@@ -443,10 +445,11 @@ async def main(only: str) -> None:
                     if line.text == scene.over:
                         best = await one.line(WHAT_WENT_WELL.format(setting=scene.setting), transcript(one.history), "Coach")
                         lines += [f"Coach: {best or '(nothing)'}", f"parts: {await scene.done(one, one.history)}"]
-                        return "\n            ".join([f"{mode} {scene.about}, slowest line {slowest:.1f}s", *lines])
+                        return "\n            ".join([f"{mode}, {level}. {scene.about} Slowest line {slowest:.1f}s", *lines])
             raise RuntimeError("\n            ".join([f"{mode} did not come to an end", *lines]))
 
-        plays = [play("standup", IN_A_STANDUP * 2), play("discussion", IN_A_DISCUSSION)]
+        plays = [play("standup", IN_A_STANDUP * 2), play("discussion", IN_A_DISCUSSION), play("discussion", IN_A_DISCUSSION)]
+        plays += [play("discussion", IN_A_DISCUSSION, level=level) for level in ("beginner", "advanced")]
         plays += [play("project", ABOUT_A_PROJECT, listener) for listener in LISTENERS]
         return "\n      ".join([await one for one in plays])  # One at a time, to stay under Sarvam's limit.
 
@@ -454,7 +457,7 @@ async def main(only: str) -> None:
         async def found(mode: str, asked: str, answer: str) -> tuple[dict[str, float], dict[str, bool]]:
             history = [{"role": "assistant", "content": asked, "name": "Rohan"}, {"role": "user", "content": answer}]
             chances = await coach.chances({"conversation": exchanges(history)}, SCENES[mode].parts)
-            return chances, scene_for(mode, Deck(), 0).there(chances, settings.sure_it_is_there)
+            return chances, scene_for(mode, Deck(), 0).there(chances, settings.sure_it_is_there, answer)
 
         parts = await asyncio.gather(*(found(*sample[:3]) for sample in SCENE_PARTS))
         return score(
