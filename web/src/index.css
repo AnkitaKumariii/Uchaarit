@@ -85,7 +85,7 @@ h2 {
 }
 
 .wordmark img {
-  width: 2rem;
+  width: 2.3rem;
 }
 
 .wordmark a {
@@ -496,6 +496,82 @@ h3 {
   align-items: center;
 }
 
+/* The mascot thinks what the panel says. */
+
+.thinking {
+  display: grid;
+  align-content: start;
+  position: relative;
+}
+
+.thought {
+  position: relative;
+  z-index: 0;
+  background: none;
+  padding: 2.75rem clamp(2rem, 3.6vw, 3.1rem);
+}
+
+.thought .next {
+  gap: 1.5rem;
+}
+
+.cloud {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: var(--black);
+}
+
+.trail i {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--black);
+}
+
+.trail i:nth-child(1) {
+  width: 2rem;
+  height: 2rem;
+  right: 14.4rem;
+  bottom: 11.4rem;
+}
+
+.trail i:nth-child(2) {
+  width: 1.25rem;
+  height: 1.25rem;
+  right: 13.6rem;
+  bottom: 9.9rem;
+}
+
+.trail i:nth-child(3) {
+  width: 0.7rem;
+  height: 0.7rem;
+  right: 12.9rem;
+  bottom: 8.9rem;
+}
+
+.mascot {
+  position: relative;
+  justify-self: end;
+  width: 14.5rem;
+  height: 14.5rem;
+  margin: 0 0.5rem 0 0;
+  cursor: pointer;
+}
+
+.mascot :is(img, canvas) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mascot[data-alive='true'] img {
+  visibility: hidden;
+}
+
 .example figcaption {
   font-size: 0.85rem;
   color: var(--soft);
@@ -831,6 +907,18 @@ h3 {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .trail i {
+    animation: bob 3.2s ease-in-out infinite;
+  }
+
+  .trail i:nth-child(2) {
+    animation-delay: -0.4s;
+  }
+
+  .trail i:nth-child(3) {
+    animation-delay: -0.8s;
+  }
+
   [data-turn='listening'] .status::before {
     animation: breathe 2s ease-in-out infinite;
   }
@@ -860,6 +948,12 @@ h3 {
 @keyframes appear {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-0.3rem);
   }
 }
 
@@ -987,7 +1081,7 @@ header .end {
   }
 
   .wordmark img {
-    width: 1.7rem;
+    width: 2rem;
   }
 
   .people .face {

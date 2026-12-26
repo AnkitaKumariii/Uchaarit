@@ -102,6 +102,7 @@ export function Progress({ reports, problem, onOpen, onBack, onDelete }: Props) 
             <Latest report={compared[0]} kind={kind} />
             <section>
               <h2>Your reports</h2>
+              <p className="small">For each chat, the words you say without a long pause.</p>
               <ul className="past">
                 {reports.map((report) => (
                   <li key={report.made}>
@@ -194,7 +195,7 @@ function Latest({ report, kind }: { report?: Made; kind: string }) {
 function resultOf(report: Made): string {
   const parts = (report.challenge?.second ?? report.challenge?.first)?.parts
   if (parts) return `${parts.length} of 4 parts`
-  return !report.challenge && spoke(report) ? `${round(IN_ONE_GO.of(report.speech))} words without a long pause` : ''
+  return !report.challenge && spoke(report) ? `${round(IN_ONE_GO.of(report.speech))} words` : ''
 }
 
 /** One bar for each chat, oldest first, and a line where they began. The note is about the chosen bar. */

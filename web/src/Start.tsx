@@ -6,9 +6,11 @@ import { SpeakToday } from './SpeakToday'
 import type { Topic } from './topics'
 import { Briefing } from './Briefing'
 import { Example } from './Example'
+import { Cloud } from './Cloud'
 import { Face } from './People'
 import { freeChallengesUsed, freeChatsUsed, notNow, saidNotNow } from './freeChats'
 import { isNew, next, streak } from './memory'
+import { Mascot } from './Mascot'
 import { NextTime } from './NextTime'
 import { Register } from './Register'
 import { RolePicker } from './Role'
@@ -148,15 +150,24 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
           )}
         </div>
 
-        <div className="panel">
-          {comesBack ? (
-            <NextTime
-              onForget={() => setForgotten((now) => !now)}
-              onTry={canTalk ? (phrase) => onStart(phrase.mode, { phrase }) : undefined}
-            />
-          ) : (
-            <Example />
-          )}
+        <div className="thinking">
+          <div className="panel thought">
+            <Cloud />
+            {comesBack ? (
+              <NextTime
+                onForget={() => setForgotten((now) => !now)}
+                onTry={canTalk ? (phrase) => onStart(phrase.mode, { phrase }) : undefined}
+              />
+            ) : (
+              <Example />
+            )}
+          </div>
+          <div className="trail" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
+          <Mascot />
         </div>
       </div>
 
@@ -178,7 +189,7 @@ type CardProps = { name: string; short: string; tag?: string; people?: readonly 
 
 function Card({ name, short, tag, people = [], first, onClick }: CardProps) {
   return (
-    <button className={first ? 'first' : undefined} onClick={onClick}>
+    <button className={first ? 'first' : undefined} data-feel={first ? 'happy' : undefined} onClick={onClick}>
       <span>{name}</span>
       <span className="small">{short}</span>
       {tag && <span className="badge">{tag}</span>}

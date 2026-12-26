@@ -1,7 +1,7 @@
 export function Wordmark() {
   return (
     <p className="wordmark">
-      <img src="/favicon.svg" alt="" />
+      <img src="/logo.webp" alt="" />
       Uchaarit
     </p>
   )
