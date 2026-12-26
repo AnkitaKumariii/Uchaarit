@@ -51,9 +51,10 @@ FIRST_QUESTIONS = {
 }
 
 
-def ask_for_second_take(fix: Fix | None, delivery: Delivery | None) -> str:
+def ask_for_second_take(fix: Fix | None, delivery: Delivery | None, reason: str = "") -> str:
     if fix:
-        return f"{fix.spoken()} Now say your {'whole answer again' if fix.said else 'answer that way'}."
+        again = "whole answer again" if fix.said else "answer that way"
+        return " ".join(filter(None, (fix.spoken(), reason, f"Now say your {again}.")))
     if delivery and delivery.long_pauses >= MANY_PAUSES:
         return "That was clear. Say it once more, and try to pause less."
     return "That was clear. Say it once more, and add one small detail."

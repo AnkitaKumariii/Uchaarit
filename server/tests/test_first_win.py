@@ -24,7 +24,7 @@ async def test_from_the_first_question_to_the_usual_chat():
 
         ready = await answer(browser)
         again = await browser.until(after=ready, type="again", question=FIRST.question)
-        line = "Small fix: Yesterday I went to college. Now say your whole answer again."
+        line = "Small fix: Yesterday I went to college. Yesterday is finished, so it needs the simple past. Now say your whole answer again."
         await browser.until(after=again, type="coach", text=line)
         await browser.until(type="fix", number=1)
 
@@ -106,6 +106,9 @@ def pauses(count: int) -> Delivery:
 def test_what_the_coach_says():
     fuller = Fix(None, "I love cricket.")
     assert ask_for_second_take(fuller, None) == "You could say: I love cricket. Now say your answer that way."
+    went = Fix("I have went", "I went")
+    assert ask_for_second_take(went, None) == "Small fix: I went. Now say your whole answer again."
+    assert ask_for_second_take(went, None, "It is over.") == "Small fix: I went. It is over. Now say your whole answer again."
     assert ask_for_second_take(None, pauses(3)).endswith("try to pause less.")
     assert ask_for_second_take(None, pauses(0)).endswith("add one small detail.")
 

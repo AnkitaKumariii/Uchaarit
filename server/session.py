@@ -66,6 +66,7 @@ class Answer:
     used_fix: bool | None = None  # Did the second take use the fix? None if it had neither.
     self_fixed: bool = False  # They put the mistake right before being told the answer.
     advice: str = ""  # One thing about the answer itself, such as a missing example.
+    explaining: asyncio.Task | None = None  # Finds the reason for the fix.
     asked: Advice | None = None  # The same advice, which the next answer may follow.
     stopped: bool = False  # The coach stopped to work on this answer, so it lets the next one go on.
 
@@ -441,7 +442,8 @@ class Session:
                 await self._send(type="again", question=answer.question)
 
         async def second_take() -> AsyncIterator[str]:
-            yield ask_for_second_take(answer.fix, answer.delivery)
+            reason = await self._reason(answer)
+            yield ask_for_second_take(answer.fix, answer.delivery, reason)
 
         try:
             first_win = self._first is not None and await self._worth_repeating(answer, fixing)
@@ -528,16 +530,21 @@ class Session:
             return
         self._hurry = False
         answer = self._answers[-1]
+        needed_help = gives_up or nudge.choosing
         over = right = False
 
         async def verdict() -> str:
             nonlocal over, right
-            right = not gives_up and await self._fixed(nudge, attempt)
-            over = right or gives_up or nudge.choosing
+            # Those who needed help also hear why it was wrong. For the others, it is on screen.
+            fixed, reason = await asyncio.gather(
+                self._fixed(nudge, attempt), self._reason(answer) if needed_help else nothing()
+            )
+            right = fixed and not gives_up
+            over = right or needed_help
             note("FIX", f'tried "{attempt}" for "{nudge.fix.better}", right: {right}')
             if not over:
                 return ""
-            return nudge.praise() if right else nudge.tell()
+            return join(nudge.praise() if right else nudge.tell(), reason or "")
 
         async def next_words() -> AsyncIterator[str]:
             if over:
@@ -813,13 +820,28 @@ class Session:
     async def _find_fix(self, answer: Answer) -> None:
         answer.fix, answer.mistakes = await self._coach.improve(answer.question, answer.text)
 
+    def _explaining(self, answer: Answer) -> asyncio.Task:
+        """Finds the reason once, for the screen and to say aloud."""
+        if not answer.explaining:
+            answer.explaining = self._in_background(self._explain(answer))
+        return answer.explaining
+
+    async def _explain(self, answer: Answer) -> None:
+        if answer.fix and answer.fix.said:
+            why = await self._coach.explain(answer.text, answer.fix)
+            answer.fix = replace(answer.fix, why=why)
+
+    async def _reason(self, answer: Answer) -> str:
+        """Why the mistake is wrong, to say aloud. Empty if it is not ready in time."""
+        await asyncio.wait([self._explaining(answer)], timeout=self._settings.wait_for_reason)
+        return answer.fix.why if answer.fix else ""
+
     async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
         await asyncio.wait([fixing])
         if answer not in self._answers or answer.asked:  # It was taken back, or there is advice instead.
             return
+        await asyncio.wait([self._explaining(answer)])
         fix = answer.fix
-        if fix and fix.said:
-            fix = answer.fix = replace(fix, why=await self._coach.explain(answer.text, fix))
         note("FIX", f"shown: {fix.as_dict()}" if fix else "nothing shown")
         await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None)
 
