@@ -1,5 +1,12 @@
-"""Help for a learner who is stuck: they say it in their own language, and get it back in simple English."""
+"""Their own language, in three ways.
 
+- They are stuck, so they say it in their own language and get it back in simple English.
+- They did not understand the coach, so its last words are translated.
+- They did not understand a correction, so it is explained.
+"""
+
+import asyncio
+import re
 from dataclasses import dataclass
 
 from sarvamai import AsyncSarvamAI
@@ -70,6 +77,41 @@ Sentence: I don't know what to say.
 """.strip()
 
 
+EXPLAIN_PROMPT = """
+You explain English to someone whose first language is {language}. They said something wrong in English, and a teacher
+corrected it. Explain the correction in simple, everyday spoken {language}, as a kind friend would.
+
+- Write in {language}, in its own script. Keep every English word that you talk about in English letters, inside
+  double quotation marks.
+- First say what to say instead of what: quote the words after Wrong, and the words after Right, exactly as they are.
+- Then give the teacher's reason. Say only what it says. Never add a rule or a reason of your own.
+- If there is no reason, say what the words after Right mean, and nothing about grammar.
+- At most three short sentences. No lists, no headings and no greeting.
+
+Reply with the explanation alone.
+""".strip()
+
+EXPLAIN_FULLER_PROMPT = """
+You explain English to someone whose first language is {language}. They gave a very short answer in English, with no
+mistake in it, and a teacher showed them a fuller way to say it. Write in simple, everyday spoken {language}, as a kind
+friend would.
+
+- Write in {language}, in its own script. Quote the fuller sentence once, exactly as it is, in English letters and
+  inside double quotation marks.
+- Say what the fuller sentence means, and that a whole sentence sounds more confident than a word or two.
+- Never say that their answer was wrong.
+- At most two short sentences. No lists, no headings and no greeting.
+
+Reply with the explanation alone.
+""".strip()
+
+
+def to_explain(answer: str, said: str | None, better: str, why: str) -> str:
+    if said is None:
+        return f"Their answer: {answer}\nFuller: {better}"
+    return f"Their answer: {answer}\nWrong: {said}\nRight: {better}\nReason: {why or '(none)'}"
+
+
 def to_simplify(question: str, started: str, said: str, translation: str) -> str:
     beginning = [f"Started: {started}"] if started else []
     return "\n".join(
@@ -78,14 +120,37 @@ def to_simplify(question: str, started: str, said: str, translation: str) -> str
 
 
 async def translate(client: AsyncSarvamAI, settings: Settings, text: str, language: Language) -> str:
+    """From their language into English."""
+    english = await _translate(client, settings, text, language.code, "en-IN")
+    note("OWN", f'{language.name}: "{text}" means "{english}"')
+    return english
+
+
+# After a colon, the coach says English words that they are learning, as in "You said: I have went." Translated, they
+# would lose the very thing they are about.
+_ENGLISH_TO_LEARN = re.compile(r"(?<=:) ([^.?!]+)[.?!]?")
+
+
+async def translate_coach(client: AsyncSarvamAI, settings: Settings, text: str, language: Language) -> str:
+    """What the coach said, in their language."""
+
+    async def part(number: int, words: str) -> str:
+        words = words.strip()
+        if number % 2:  # Every second one is what the pattern found.
+            return f'"{words}".'
+        return words and await _translate(client, settings, words, "en-IN", language.code)
+
+    parts = await asyncio.gather(*(part(*each) for each in enumerate(_ENGLISH_TO_LEARN.split(text))))
+    return " ".join(filter(None, parts))
+
+
+async def _translate(client: AsyncSarvamAI, settings: Settings, text: str, source: str, target: str) -> str:
     response = await client.text.translate(
         input=text[:LONGEST],
-        source_language_code=language.code,
-        target_language_code="en-IN",
+        source_language_code=source,
+        target_language_code=target,
         model=settings.translate_model,
     )
-    english = response.translated_text.strip()
-    note("OWN", f'{language.name}: "{text}" means "{english}"')
-    if not english:
+    if not (translated := response.translated_text.strip()):
         raise RuntimeError("The translation came back empty")
-    return english
+    return translated

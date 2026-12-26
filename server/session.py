@@ -36,7 +36,7 @@ from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_sec
 from .fixes import Fix, tidy, used
 from .interview import GOODBYE, ROLES, Interview
 from .nudge import Nudge, worth_asking
-from .own_language import LANGUAGES, Language, translate
+from .own_language import LANGUAGES, Language, translate, translate_coach
 from .retake import Cut, after_starting_again
 from .turns import TurnTaker
 from .voice import ahead, speak
@@ -130,6 +130,10 @@ class Session:
         self._sound = 0  # Bytes from the microphone.
         self._cut: Cut | None = None  # Where they last pressed "Retake". See retake.py.
         self._rescue: Rescue | None = None
+        self._on_screen = ""  # The coach's words there.
+        self._whole = asyncio.Event()  # Set when they are all there.
+        self._whole.set()
+        self._in_their_words: dict[tuple[str, str], str] = {}  # What was translated, by language and text.
         self._old_pieces = -1  # Pieces up to this one were heard in the language before the last switch.
         self._has_sentence = False  # They were just given a sentence to say.
         self._phrase = phrase  # From last time, to practise again.
@@ -227,6 +231,10 @@ class Session:
             self._turns.invite()
         elif command in LANGUAGES and self._state == LISTENING and not (self._again or self._rescue or self._win or self._nudge):
             await self._start_rescue(LANGUAGES[command])
+        elif command.startswith(("translate ", "explain ")):
+            wanted, _, code = command.partition(" ")
+            if language := LANGUAGES.get(code):
+                self._in_background(self._show_translation(language) if wanted == "translate" else self._show_explanation(language))
 
     async def _time_limit(self) -> None:
         await asyncio.sleep(self._settings.max_session_seconds)
@@ -672,14 +680,50 @@ class Session:
         self._turns.clear()
         note("OWN", f"listening in {language.name}")
         await self._listen_in(language.listen_code, mode="codemix")  # English words stay in English letters.
-        await self._send(type="own_language", language=language.code, question=self._question)
+        self._on_screen = self._question
+        await self._send(type="own_language", language=language.code, question=self._on_screen)
         self._turns.invite()
 
     async def _end_rescue(self) -> None:
         if self._rescue:
             self._rescue = None
             await self._listen_in("en-IN", mode="verbatim")
-            await self._send(type="own_language", language=None, question=self._question)
+            self._on_screen = self._question
+            await self._send(type="own_language", language=None, question=self._on_screen)
+
+    async def _show_translation(self, language: Language) -> None:
+        """The coach's last words, in their language. Nothing else changes: it is still the same turn."""
+        await self._whole.wait()
+        text = self._again.question if self._again and self._state != SPEAKING else self._on_screen  # As on the page.
+        translated = self._in_their_words.get((language.code, text), "")
+        try:
+            if not translated:
+                translated = await translate_coach(self._client, self._settings, text, language)
+                self._in_their_words[language.code, text] = translated
+        except Exception as error:
+            log.warning("No translation: %s", describe(error))
+        await self._send(type="translation", of=text, language=language.code, text=translated)
+        self._let_them_read()
+
+    async def _show_explanation(self, language: Language) -> None:
+        """The last correction, or the advice, in their language."""
+        if not self._answers or self._nudge:  # It would give the answer away.
+            return
+        answer, explained = self._answers[-1], ""
+        try:
+            if answer.asked:
+                explained = await translate_coach(self._client, self._settings, answer.advice, language)
+            elif answer.fix:
+                await asyncio.wait([self._explaining(answer)])
+                explained = await self._coach.explain_in(language, answer.text, answer.fix)
+        except Exception as error:
+            log.warning("No explanation: %s", describe(error))
+        await self._send(type="explained", number=answer.number, language=language.code, text=explained)
+        self._let_them_read()
+
+    def _let_them_read(self) -> None:
+        if self._state == LISTENING:
+            self._turns.still_reading()
 
     async def _listen_in(self, code: str, mode: str) -> None:
         """Saaras finishes the piece it is hearing in the old language, and hears the next one in the new."""
@@ -778,7 +822,8 @@ class Session:
                         await self._set_state(SPEAKING)
                     if len(spoken) > shown:
                         shown = len(spoken)
-                        await self._send(type="coach", text="".join(spoken).strip())
+                        self._whole.clear()
+                        await self._show("".join(spoken).strip())
                     now = time.monotonic()
                     if now - plays_until > 0.1:
                         note("COACH", f"voice stopped for {now - plays_until:.1f}s, waiting for more sound")
@@ -793,11 +838,12 @@ class Session:
                 return
         finally:
             # Also when "Say it again" cuts the coach short.
+            self._whole.set()
             note("COACH", f'said: "{"".join(spoken).strip()}"')
             if spoken and started and remember and not self._nudge:
                 self._coach.remember("assistant", "".join(spoken).strip())
 
-        await self._send(type="coach", text="".join(spoken).strip())
+        await self._show("".join(spoken).strip())
         await self._send(type="audio_end")
         await self._wait_for_playback(started, audio_bytes)
         if self._interview and "".join(spoken).strip().endswith(GOODBYE):
@@ -809,6 +855,10 @@ class Session:
             self._turns.speech_started()
         else:
             self._turns.invite()
+
+    async def _show(self, coach_words: str) -> None:
+        self._on_screen = coach_words
+        await self._send(type="coach", text=coach_words)
 
     async def _wait_for_playback(self, started: float, audio_bytes: int) -> None:
         length = audio_bytes / 2 / self._settings.voice_rate

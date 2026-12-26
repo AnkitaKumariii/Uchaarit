@@ -377,3 +377,12 @@ PRONOUNCED = [
     ("i-ee", 3, "Please seat in this seat.", "sit"),
     ("i-ee", 4, "Eat a bit of the chizz.", "cheese"),
 ]
+
+# What the coach says, for the translate button. What the translation must keep in English, and what it must say once it
+# is translated back into English.
+COACH_SAYS = [
+    ("Oh, that sounds tiring! What did you do after the exam?", "", r"\bwhat\b.*\b(after|exam)"),
+    ("Let's fix one thing. You said: I have went to. How would you say that better?", "I have went to", r"\bhow\b|better"),
+    ("Which one sounds right? First: she go to. Or second: she goes to.", "she goes to", r"which"),
+    ("That's lovely. Who taught your sister to cook?", "", r"who (taught|teach).*sister"),
+]
