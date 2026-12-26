@@ -131,6 +131,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/chat_report.py` | The report after a chat, and what the next chat should practise |
+| `server/keyterms.py` | Names and short forms that Saaras should listen out for |
 | `server/delivery.py` | Counts pauses and fillers |
 | `server/voice.py` | Text to speech |
 | `server/limits.py` | The time limits for the public website |

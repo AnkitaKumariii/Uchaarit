@@ -93,11 +93,13 @@ class Session:
         practice: str = "",
         keep_report: Callable[[Report], Awaitable[bool]] | None = None,
         interview: Interview | None = None,
+        keyterms: str | None = None,
     ):
         self._browser = browser
         self._client = client
         self._settings = settings
         self._interview = interview  # None unless they picked a job.
+        self._keyterms = keyterms  # See keyterms.py.
         self._role = interview.role.name if interview and interview.role is not ROLES["any"] else ""  # For the report.
         about = join(first.about if first else "", practice)
         self._coach = Coach(client, settings, mode, first.opening if first else opening, about, interview)
@@ -156,6 +158,7 @@ class Session:
                 mode="verbatim",
                 stream_type="fast",
                 timestamp_granularity="word",
+                keyterms=self._keyterms,
                 encoding="linear16",
                 sample_rate=str(s.mic_rate),
                 silence_duration_ms=str(s.silence_ms),

@@ -66,6 +66,7 @@ async def speak(
             pace=settings.voice_pace,
             speech_sample_rate=settings.voice_rate,
             output_audio_codec="linear16",
+            min_buffer_size=settings.voice_starts_at,
         )
 
         ready: asyncio.Queue[bytes | Exception | None] = asyncio.Queue()
