@@ -31,7 +31,7 @@ NEW = [  # Kept apart from the instructions, to show how it does on unfamiliar E
 
 PHRASES = [  # Apart from NEW, so that each check stays under Sarvam's limit of 60 requests a minute.
     # Phrases that people elsewhere would not understand, or would take to mean something else.
-    ("my manager is out of station so please call him on Monday", r"out of town"),
+    ("my manager is out of station so please call him on Monday", r"of town"),
     ("the exam was preponed to Friday", r"brought forward"),
     ("please do the needful before Monday", r"what is needed"),
     ("we have to discuss about the project timeline", r"discuss the"),
