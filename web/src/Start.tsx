@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { useAccount } from './account'
+import { Example } from './Example'
 import { freeChatsUsed, notNow, saidNotNow } from './freeChats'
-import { isNew, type Phrase, streak } from './memory'
+import { isNew, next, type Phrase, streak } from './memory'
 import { NextTime } from './NextTime'
 import { Register } from './Register'
 import { SignedIn } from './SignedIn'
@@ -17,6 +18,7 @@ type Props = {
 export function Start({ message, people, onStart }: Props) {
   const { registration, account, watch } = people
   const [registering, setRegistering] = useState(false)
+  const [skipped, setSkipped] = useState(saidNotNow)
   const [, setForgotten] = useState(false)
   useEffect(watch, [watch]) // This page also opens after each chat, so the number of chats left is right.
 
@@ -24,98 +26,93 @@ export function Start({ message, people, onStart }: Props) {
   const usedUp = freeLeft === 0
   const doneToday = account?.chats_left === 0
   const canTalk = !usedUp && !doneToday
+  const canRegister = freeLeft !== null && !usedUp && !registering
+  const offerToSave = canRegister && !skipped && freeChatsUsed() > 0 && streak().days > 0
+  const comesBack = next() !== undefined || streak().days > 0
+
+  const later = () => {
+    notNow()
+    setSkipped(true)
+    setRegistering(false)
+  }
 
   return (
     <main className="start">
-      <h1>Uchaarit</h1>
-      <p className="lead">Speak English with a coach who lets you finish.</p>
-      {(message || people.problem) && (
-        <p className="notice" role="alert">
-          {people.problem || message}
+      <header>
+        <p className="wordmark">Uchaarit</p>
+        {canRegister && (
+          <p className="sign-in">
+            <span>{chats(freeLeft, 'free chat')} left</span>
+            <button onClick={() => setRegistering(true)}>Sign in</button>
+          </p>
+        )}
+        {account && <p className="sign-in">{chats(account.chats_left, 'chat')} left today</p>}
+      </header>
+
+      <div className="split">
+        <div className="choose">
+          <h1>Speak English with a coach who lets you finish.</h1>
+          {(message || people.problem) && (
+            <p className="notice" role="alert">
+              {people.problem || message}
+            </p>
+          )}
+          {registration && !account && (usedUp || registering) ? (
+            <Register
+              registration={registration}
+              usedUp={usedUp}
+              onSignIn={people.signIn}
+              onBack={usedUp ? undefined : later}
+            />
+          ) : doneToday ? (
+            <h2>You've had all your chats for today. Come back tomorrow!</h2>
+          ) : isNew() ? (
+            <Welcome onStart={(mode, goal) => onStart(mode, { goal })} />
+          ) : (
+            <nav aria-label="Choose a conversation">
+              <button className="main" onClick={() => onStart('everyday')}>
+                Everyday chat
+              </button>
+              <button onClick={() => onStart('interview')}>Job interview</button>
+            </nav>
+          )}
+          {offerToSave && (
+            <section className="invite" aria-label="Save your streak">
+              <p>Save your streak, so that it stays with you on any device. It's free.</p>
+              <div>
+                <button onClick={() => setRegistering(true)}>Save your streak</button>
+                <button className="quiet" onClick={later}>
+                  Not now
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
+
+        <div className="panel">
+          {comesBack ? (
+            <NextTime
+              onForget={() => setForgotten((now) => !now)}
+              onTry={canTalk ? (phrase) => onStart(phrase.mode, { phrase }) : undefined}
+            />
+          ) : (
+            <Example />
+          )}
+        </div>
+      </div>
+
+      <footer>
+        <p className="small">
+          Your voice is sent to Sarvam to be understood. Your takes stay in this tab and are gone when you end the
+          conversation. {account ? 'Your account' : 'Only this browser'} remembers your phrases and streak.{' '}
+          <a href="/privacy.html">What we keep</a>
         </p>
-      )}
-      {registration && !account && (usedUp || registering) ? (
-        <Register
-          registration={registration}
-          usedUp={usedUp}
-          onSignIn={people.signIn}
-          onBack={
-            usedUp
-              ? undefined
-              : () => {
-                  notNow()
-                  setRegistering(false)
-                }
-          }
-        />
-      ) : doneToday ? (
-        <h2>You've had all your chats for today. Come back tomorrow!</h2>
-      ) : isNew() ? (
-        <Welcome onStart={(mode, goal) => onStart(mode, { goal })} />
-      ) : (
-        <nav aria-label="Choose a conversation">
-          <button className="main" onClick={() => onStart('everyday')}>
-            Everyday chat
-          </button>
-          <button onClick={() => onStart('interview')}>Job interview</button>
-        </nav>
-      )}
-      {!isNew() && (
-        <NextTime
-          onForget={() => setForgotten((now) => !now)}
-          onTry={canTalk ? (phrase) => onStart(phrase.mode, { phrase }) : undefined}
-        />
-      )}
-      {freeLeft !== null && !usedUp && !registering && (
-        <Invite left={freeLeft} onRegister={() => setRegistering(true)} />
-      )}
-      {account && (
-        <SignedIn
-          name={account.name}
-          email={account.email}
-          chatsLeft={account.chats_left}
-          onSignOut={people.signOut}
-          onDelete={people.remove}
-        />
-      )}
-      <p className="small">
-        Your voice is sent to Sarvam to be understood. Your takes stay in this tab and are gone when you end the
-        conversation. {account ? 'Your account' : 'Only this browser'} remembers your phrases and streak.{' '}
-        {registration && <a href="/privacy.html">What we keep</a>}
-      </p>
+        {account && (
+          <SignedIn name={account.name} email={account.email} onSignOut={people.signOut} onDelete={people.remove} />
+        )}
+      </footer>
     </main>
   )
 }
 
-/** For a visitor with free chats left: an offer to save the streak, once they have one, or a quiet way to sign in. */
-function Invite({ left, onRegister }: { left: number; onRegister: () => void }) {
-  const [skipped, setSkipped] = useState(saidNotNow)
-
-  if (!skipped && freeChatsUsed() > 0 && streak().days > 0)
-    return (
-      <section className="invite" aria-label="Save your streak">
-        <p>Save your streak, so that it stays with you on any device. It's free.</p>
-        <div>
-          <button onClick={onRegister}>Save your streak</button>
-          <button
-            className="quiet"
-            onClick={() => {
-              notNow()
-              setSkipped(true)
-            }}
-          >
-            Not now
-          </button>
-        </div>
-      </section>
-    )
-
-  return (
-    <p className="small sign-in">
-      {left === 1 ? '1 free chat' : `${left} free chats`} left.{' '}
-      <button className="quiet" onClick={onRegister}>
-        Sign in
-      </button>
-    </p>
-  )
-}
+const chats = (count: number, name: string) => (count === 1 ? `1 ${name}` : `${count} ${name}s`)

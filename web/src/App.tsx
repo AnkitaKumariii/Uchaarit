@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { useAccount } from './account'
 import { countFreeChat } from './freeChats'
 import { LastAnswer } from './LastAnswer'
@@ -6,7 +6,7 @@ import { nameOf } from './languages'
 import { OwnLanguage } from './OwnLanguage'
 import { Start } from './Start'
 import { type Answer, type Turn, type View, useConversation } from './useConversation'
-import { VoiceLine } from './VoiceLine'
+import { VoiceGrid } from './VoiceGrid'
 
 const STATUS: Record<Turn, string> = {
   connecting: 'Connecting',
@@ -14,6 +14,9 @@ const STATUS: Record<Turn, string> = {
   listening: 'Your turn. Take your time.',
   thinking: 'Coach is thinking',
 }
+
+// Open the page with ?details to see what was measured in each answer.
+const SHOW_DETAILS = new URLSearchParams(location.search).has('details')
 
 export default function App() {
   const people = useAccount()
@@ -35,8 +38,8 @@ export default function App() {
         <p className="status" role="status">
           {listening ? yourTurn(view) : STATUS[view.turn]}
         </p>
-        <button className="quiet" onClick={() => talk.stop()}>
-          End
+        <button className="end" onClick={() => talk.stop()}>
+          End chat
         </button>
       </header>
 
@@ -45,7 +48,7 @@ export default function App() {
           {view.said && <p className="said">{view.said}</p>}
           <p>{(view.turn !== 'speaking' && view.again) || view.coach}</p>
         </div>
-        <VoiceLine level={talk.level} />
+        <VoiceGrid level={talk.level} speaker={listening ? 'you' : 'coach'} />
         <div className="you">
           <p>{view.you}</p>
           {view.hint ? (
@@ -63,7 +66,7 @@ export default function App() {
             {view.again ? 'Skip this' : 'Back to English'}
           </button>
         ) : (
-          <button className="done" onClick={talk.done} disabled={!listening || !view.you}>
+          <button className="main done" onClick={talk.done} disabled={!listening || !view.you}>
             I'm done
           </button>
         )}
@@ -87,7 +90,7 @@ export default function App() {
           onPlaying={talk.setDeaf}
         />
       )}
-      <Details answers={view.answers} />
+      {SHOW_DETAILS && <Details answers={view.answers} />}
     </main>
   )
 }
@@ -118,32 +121,22 @@ function Hint({ text, carryOn }: { text: string; carryOn: boolean }) {
   )
 }
 
-/** For testing only. This will not be in the real app. */
+/** For testing only. */
 function Details({ answers }: { answers: Answer[] }) {
-  const [open, setOpen] = useState(false)
-  if (!answers.length) return null
-
   return (
-    <footer>
-      <button className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? 'Hide test details' : 'Show test details'}
-      </button>
-      {open && (
-        <ol className="details">
-          {answers.toReversed().map(({ number, first: { text, delivery }, replySeconds, fix }) => (
-            <li key={number}>
-              <p>{text}</p>
-              <p className="small">
-                {delivery
-                  ? `${delivery.seconds}s, ${delivery.words} words, ${delivery.long_pauses} long pauses (longest ${delivery.longest_pause}s), ${delivery.words_between_pauses} words between pauses, ${delivery.fillers} fillers. `
-                  : 'Sarvam sent no word times. '}
-                {replySeconds !== null && `Coach replied after ${replySeconds}s. `}
-                {fix === undefined ? 'Fix not ready yet.' : fix === null && 'Nothing to fix.'}
-              </p>
-            </li>
-          ))}
-        </ol>
-      )}
-    </footer>
+    <ol className="details">
+      {answers.toReversed().map(({ number, first: { text, delivery }, replySeconds, fix }) => (
+        <li key={number}>
+          <p>{text}</p>
+          <p className="small">
+            {delivery
+              ? `${delivery.seconds}s, ${delivery.words} words, ${delivery.long_pauses} long pauses (longest ${delivery.longest_pause}s), ${delivery.words_between_pauses} words between pauses, ${delivery.fillers} fillers. `
+              : 'Sarvam sent no word times. '}
+            {replySeconds !== null && `Coach replied after ${replySeconds}s. `}
+            {fix === undefined ? 'Fix not ready yet.' : fix === null && 'Nothing to fix.'}
+          </p>
+        </li>
+      ))}
+    </ol>
   )
 }

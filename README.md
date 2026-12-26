@@ -111,7 +111,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `web/src/Start.tsx` | The start page, and when to offer registering |
 | `web/src/memory.ts` | The phrases and the streak, kept in the browser |
 | `web/src/account.ts` | Keeps them in step with an account |
-| `web/public/privacy.html` | What we keep, for visitors |
+| `web/privacy.html` | What we keep, for visitors |
 
 ## Put it online
 
