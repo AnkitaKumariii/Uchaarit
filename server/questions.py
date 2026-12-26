@@ -1,7 +1,7 @@
 """Where the questions of a mock interview come from: Gemini, or else Sarvam, or else a list that is always here.
 
-Gemini is optional. It gets the name of the job and a few subjects, and never anything about the person. So when they
-gave us their resume, only Sarvam writes the questions.
+Gemini is optional. It gets the name of the job and a few subjects. When they gave us their resume, it also gets short notes
+on their projects, jobs and skills, without employers, studies or contact details. It never gets the file.
 """
 
 import json
@@ -120,18 +120,25 @@ async def write_questions(
 
 
 async def write_from_resume(
-    job: str, field: str, subjects: tuple[str, ...], resume: "Resume", client: AsyncSarvamAI, settings: Settings, also: str = ""
+    job: str, field: str, subjects: tuple[str, ...], resume: "Resume", client: AsyncSarvamAI, settings: Settings, gemini_key: str = "", also: str = ""
 ) -> list[str]:
-    """Questions about what they have done themselves. Never fails, and never asks Gemini."""
+    """Questions about what they have done themselves. Never fails."""
     prompt = _FROM_RESUME.format(count=HOW_MANY, job=job, subject=random.choice(subjects)) + (f"\n- {also}" if also else "")
-    try:
-        questions = usable(await _ask_sarvam(client, settings, prompt, about="The resume says:\n" + "\n".join(resume.lines)))
-    except Exception as error:
-        log.warning("No questions about the resume from Sarvam (%s).", reason(error))
-        questions = []
-    if len(questions) >= ENOUGH and _are_about(resume, questions):
-        note("ASKS", f"{len(questions)} questions about their resume: {questions}")
-        return questions
+    says = "The resume says:\n"
+    sources = [("Sarvam", lambda: _ask_sarvam(client, settings, prompt, about=says + "\n".join(resume.lines)))]
+    if gemini_key and resume.notes:
+        asked = f"{prompt}\n\n{says}" + "\n".join(resume.notes)
+        sources.insert(0, ("Gemini", lambda: ask_gemini(gemini_key, settings, asked, "questions", settings.wait_for_questions)))
+    for name, ask in sources:
+        try:
+            questions = usable(await ask())
+        except Exception as error:
+            log.warning("No questions about the resume from %s (%s).", name, reason(error))
+            continue
+        if len(questions) >= ENOUGH and _are_about(resume, questions):
+            note("ASKS", f"{len(questions)} questions about their resume from {name}: {questions}")
+            return questions
+        log.warning("The questions about the resume from %s were not usable.", name)
     note("ASKS", "using our own questions about their resume")
     things = [f"your work as {w.name}{f' at {w.place}' if w.place else ''}" for w in resume.work] + [p.name for p in resume.projects]
     own = [ask.format(name=things[n % len(things)]) for n, ask in enumerate(_ABOUT_ONE)] if things else []

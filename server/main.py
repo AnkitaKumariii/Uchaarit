@@ -97,7 +97,7 @@ def create_app(
                 if role:
                     also = LEVELS[level].questions
                     if theirs:
-                        write = partial(write_from_resume, role.job, role.field, role.subjects, theirs, client, timed, also=also)
+                        write = partial(write_from_resume, role.job, role.field, role.subjects, theirs, client, timed, gemini_key, also=also)
                     else:
                         write = partial(write_questions, role.job, role.field, role.subjects, client, timed, gemini_key, also=also)
                     interview = Interview(role, write, timed.last_question_at, " ".join(theirs.lines) if theirs else "")

@@ -21,7 +21,7 @@ from server.resume import Resume, first_pages, read_resume
 from server.samples import A_RESUME, as_pdf
 from server.tests.fake_sarvam import create_fake
 from server.tests.test_conversation import conversation, serve
-from server.tests.test_interview import FOLLOW_UP, NoSarvam, answer, talks
+from server.tests.test_interview import FOLLOW_UP, NoSarvam, answer, gemini, talks  # noqa: F401
 
 FOUND = {
     "projects": [{"name": "Smart Parking Finder", "details": "An app that shows free parking places."}],
@@ -154,6 +154,43 @@ async def test_there_are_always_questions_about_it():
     questions = await write_from_resume(SOFTWARE.job, SOFTWARE.field, SOFTWARE.subjects, found, NoSarvam(), Settings())
     assert "Web Intern at Orange City Software" in questions[0] and "Smart Parking Finder" in questions[1]
     assert len(set(questions)) == 6
+
+
+async def ask(found: dict, key: str = "key") -> list[str]:
+    return await write_from_resume(SOFTWARE.job, SOFTWARE.field, SOFTWARE.subjects, Resume.model_validate(found), NoSarvam(), Settings(), key)
+
+
+async def test_gemini_gets_only_short_notes(gemini):  # noqa: F811
+    state, server = await gemini()
+    state.questions = ASKS
+    work = {"name": "Web Intern", "place": "Orange City Software", "details": "Built the orange city software booking page."}
+    try:
+        assert await ask(FOUND | {"work": [work], "studies": "B.Tech, Nagpur Institute"}) == ASKS
+        (_, sent), = state.asked
+        assert all(told in sent["input"] for told in ("Smart Parking Finder", "Web Intern", "booking page", "TensorFlow"))
+        assert not any(secret in sent["input"].lower() for secret in ("orange city", "nagpur", "98765", "@"))
+        assert sent["store"] is False
+    finally:
+        await server.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("status, written", [(429, ASKS), (200, ["What is your favourite food at home?"] * 6)])
+async def test_when_gemini_does_not_help(gemini, status, written):  # noqa: F811
+    state, server = await gemini()
+    state.status, state.questions = status, written
+    try:
+        assert "Web Intern" in (await ask(FOUND))[0]
+    finally:
+        await server.__aexit__(None, None, None)
+
+
+async def test_gemini_is_not_asked_about_studies_alone(gemini):  # noqa: F811
+    state, server = await gemini()
+    try:
+        await ask({"studies": "B.Com, Nagpur College"})
+        assert not state.asked
+    finally:
+        await server.__aexit__(None, None, None)
 
 
 async def test_only_studies_is_enough():

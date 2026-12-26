@@ -3,7 +3,8 @@
 Nothing is stored here: the page gets back the few things the interviewer needs, and sends them again when the interview
 starts. Sarvam keeps its own copy of the file for a while, and has no way to delete it sooner, so the page says so first.
 
-Whatever a resume says is only information. It never goes to Gemini, and no model may follow instructions in it.
+Whatever a resume says is only information, and no model may follow instructions in it. Gemini gets only the short notes in
+Resume.notes, because Google may use what its free plan is sent.
 """
 
 import asyncio
@@ -128,6 +129,17 @@ class Resume(BaseModel):
         projects = [f"Project: {p.name}. {p.details}" for p in self.projects]
         rest = [f"{name}: {text}" for name, text in (("Skills", self.skills), ("Studies", self.studies)) if text]
         return [line.strip() for line in (*work, *projects, *rest)]
+
+    @property
+    def notes(self) -> list[str]:
+        """For Gemini: no employers and no studies, which could show who they are. Empty if nothing is left to ask about."""
+        places = [w.place for w in self.work if w.place]
+        hide = re.compile("|".join(rf"(?<!\w){re.escape(p)}(?!\w)" for p in sorted(places, key=len, reverse=True)), re.IGNORECASE)
+        items = [("Work", w) for w in self.work] + [("Project", p) for p in self.projects]
+        notes = [f"{kind}: {item.name}. {item.details}".strip() for kind, item in items]
+        if notes and self.skills:
+            notes.append(f"Skills: {self.skills}")
+        return [hide.sub("a company", line) for line in notes] if places else notes
 
     @property
     def names(self) -> list[str]:

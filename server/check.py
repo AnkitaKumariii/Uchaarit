@@ -440,8 +440,12 @@ async def main(only: str) -> None:
         found = await extract(as_pdf(A_RESUME), "application/pdf", client, settings)
         lines = [f"read in {time.monotonic() - started:.1f}s", *found.lines, f"names to listen for: {found.names}"]
         role = ROLES["software"]
-        questions = await write_from_resume(role.job, role.field, role.subjects, found, client, settings)
-        text = "\n      ".join([*lines, "Questions:", *questions])
+        lines += ["what Gemini gets:", *found.notes]
+        for name, key in (("Sarvam", ""), ("Gemini, or Sarvam if a warning says so", os.getenv("GEMINI_API_KEY", "").strip())):
+            if key or name == "Sarvam":
+                asked = await write_from_resume(role.job, role.field, role.subjects, found, client, settings, key)
+                lines += [f"Questions from {name}:", *(f"      {q}" for q in asked)]
+        text = "\n      ".join(lines)
         if not found.projects or not found.work or re.search(r"pizza|98765|@", text, re.IGNORECASE):
             raise RuntimeError(text)
         return text
@@ -642,7 +646,7 @@ async def main(only: str) -> None:
         "A mistake explained in your language (105B)": explaining_in_theirs,
         "Pronunciation: which sound was swapped? (Bulbul, Azure)": pronouncing,
         "Interview questions (Gemini or 105B)": interviewing,
-        "A resume, and questions about it (Document AI, 105B)": resume,
+        "A resume, and questions about it (Document AI, 105B, Gemini)": resume,
         "A short interview, from start to end": whole_interview,
         "Situations: what the learner covered (Prism)": scene_parts,
         "Situations: standup, discussion and project, from start to end": situations,

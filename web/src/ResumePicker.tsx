@@ -76,7 +76,8 @@ export function ResumePicker({ resume, onChange, onReading }: Props) {
           )}
           <p className="small">
             A PDF or a clear photo. We read the first two pages. The file goes to Sarvam to be read, and Sarvam can keep it for
-            up to 45 days. We don't save it. <a href="/privacy.html#resume">More about this</a>
+            up to 45 days. We don't save it. Google's Gemini may get short notes on your projects,
+            jobs and skills to write the questions. <a href="/privacy.html#resume">More about this</a>
           </p>
         </>
       )}
