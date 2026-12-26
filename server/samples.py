@@ -247,6 +247,28 @@ A_SALES_INTERVIEW = [
     "Yes, I would also follow up the next day, so that they know I care.",
 ]
 
+# An answer, the change, and what an exact reason must mention.
+REASONS = [
+    ("yesterday I have went to the bank", "I have went to", "I went to", r"yesterday|finished|past"),
+    ("my father work in a bank", "father work in", "father works in", r"one person|singular|\bs\b|father|he\b"),
+    ("I am working here since two years", "here since two years", "here for two years", r"length|how long|period|duration|starting|start"),
+    ("we discussed about the problem", "discussed about the", "discussed the", r"already|not need|needs no|without"),
+    ("I am having two brothers", "am having two", "have two", r"\bown|state|possess|action|right now|happening"),
+    ("I can able to drive", "can able to drive", "can drive", r"already|same|twice|both"),
+    ("she is best student in my class", "is best student", "is the best student", r"\bthe\b"),
+    ("he gave me an advice", "me an advice", "me some advice", r"count|\ban\b"),
+    ("I am good in maths", "good in maths", "good at maths", r"\bat\b"),
+    ("one of my friend is a doctor", "my friend is", "my friends is", r"plural|more than one|several|group|many"),
+]
+# Reasons that must never be said aloud.
+FALSE_REASONS = [
+    ("I have went to", "I went to", 'Yesterday is in the future, so we use "went".'),
+    ("here since two years", "here for two years", 'We use "since" for a length of time and "for" for a starting point.'),
+    ("father work in", "father works in", 'Many people work there, so the verb needs an "s" for the plural.'),
+    ("good in maths", "good at maths", "It just sounds nicer this way."),
+    ("two brother", "two brothers", "Yesterday is finished, so the verb needs the past tense."),
+]
+
 # For the report: each mistake, the better way, and its kind.
 MISTAKE_KINDS = [
     ("I have went", "I went", "past"),

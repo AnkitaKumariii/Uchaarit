@@ -216,10 +216,39 @@ Sentence: SAME
 """.strip()
 
 _WHY_PROMPT = """
-You explain one English correction to a learner. Say why in one friendly sentence of at most
-15 words. Use very simple words and no grammar terms such as "past participle" or "subject". Explain
-only the change you are given. Reply with the sentence alone.
+You are an English teacher. Someone who is learning to speak English made a mistake, and you tell them exactly
+why it is wrong: the rule of English that it breaks, and the word in their sentence that the rule is about.
+
+- One sentence of at most 20 words. It is spoken aloud, so keep it short and friendly.
+- Be exact. "It sounds better" and "that is how we say it" are not reasons.
+- You may use grammar words from school, such as past tense, plural, noun and verb. Use no harder ones, such as
+  past participle, auxiliary or uncountable.
+- If the mistake is in the choice of words, say what their words mean, or which word is not needed and why.
+- Explain only the change you are given. Never mention anything else in their answer.
+
+Reply with the sentence alone.
+
+Examples:
+They said: he didn't came to the party
+Change "didn't came to" to "didn't come to".
+Reason: "Did" already shows the past, so the verb after it stays in its basic form, "come".
+They said: she is taller then me
+Change "taller then me" to "taller than me".
+Reason: We compare two people with "than", while "then" is about time.
+They said: I bought two shirt
+Change "two shirt" to "two shirts".
+Reason: "Two" means more than one, so the noun needs the plural, "shirts".
+They said: please return back my book
+Change "return back my" to "return my".
+Reason: "Return" already means give back, so "back" says the same thing twice.
 """.strip()
+
+# For Prism: the question, when it is yes, and when it is no.
+_EXACT = (
+    "A teacher told a learner why before was corrected to after. Is the reason true, and does it explain this change?",
+    "reason names a real rule of English, or the real meaning of the words, that makes before wrong and after right",
+    "reason is false, is about something that did not change, or gives no rule and only says that after is better",
+)
 
 
 class Coach:
@@ -461,10 +490,14 @@ class Coach:
         return (mistakes[0] if mistakes else fuller), mistakes
 
     async def explain(self, answer: str, fix: Fix) -> str:
-        """Why the fix is right, in one simple sentence."""
-        return await self._think(
-            _WHY_PROMPT, f'They said: {answer}\nChange "{fix.said}" to "{fix.better}".', max_tokens=80
-        )
+        """The rule that the mistake breaks, in one simple sentence."""
+        asked = f'They said: {answer}\nChange "{fix.said}" to "{fix.better}".'
+        why = await self._think(_WHY_PROMPT, asked, max_tokens=80)
+        return why + '"' * (why.count('"') % 2)  # _think takes away a quotation mark at the end.
+
+    async def chance_exact(self, fix: Fix, why: str) -> float:
+        """Is it the true reason? A wrong rule, said aloud, would teach them something false."""
+        return (await self._judge({"before": fix.said, "after": fix.better, "reason": why}, exact=_EXACT))["exact"]
 
     async def explain_all(self, mistakes: list[Mistake]) -> list[Mistake]:
         """What kind of mistake each one is, and why the better way is right."""
@@ -597,7 +630,7 @@ class Coach:
             max_tokens=max_tokens,
         )
         choice = response.choices[0]
-        text = re.sub(r"^(Corrected|Answer|Sentence|Question):", "", (choice.message.content or "").strip()).strip(' "')
+        text = re.sub(r"^(Corrected|Answer|Sentence|Question|Reason):", "", (choice.message.content or "").strip()).strip(' "')
         if not text:
             raise RuntimeError(f"The model sent nothing back (finish reason: {choice.finish_reason})")
         return text

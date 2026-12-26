@@ -21,6 +21,7 @@ from .azure import assess
 from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
+from .fixes import Fix
 from .delivery import Word, measure
 from .chat_report import Mistake
 from .interview import GOODBYE, ROLES, Interview
@@ -36,6 +37,7 @@ from .samples import (
     ALSO_SUBJECTS,
     BRUSHED_OFF,
     CLEAR,
+    FALSE_REASONS,
     INTERVIEW_ANSWERS,
     JUMBLED,
     LAST_TIME,
@@ -47,6 +49,7 @@ from .samples import (
     PHRASES,
     PRONOUNCED,
     RANDOM,
+    REASONS,
     SEEN,
     SHORT,
     TALKS,
@@ -257,6 +260,19 @@ async def main(only: str) -> None:
              for m, (_, _, kind) in zip(found, MISTAKE_KINDS)]
         )
 
+    async def reasons() -> str:
+        fixes = [Fix(said, better) for _, said, better, _ in REASONS]
+        whys = await asyncio.gather(*(coach.explain(answer, fix) for (answer, *_), fix in zip(REASONS, fixes)))
+        texts = [(fix, why, wanted) for fix, why, (*_, wanted) in zip(fixes, whys, REASONS)]
+        texts += [(Fix(said, better), why, None) for said, better, why in FALSE_REASONS]
+        chances = await asyncio.gather(*(coach.chance_exact(fix, why) for fix, why, _ in texts))
+        results = []
+        for (fix, why, wanted), chance in zip(texts, chances):
+            said = chance >= settings.sure_of_reason
+            right = said and bool(re.search(wanted, why, re.IGNORECASE)) if wanted else not said
+            results.append((right, f"{fix.said} -> {fix.better}", f"{chance:.2f}, should be {'said' if wanted else 'left out'}. {why}"))
+        return score(results)
+
     async def stronger() -> str:
         wanted = settings.sure_of_same_facts
         better = await asyncio.gather(*(coach.stronger(asked, answer) for asked, answer, _ in WHOLE_ANSWERS))
@@ -343,6 +359,7 @@ async def main(only: str) -> None:
         "Last time's phrase, right this time? (Prism)": recalling,
         "Their own fix, right or not? (Prism)": trying,
         "What is missing from an interview answer? (Prism)": advising,
+        "Why a mistake is wrong (105B, Prism)": reasons,
         "In the report: kinds of mistakes, and why (105B)": explaining,
         "In the report: an answer said better (105B, Prism)": stronger,
         "45-second talk: parts, points, mistakes, best sentence (Prism, 105B)": talks,

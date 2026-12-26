@@ -66,6 +66,11 @@ class Settings:
     # Ask them to put a mistake right themselves before they hear the answer. See nudge.py.
     ask_first: bool = True
 
+    # How sure Prism must be that a reason is true before the coach says it aloud, and how long the coach waits for it,
+    # in seconds. The reason is on screen either way.
+    sure_of_reason: float = 0.7
+    wait_for_reason: float = 1.5
+
     # When an interview answer needs something that is missing: at least this chance that it is needed, and at most
     # this chance that it is there. Then the chance that they have added it, and the shortest answer to check.
     # See advice.py.

@@ -438,7 +438,8 @@ class Session:
                 await self._send(type="again", question=answer.question)
 
         async def second_take() -> AsyncIterator[str]:
-            yield ask_for_second_take(answer.fix, answer.delivery)
+            reason = await self._reason(answer)
+            yield ask_for_second_take(answer.fix, answer.delivery, reason)
 
         try:
             first_win = self._first is not None and await self._worth_repeating(answer, fixing)
@@ -525,16 +526,21 @@ class Session:
             return
         self._hurry = False
         answer = self._answers[-1]
+        needed_help = gives_up or nudge.choosing
         over = right = False
 
         async def verdict() -> str:
             nonlocal over, right
-            right = not gives_up and await self._fixed(nudge, attempt)
-            over = right or gives_up or nudge.choosing
+            # Those who needed help also hear why it was wrong. For the others, it is on screen.
+            fixed, reason = await asyncio.gather(
+                self._fixed(nudge, attempt), self._reason(answer) if needed_help else nothing()
+            )
+            right = fixed and not gives_up
+            over = right or needed_help
             note("FIX", f'tried "{attempt}" for "{nudge.fix.better}", right: {right}')
             if not over:
                 return ""
-            return nudge.praise() if right else nudge.tell()
+            return join(nudge.praise() if right else nudge.tell(), reason or "")
 
         async def next_words() -> AsyncIterator[str]:
             if over:
@@ -805,12 +811,31 @@ class Session:
     async def _find_fix(self, answer: Answer) -> None:
         answer.fix, answer.mistakes = await self._coach.improve(answer.question, answer.text)
 
+    async def _reason(self, answer: Answer) -> str:
+        """Why the mistake is wrong, to say aloud. Empty if it is not ready in time, or may not be true."""
+
+        async def checked() -> str:
+            if not answer.fix.why:
+                answer.fix = replace(answer.fix, why=await self._coach.explain(answer.text, answer.fix))
+            why = answer.fix.why
+            chance = await self._coach.chance_exact(answer.fix, why)
+            note("FIX", f'reason: "{why}", chance it is true: {chance:.2f}')
+            return why if chance >= self._settings.sure_of_reason and why.endswith((".", "!", '"')) else ""
+
+        if not answer.fix or not answer.fix.said:
+            return ""
+        try:
+            return await asyncio.wait_for(checked(), self._settings.wait_for_reason)
+        except Exception as error:
+            log.warning("No reason to say (%s).", type(error).__name__)
+            return ""
+
     async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
         await asyncio.wait([fixing])
         if answer not in self._answers or answer.asked:  # It was taken back, or there is advice instead.
             return
         fix = answer.fix
-        if fix and fix.said:
+        if fix and fix.said and not fix.why:
             fix = answer.fix = replace(fix, why=await self._coach.explain(answer.text, fix))
         note("FIX", f"shown: {fix.as_dict()}" if fix else "nothing shown")
         await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None)

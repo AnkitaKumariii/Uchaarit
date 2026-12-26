@@ -38,6 +38,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.questions_delay = 0.0
     app.state.fail_chat = False
     app.state.topic = TOPIC
+    app.state.reason = "Yesterday is finished, so it needs the simple past."
+    app.state.reason_is_true = True
     app.state.switches = []  # Each language the app asked to listen in, and the mode.
     app.state.translate = lambda text: "Due to ill health I was unable to attend."
     app.state.translations = []
@@ -126,6 +128,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         asked = body["messages"][-1]["content"]
         if body["messages"][0]["content"].startswith("You explain corrections"):
             content = '1 | past | Yesterday is finished, so we say "I went".'
+        elif body["messages"][0]["content"].startswith("You are an English teacher"):
+            content = app.state.reason
         elif "how a confident speaker would give the same answer" in body["messages"][0]["content"]:
             content = "I went to college and met my friends."
         elif body["messages"][0]["content"].startswith("You prepare mock interviews"):
@@ -178,6 +182,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         new_answer = body["state"].get("new_answer", "went")
         chance = 0.05 if unfinished or "went" not in new_answer or "blah" in body["state"].get("answer", "") else 0.95
         chances = dict.fromkeys(body["questions"], chance)
+        if "exact" in chances:
+            chances["exact"] = 0.95 if app.state.reason_is_true else 0.05
         answer = body["state"].get("answer", "")
         needs = {"own_part_needed": "We made" in answer, "example_needed": "hard-working" in answer, "result_needed": False}
         for name in chances:
