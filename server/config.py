@@ -39,8 +39,8 @@ class Settings:
     translate_model: str = "sarvam-translate:v1"
     question_model: str = "gemini-3.5-flash-lite"  # Only with a Gemini key. See questions.py.
 
-    voice: str = "roopa_en_conversational"
-    voice_pace: float = 0.95
+    voice: str = "aparna_en_edtech"  # Sarvam's first pick for an English tutor.
+    voice_pace: float = 1.1
     slow_pace: float = 0.8  # For a sentence they are about to say themselves.
 
     # How sure Prism must be that a fix is needed and right before we show it (0 to 1).
