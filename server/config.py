@@ -53,6 +53,12 @@ class Settings:
     # In our tests, right fixes scored 0.85 or more.
     sure_of_fix: float = 0.8
 
+    # The chance that an answer has a mistake at all. Below the first, no correction of it is shown. From the second, a
+    # correction that was missing or not sure gets a second try. In our tests, 42 wrong answers scored 0.82 or more,
+    # and 30 of 32 right ones 0.65 or less.
+    surely_no_mistake: float = 0.5
+    sure_of_mistake: float = 0.8
+
     # The same, for a fuller way to say a short answer. Lower, because it is only a suggestion.
     sure_of_fuller: float = 0.75
 

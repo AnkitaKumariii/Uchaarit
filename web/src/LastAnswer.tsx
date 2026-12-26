@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LanguageSelect } from './LanguageSelect'
 import { nameOf } from './languages'
-import type { Answer, Delivery, InMyLanguage, Take } from './useConversation'
+import type { Answer, Delivery, Doubt, InMyLanguage, Take } from './useConversation'
 
 const NAMES = ['Before', 'After'] as const
 export type TakeName = (typeof NAMES)[number]
@@ -18,6 +18,13 @@ type Props = {
   onAgain: () => void
   onPlaying: (take: TakeName | null) => void
   onHeardBoth: () => void // Or there was nothing to play. The coach is waiting for this.
+}
+
+const NOTHING_SHOWN: Record<Doubt, string> = {
+  '': 'Nothing to fix there.',
+  unchecked: 'This answer could not be checked.',
+  unclear: 'Some words were not clear, so this answer was not checked.',
+  unsure: 'Something here may not be right, but the coach is not sure how to fix it.',
 }
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
@@ -46,7 +53,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
             </p>
           </div>
         ) : (
-          fix === null && !recalled && <p>{answer.small ? 'Only a small slip there. You will see it in your report.' : 'Nothing to fix there.'}</p>
+          fix === null && !recalled && <p>{answer.small ? 'Only a small slip there. You will see it in your report.' : NOTHING_SHOWN[answer.doubt ?? '']}</p>
         )}
         {explained && <Explained explained={explained} onExplain={onExplain} />}
       </div>
