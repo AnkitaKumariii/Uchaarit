@@ -6,10 +6,10 @@ from sarvamai import RealtimeTranscriptFinal
 
 from server import chatlog
 from server.care import needs_care
-from server.coach import _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
+from server.coach import _CORRECT_AGAIN_PROMPT, _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
 from server.config import Settings
 from server.delivery import Word, clip, measure
-from server.fixes import Change, Fix, changes, since_to_for, spelled_out, standard, tidy, used
+from server.fixes import Change, Fix, changes, since_to_for, spelled_out, standard, swap, tidy, used
 from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
 
@@ -263,7 +263,7 @@ class CoachWith(Coach):
         super().__init__(None, Settings(), "everyday")
         self._change, self._chance = correct, chance
 
-    async def _correct(self, question, answer):
+    async def _correct(self, question, answer, prompt=""):
         return standard(self._change(answer))
 
     async def _judge(self, state, **questions):
@@ -287,3 +287,59 @@ def test_a_known_phrase_survives_a_wrong_change_beside_it():
     coach = CoachWith(lambda answer: answer.replace("cousin lives", "cousin living"), chance=0.1)
     (fix,) = asyncio.run(coach.mistakes("", "my cousin brother lives with us"))
     assert fix.better == "cousin lives"
+
+
+def test_a_word_inside_another_is_not_swapped():
+    assert swap("we went together to Goa", "to", "in") == "we went together in Goa"
+
+
+class Judge(Coach):
+    """The model's two corrections are given, and so is Prism's answer to each question."""
+
+    def __init__(self, first, again="", mistake=0.95, right=lambda state: 0.95):
+        super().__init__(None, Settings(), "everyday")
+        self._first, self._again, self._mistake, self._right = first, again, mistake, right
+        self.tries = 0
+
+    async def _correct(self, question, answer, prompt=""):
+        self.tries += prompt == _CORRECT_AGAIN_PROMPT
+        return self._again if prompt == _CORRECT_AGAIN_PROMPT else self._first
+
+    async def _judge(self, state, **questions):
+        if "mistake" in questions:
+            if self._mistake is None:
+                raise RuntimeError("busy")
+            return {"mistake": self._mistake}
+        return {"right": self._right(state)}
+
+
+def found(coach, answer):
+    fixes, unsure = asyncio.run(coach._find_mistakes("", answer))
+    return [fix.better for fix in fixes], unsure
+
+
+def test_each_mistake_is_judged_with_the_others_put_right():
+    better = "I went to the mall and we ate pizza"
+    coach = Judge(better, right=lambda state: 0.95 if state["after"] == better else 0.6)
+    assert found(coach, "I was went to the mall and we eated pizza") == (["I went", "we ate pizza"], False)
+
+
+def test_a_missed_mistake_gets_a_second_try():
+    answer = "we was not knowing how to do it"
+    coach = Judge(answer, again="we did not know how to do it")
+    assert found(coach, answer) == (["we did not know how"], False)
+
+
+def test_a_mistake_that_cannot_be_put_right_is_not_called_right():
+    coach = Judge("your bad communication", again="You have bad communication", right=lambda state: 0.7)
+    assert found(coach, "your bad communication") == ([], True)
+
+
+def test_an_answer_that_is_surely_right_is_left_alone():
+    coach = Judge("I cleaned my room and went to sleep early", mistake=0.3)
+    assert found(coach, "I cleaned my room and slept early") == ([], False)
+    assert coach.tries == 0
+
+
+def test_corrections_go_on_when_that_question_fails():
+    assert found(Judge("I went home", mistake=None), "I goed home") == (["I went home"], False)

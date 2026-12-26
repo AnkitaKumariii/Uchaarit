@@ -337,3 +337,15 @@ async def test_false_starts_do_not_make_the_coach_wait_for_long():
     coach._judge = judge
     assert await coach.chance_finished("What happened?", "we had a my laptop broke before the exam.") == 0.35
     assert await coach.chance_finished("What happened?", "we had a problem and so my father had") == 0.1
+
+
+async def test_an_answer_that_was_not_checked_is_not_called_right(monkeypatch):
+    async def fails(*_):
+        raise RuntimeError("busy")
+
+    monkeypatch.setattr(Coach, "improve", fails)
+    async with conversation(["I has went home yesterday."]) as (browser, _):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        fix = browser.log[await browser.until(type="fix")]
+        assert (fix["fix"], fix["doubt"]) == (None, "unchecked")

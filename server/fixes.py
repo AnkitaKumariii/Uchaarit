@@ -106,6 +106,11 @@ def changes(answer: str, corrected: str) -> list[Change]:
     return found
 
 
+def swap(text: str, words: str, others: str) -> str:
+    """The text with the first of these words changed to the others. "To" is not found inside "together"."""
+    return re.sub(rf"(?<!\w){re.escape(words)}(?!\w)", lambda _: others, text, count=1)
+
+
 def _clause(words: list[str], start: int, end: int) -> str:
     """The part of a sentence around words[start:end], from one linking word to the next."""
     while start > 0 and words[start - 1].lower() not in LINKS:

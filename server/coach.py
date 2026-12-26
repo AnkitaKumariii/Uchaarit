@@ -5,6 +5,7 @@ import logging
 import random
 import re
 from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
 
 from sarvamai import AsyncSarvamAI
 
@@ -26,6 +27,7 @@ from .fixes import (
     since_to_for,
     spelled_out,
     standard,
+    swap,
     tidy,
     without_fillers,
 )
@@ -201,6 +203,25 @@ Answer: on Sunday we visited my uncle and watched a film
 Corrected: on Sunday we visited my uncle and watched a film
 """.strip()
 
+# For a second try, when Prism is sure that there is a mistake and the first correction missed it or was not right.
+_CORRECT_AGAIN_PROMPT = """
+You listen to a learner as an English teacher. A colleague is sure that this spoken answer has at least one mistake.
+Write the whole answer again as correct, simple, standard spoken English that means the same.
+- Fix every verb, tense, article, preposition, plural, missing word and word order that is wrong.
+- Keep the learner's own words wherever they are right. Add no facts. Do not make it more formal.
+- If the answer truly has no mistake, repeat it exactly.
+Reply with the corrected answer alone.
+""".strip()
+
+# For Prism: the question, when it is yes, and when it is no.
+_HAS_MISTAKE = (
+    "A learner of English said this answer aloud, and it was written down word for word. Is there a mistake in its English?",
+    "a word is wrong, missing or extra, or a verb form, tense, article, preposition, plural or word order is wrong, "
+    "so a teacher would correct it",
+    "it is correct in spoken standard English, even if it is short, informal, only part of a sentence, or has a restart "
+    "or a repeated word",
+)
+
 _FULLER_PROMPT = """
 You help someone who is learning to speak English. They gave a very short spoken answer. Show
 them how a confident speaker would say the same thing in one natural, complete sentence of standard English.
@@ -312,6 +333,17 @@ _EXACT = (
     "reason names a real rule of English, or the real meaning of the words, that makes before wrong and after right",
     "reason is false, is about something that did not change, or gives no rule and only says that after is better",
 )
+
+
+# Why there may be no correction, although we can't say that the answer was right. The page has words for each.
+UNCHECKED, UNCLEAR, UNSURE = "unchecked", "unclear", "unsure"
+
+
+@dataclass(frozen=True)
+class Improved:
+    fix: Fix | None = None  # The one thing worth saying better.
+    mistakes: list[Fix] = field(default_factory=list)  # Every one we are sure of, for the report.
+    doubt: str = ""  # Empty, UNCLEAR or UNSURE.
 
 
 class Coach:
@@ -581,19 +613,20 @@ class Coach:
         """
         return await self._think(SIMPLE_PROMPT, to_simplify(question, started, said, translation), max_tokens=80)
 
-    async def improve(self, question: str, answer: str) -> tuple[Fix | None, list[Fix]]:
-        """The one thing worth saying better, which is a mistake if there is one, a fuller short answer, or for
-        advanced learners a more natural way. Then every mistake, for the report."""
+    async def improve(self, question: str, answer: str) -> Improved:
+        """The fix is a mistake if there is one, a fuller short answer, or for advanced learners a more natural way."""
         if spelled_out(question, answer) or not await self.makes_sense(answer):
-            return None, []
+            return Improved(doubt=UNCLEAR)
         if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
-            mistakes, fuller = await self.mistakes(question, answer), None
+            (mistakes, unsure), fuller = await self._find_mistakes(question, answer), None
         else:
-            mistakes, fuller = await asyncio.gather(self.mistakes(question, answer), self._fuller(question, answer))
+            (mistakes, unsure), fuller = await asyncio.gather(
+                self._find_mistakes(question, answer), self._fuller(question, answer)
+            )
         fix = self.level.worth_saying(mistakes) or fuller
-        if not mistakes and not fix and self.level.polishes:
+        if not mistakes and not fix and not unsure and self.level.polishes:
             fix = await self._more_natural(question, answer)
-        return fix, mistakes
+        return Improved(fix, mistakes, UNSURE if unsure else "")
 
     async def explain(self, answer: str, fix: Fix) -> str:
         """The rule that the mistake breaks, in one simple sentence. Empty if it may not be true, because a wrong rule
@@ -675,19 +708,49 @@ class Coach:
         return next(iter(await self.mistakes(question, answer)), None)
 
     async def mistakes(self, question: str, answer: str) -> list[Fix]:
-        """Correct the answer, compare the two in code, keep the changes that are surely right. The surest is first."""
-        plain = standard(answer)
-        corrected = await self._correct(question, plain)
-        if changes(plain, corrected):
-            # A second look catches a correction that is itself still wrong.
-            corrected = await self._correct(question, corrected)
+        """The ones that are surely mistakes. The surest is first."""
+        return (await self._find_mistakes(question, answer))[0]
+
+    async def _find_mistakes(self, question: str, answer: str) -> tuple[list[Fix], bool]:
+        """Then: is there probably a mistake that we can't put right?"""
+        plain_answer = standard(answer)
+        known = changes(answer, plain_answer)
+        doubtful, corrected = await asyncio.gather(
+            self._chance_of_mistake(question, answer), self._correct_twice(question, plain_answer)
+        )
+        if doubtful < self._settings.surely_no_mistake:
+            corrected = plain_answer
+        sure = await self._sure_fixes(answer, corrected, known)
+        if sure or doubtful < self._settings.sure_of_mistake:
+            return sure, False
+
+        corrected = await self._correct(question, plain_answer, _CORRECT_AGAIN_PROMPT)
+        sure = await self._sure_fixes(answer, corrected, known)
+        return sure, not sure and plain(corrected) != plain(answer)
+
+    async def _chance_of_mistake(self, question: str, answer: str) -> float:
+        try:
+            asked = {"question": question, "answer": without_fillers(answer)}
+            chance = (await self._judge(asked, mistake=_HAS_MISTAKE))["mistake"]
+        except Exception as error:  # The corrections are still checked one by one.
+            log.warning("Could not ask if there is a mistake (%s).", type(error).__name__)
+            return self._settings.surely_no_mistake
+        note("FIX", f"chance of a mistake: {chance:.2f}")
+        return chance
+
+    async def _correct_twice(self, question: str, answer: str) -> str:
+        """A second look catches a correction that is itself still wrong."""
+        corrected = await self._correct(question, answer)
+        return await self._correct(question, corrected) if changes(answer, corrected) else corrected
+
+    async def _sure_fixes(self, answer: str, corrected: str, known: list[Change]) -> list[Fix]:
+        """Compare the two in code, and keep the changes that are surely right. The surest is first."""
         note("FIX", f'corrected answer: "{corrected}"')
         found = changes(answer, corrected)
         if not found:
             return []
 
-        known = changes(answer, plain)
-        chances = await self._chances_right(answer, found, known)
+        chances = await self._chances_right(tidy(corrected), found, known)
         for chance, change in zip(chances, found):
             note("FIX", f'"{change.said}" to "{change.better}", chance it is right: {chance:.2f}')
         # The whole answer is only worth saying if every change in it is right.
@@ -740,20 +803,22 @@ class Coach:
         chances = await self._judge(state, natural=_MORE_NATURAL, same=SAME_FACTS)
         return chances["natural"], chances["same"]
 
-    async def _correct(self, question: str, answer: str) -> str:
-        corrected = await self._think(_CORRECT_PROMPT, _asked(question, answer), max_tokens=600)
+    async def _correct(self, question: str, answer: str, prompt: str = _CORRECT_PROMPT) -> str:
+        corrected = await self._think(prompt, _asked(question, answer), max_tokens=600)
         return standard(since_to_for(corrected))
 
-    async def _chances_right(self, answer: str, found: list[Change], known: list[Change]) -> list[float]:
+    async def _chances_right(self, corrected: str, found: list[Change], known: list[Change]) -> list[float]:
         """A second opinion on each change, so we don't correct good English. The known ones need none. They count as
-        only just sure, so that a mistake in grammar comes first."""
-        before = tidy(answer)
+        only just sure, so that a mistake in grammar comes first.
+
+        Prism sees each mistake alone, with the rest put right. When the other mistakes were still there, it called good
+        changes wrong, because the sentence was "still wrong". So the worse the English, the less was corrected."""
 
         async def ask(change: Change) -> float:
             if change in known:
                 return self._settings.sure_of_fix
             chances = await self._judge(
-                {"before": before, "after": before.replace(change.said, change.better, 1)},
+                {"before": swap(corrected, change.better, change.said), "after": corrected},
                 right=(
                     "A teacher corrected the English of a spoken sentence. Was the change needed and right?",
                     "before has a grammar mistake, or words that are not standard English, and after puts it right",

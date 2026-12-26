@@ -29,7 +29,7 @@ from .bring_back import Phrase
 from .chat_report import Report, asked_in, write
 from .care import MESSAGE, needs_care
 from .chatlog import MicMeter, note
-from .coach import Coach
+from .coach import UNCHECKED, Coach
 from .config import SPEEDS, Settings
 from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_second_take, before_listening
@@ -64,6 +64,7 @@ class Answer:
     recalled: bool = False  # They got the phrase from last time right.
     delivery: Delivery | None = None
     mistakes: list[Fix] = field(default_factory=list)  # Every one we are sure of. The fix is one of them.
+    doubt: str = UNCHECKED  # Why "nothing to fix" may not be true. Empty once we know that it is.
     second: Delivery | None = None  # How the second take went.
     used_fix: bool | None = None  # Did the second take use the fix? None if it had neither.
     self_fixed: bool = False  # They put the mistake right before being told the answer.
@@ -972,7 +973,8 @@ class Session:
     # --- Quiet help --------------------------------------------------------
 
     async def _find_fix(self, answer: Answer) -> None:
-        answer.fix, answer.mistakes = await self._coach.improve(answer.question, answer.text)
+        found = await self._coach.improve(answer.question, answer.text)
+        answer.fix, answer.mistakes, answer.doubt = found.fix, found.mistakes, found.doubt
 
     def _explaining(self, answer: Answer) -> asyncio.Task:
         """Finds the reason once, for the screen and to say aloud."""
@@ -996,8 +998,14 @@ class Session:
             return
         await asyncio.wait([self._explaining(answer)])
         fix = answer.fix
-        note("FIX", f"shown: {fix.as_dict()}" if fix else "nothing shown")
-        await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None, small=bool(answer.mistakes))
+        note("FIX", f"shown: {fix.as_dict()}" if fix else f"nothing shown {answer.doubt}")
+        await self._send(
+            type="fix",
+            number=answer.number,
+            fix=fix.as_dict() if fix else None,
+            small=bool(answer.mistakes),
+            doubt=answer.doubt,
+        )
 
     async def _check_recall(self, answer: Answer, fixing: asyncio.Task) -> None:
         """Checks each answer until one gets the phrase from last time right."""

@@ -54,9 +54,11 @@ from .samples import (
     JUMBLED,
     LAST_TIME,
     MISTAKE_KINDS,
+    MISTAKES,
     MOVES_ON,
     NATURAL,
     NEW,
+    NO_MISTAKES,
     NOT_TYPED,
     OWN_LANGUAGE,
     OWN_LANGUAGE_MEANT,
@@ -263,9 +265,22 @@ async def main(only: str) -> None:
     async def standard() -> str:
         return await improved([(coach.opening, answer, wanted) for answer, wanted in PHRASES])
 
+    async def noticing() -> str:
+        """A wrong answer must get a correction, and a right one must be left alone. Takes about 8 minutes."""
+        results = []
+        for samples, wrong in ((MISTAKES, True), (NO_MISTAKES, False)):
+            for asked, answer in samples:  # One at a time, to stay under Sarvam's limit of 60 requests a minute.
+                began = time.monotonic()
+                found = await coach.improve(asked, answer)
+                took = time.monotonic() - began
+                said = "; ".join(f"{fix.said} -> {fix.better}" for fix in found.mistakes) or found.doubt or "nothing to fix"
+                results.append((bool(found.mistakes) == wrong, f"{answer} ({took:.1f}s)", said))
+                await asyncio.sleep(max(0.0, 5 - took))
+        return score(results)
+
     async def improved(samples: list[tuple[str, str, str | None]]) -> str:
         found = await asyncio.gather(*(coach.improve(asked, answer) for asked, answer, _ in samples))
-        fixes = [fix for fix, _ in found]
+        fixes = [improved.fix for improved in found]
         results = []
         for (_, answer, wanted), fix in zip(samples, fixes):
             said = fix.better if fix else "SAME"
@@ -578,6 +593,7 @@ async def main(only: str) -> None:
         "The coach's speeds (Bulbul)": speeds,
         "Something better to say (105B)": improving,
         "Phrases that are not standard English (105B)": standard,
+        "Wrong English that goes unnoticed (105B, Prism)": noticing,
         "Last time's phrase, in a new question (105B)": asking_again,
         "Last time's phrase, right this time? (Prism)": recalling,
         "Their own fix, right or not? (Prism)": trying,
