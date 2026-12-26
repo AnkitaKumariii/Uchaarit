@@ -40,7 +40,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, o
           </p>
         </div>
       ) : (
-        fix === null && !recalled && <p>Nothing to fix there.</p>
+        fix === null && !recalled && <p>{answer.small ? 'Only a small slip there. You will see it in your report.' : 'Nothing to fix there.'}</p>
       )}
       {second && (
         <Takes

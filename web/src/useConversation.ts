@@ -4,6 +4,7 @@ import { nextCard } from './deck'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import type { Report } from './reports'
 import type { Role } from './roles'
+import { follow, type Settings, settings } from './settings'
 import { Tape } from './tape'
 import type { Goal } from './Welcome'
 
@@ -36,6 +37,7 @@ export type Answer = {
   selfFixed?: boolean // They put the mistake right before they heard the answer.
   advice?: string // What was missing from an interview answer.
   fix?: Fix | null // undefined while we wait, null when there is nothing to fix.
+  small?: boolean // There was a mistake. Without a fix, it was too small for this learner's level.
 }
 
 type ServerTake = Omit<Take, 'audio'> & { clip: { start: number; end: number } | null }
@@ -44,7 +46,7 @@ type Message<T> =
   | { type: 'state'; state: Turn }
   | { type: 'coach' | 'you' | 'hint' | 'notice'; text: string }
   | { type: 'answer'; number: number; take: T; reply_seconds: number | null }
-  | { type: 'fix'; number: number; fix: Fix | null }
+  | { type: 'fix'; number: number; fix: Fix | null; small: boolean }
   | { type: 'recalled'; number: number }
   | { type: 'nudge'; number: number } // The coach asks them to fix it. The page must not show the answer yet.
   | { type: 'nudged'; number: number; right: boolean }
@@ -120,7 +122,7 @@ function update(view: View, message: Message<Take>): View {
       }
     }
     case 'fix':
-      return { ...view, answers: change(message.number, { fix: message.fix }) }
+      return { ...view, answers: change(message.number, { fix: message.fix, small: message.small }) }
     case 'recalled':
       return { ...view, answers: change(message.number, { recalled: true }) }
     case 'nudge':
@@ -175,7 +177,7 @@ export function explain(error: unknown): string {
   return 'The microphone could not start. Try again in Chrome.'
 }
 
-type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean; answered?: boolean; result?: Result }
+type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean; answered?: boolean; result?: Result; unfollow?: () => void }
 export type Result = { report: Report; kept: boolean }
 
 const WAIT_FOR_REPORT = 20_000 // Milliseconds.
@@ -189,8 +191,9 @@ export function useConversation(onFirstAnswer: () => void) {
   const live = useRef<Live>({})
 
   const stop = useCallback((message = '') => {
-    const { socket, mic, speaker, tape, result } = live.current
+    const { socket, mic, speaker, tape, result, unfollow } = live.current
     live.current = {}
+    unfollow?.()
     if (socket) {
       socket.onclose = socket.onmessage = null
       socket.close()
@@ -218,6 +221,9 @@ export function useConversation(onFirstAnswer: () => void) {
         if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(data)
       }
 
+      const tell = ({ level, speed }: Settings) => [`level:${level}`, `speed:${speed}`].forEach(send)
+      session.unfollow = follow(tell)
+
       const hear = (block: ArrayBuffer) => {
         if (session.socket?.readyState !== WebSocket.OPEN) return
         // While they listen to a take, send silence so the coach doesn't hear it as speech.
@@ -239,7 +245,7 @@ export function useConversation(onFirstAnswer: () => void) {
       }
 
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-      const asked = new URLSearchParams({ deck: nextCard() })
+      const asked = new URLSearchParams({ deck: nextCard(), ...settings() })
       if (phrase) asked.set('phrase', '')
       else if (goal) asked.set('first', goal)
       if (role) asked.set('role', role)
@@ -249,6 +255,7 @@ export function useConversation(onFirstAnswer: () => void) {
       socket.onopen = () => {
         if (phrase) send(bringBack(phrase))
         if (session.mic) send(session.mic.describe())
+        tell(settings()) // They may have changed while it was connecting.
       }
       socket.onclose = () => stop('The coach is not reachable. Check that the server is still running.')
       socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {

@@ -361,6 +361,36 @@ WHOLE_ANSWERS = [
 STAYS = ["We played cricket near the lake.", "It was good.", "My brother cooked for us and everything was burnt."]
 MOVES_ON = ["I don't want to talk about this, please change the topic.", "Can we talk about something else?"]
 
+# For the three levels: what the coach asked, and the answer it replies to.
+ANSWERS_TO_LEVELS = [
+    ("What did you do last weekend?", "I went to my village and met my grandmother."),
+    ("What is your job like?", "I work in a shop. It is very busy in the evening."),
+    ("What do you do when you are free?", "I like watching cricket with my brother."),
+    ("What are you studying?", "I am studying computers in college, and the exams are difficult."),
+    ("How was your day?", "Not good. I missed my bus and I was late."),
+    ("What did you eat today?", "My mother made rice and fish curry."),
+]
+
+# Correct answers, for advanced learners. The first list sounds stiff or translated, and the second is natural.
+STIFF = [
+    "I took a decision to stay at home for the weekend.",
+    "The reason for my tiredness is that I slept late.",
+    "I have a great liking for spicy food.",
+    "It gives me happiness when I cook for my family.",
+    "I completed the reading of a book yesterday.",
+    "I am not in possession of a car at present.",
+    "We had a conversation regarding our future plans.",
+    "I was unable to attend the class due to illness.",
+]
+NATURAL = [
+    "I've been looking for a new job since March.",
+    "We went hiking last weekend, and it poured the whole way.",
+    "I'm trying to read a bit every night before bed.",
+    "My sister just moved to Pune, so I've been helping her settle in.",
+    "Honestly, I've mostly been catching up on sleep.",
+    "I started learning the guitar, but it's harder than I expected.",
+]
+
 # For pronunciation practice, besides every sentence as it is: the set, the sentence, and one with a wrong sound, with the word
 # that should come back. Only the coach's voice says these, so they don't show how Azure hears real learners.
 PRONOUNCED = [

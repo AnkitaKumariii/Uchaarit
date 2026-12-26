@@ -18,7 +18,7 @@ from sarvamai import AsyncSarvamAI
 
 from .azure import Azure, Said, assess
 from .chatlog import note
-from .config import Settings
+from .config import SPEEDS, Settings
 from .limits import today_in_india
 from .pronunciation_list import SETS, SoundSet
 from .questions import reason
@@ -142,7 +142,7 @@ def routes(
     if not azure:
         return router
 
-    voices: dict[tuple[str, int, int | None], asyncio.Task[bytes]] = {}
+    voices: dict[tuple[str, int, int | None, str], asyncio.Task[bytes]] = {}
     turn = asyncio.Semaphore(settings.azure_at_once)
     used: dict[date, float] = {}  # Seconds of sound sent to Azure today.
 
@@ -158,14 +158,15 @@ def routes(
         return b"".join([sound async for sound in speak(client, replace(settings, voice_pace=pace), pieces())])
 
     @router.get("/{name}/{number}/voice")
-    async def voice(name: str, number: int, word: int | None = None) -> Response:
+    async def voice(name: str, number: int, word: int | None = None, speed: str = "normal") -> Response:
         """16-bit mono sound at settings.voice_rate: the sentence, or one word of it, slowly."""
         sentence = find(name, number)
-        if word is not None and not 0 <= word < len(sentence.words):
+        if speed not in SPEEDS or word is not None and not 0 <= word < len(sentence.words):
             raise HTTPException(404)
-        which = (name, number, word)
+        which = (name, number, word, speed)
+        paced = settings.at_speed(speed)
         if which not in voices:
-            text, pace = (sentence.text, settings.voice_pace) if word is None else (f"{sentence.words[word]}.", settings.slow_pace)
+            text, pace = (sentence.text, paced.voice_pace) if word is None else (f"{sentence.words[word]}.", paced.slow_pace)
             voices[which] = asyncio.create_task(asyncio.wait_for(say(text, pace), settings.wait_for_voice))
         making = voices[which]
         try:

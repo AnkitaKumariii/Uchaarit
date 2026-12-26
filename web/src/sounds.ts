@@ -1,3 +1,5 @@
+import { settings } from './settings.ts'
+
 /** Practising pronunciation: the sentences, the coach's voice and the check. See server/pronunciation.py. */
 
 export type Sentence = { text: string; targets: number[] } // The places of the words it is about.
@@ -17,7 +19,9 @@ export async function soundSets(): Promise<SoundSet[]> {
 
 /** Both throw a message for the learner. */
 export async function voiceOf(set: string, sentence: number, word?: number): Promise<ArrayBuffer> {
-  const answer = await ask(`/pronunciation/${set}/${sentence}/voice${word === undefined ? '' : `?word=${word}`}`)
+  const asked = new URLSearchParams({ speed: settings().speed })
+  if (word !== undefined) asked.set('word', String(word))
+  const answer = await ask(`/pronunciation/${set}/${sentence}/voice?${asked}`)
   return answer.arrayBuffer()
 }
 

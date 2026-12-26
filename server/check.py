@@ -20,13 +20,14 @@ from .advice import ADVICE
 from .azure import assess
 from .bring_back import Phrase
 from .coach import Coach
-from .config import Settings
+from .config import SPEEDS, Settings
 from .fixes import Fix
 from .delivery import Word, measure
 from .chat_report import Mistake
 from .fixes import plain
 from .interview import GOODBYE, ROLES, Interview
 from .keyterms import keyterms
+from .level import LEVELS as ENGLISH
 from .main import load_client
 from .opening_list import EVERYDAY
 from .openings import Deck, new_subjects
@@ -39,6 +40,7 @@ from .samples import (
     ADDED_ANSWERS,
     ALSO_NOT,
     ALSO_SUBJECTS,
+    ANSWERS_TO_LEVELS,
     BRUSHED_OFF,
     CLEAR,
     FALSE_REASONS,
@@ -47,6 +49,7 @@ from .samples import (
     LAST_TIME,
     MISTAKE_KINDS,
     MOVES_ON,
+    NATURAL,
     NEW,
     NOT_TYPED,
     OWN_LANGUAGE,
@@ -57,6 +60,7 @@ from .samples import (
     REASONS,
     SEEN,
     SHORT,
+    STIFF,
     STAYS,
     TALKS,
     TRIES,
@@ -179,6 +183,50 @@ async def main(only: str) -> None:
         cases = [(answer, False) for answer in STAYS * 2] + [(answer, True) for answer in MOVES_ON * 2]
         found = await asyncio.gather(*(moved(answer) for answer, _ in cases))
         return score([(did == wanted, answer, said) for (answer, wanted), (did, said) in zip(cases, found)])
+
+    async def talking_to_levels() -> str:
+        """Read the replies too. Only the length of a beginner's sentences is checked."""
+        results = []
+        for turn, (asked, answer) in enumerate(ANSWERS_TO_LEVELS):  # One answer at a time, to stay under Sarvam's limit.
+            async def reply(name: str) -> str:
+                one = Coach(client, settings, "everyday")
+                one.level = ENGLISH[name]
+                for _ in range(turn):  # Each answer gets the next kind of question.
+                    one.remember("user", "Hello.")
+                    one.remember("assistant", "Hello.")
+                one.remember("assistant", asked)
+                return "".join([piece async for piece in one.reply(answer)])
+
+            for name, said in zip(ENGLISH, await asyncio.gather(*map(reply, ENGLISH))):
+                longest = max(len(part.split()) for part in re.split(r"[.!?]", said))
+                results.append((name != "beginner" or longest <= 11, f"{name}: {answer}", said))
+        return score(results)
+
+    async def sounding_natural() -> str:
+        asked = "What have you been doing lately?"
+
+        async def rated(answer: str) -> tuple[bool, str]:
+            better = await coach.natural_way(asked, answer)
+            if plain(better) == plain(answer):
+                return False, "left alone"
+            natural, same = await coach.chances_natural(asked, answer, better)
+            shown = natural >= settings.sure_of_natural and same >= settings.sure_it_means_the_same
+            return shown, f"{better} (more natural: {natural:.2f}, same meaning: {same:.2f})"
+
+        found = await asyncio.gather(*map(rated, STIFF + NATURAL))
+        return score([(shown == (answer in STIFF), answer, said) for answer, (shown, said) in zip(STIFF + NATURAL, found)])
+
+    async def speeds() -> str:
+        async def text():
+            yield " ".join(SOONER)
+
+        lines = []
+        for name, (pace, slow) in SPEEDS.items():
+            for which in (pace, slow):
+                sound = b"".join([chunk async for chunk in speak(client, replace(settings, voice_pace=which), text())])
+                minutes = len(sound) / 2 / settings.voice_rate / 60
+                lines.append(f"{name}, {which}: {len(' '.join(SOONER).split()) / minutes:.0f} words a minute")
+        return "\n      ".join(lines)
 
     async def improving() -> str:
         return await improved([(coach.opening, answer, wanted) for answer, wanted in SEEN + NEW] + SHORT)
@@ -403,6 +451,9 @@ async def main(only: str) -> None:
         "Does it make sense? (Prism)": understanding,
         "Going along with something random": going_along,
         "Staying with a subject, and finding a new one": finding_subjects,
+        "Levels: how the coach talks (105B Conversations)": talking_to_levels,
+        "Levels: a more natural way (105B, Prism)": sounding_natural,
+        "The coach's speeds (Bulbul)": speeds,
         "Something better to say (105B)": improving,
         "Phrases that are not standard English (105B)": standard,
         "Last time's phrase, in a new question (105B)": asking_again,
