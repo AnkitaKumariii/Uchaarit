@@ -12,7 +12,9 @@ import pytest
 
 from server.accounts import BAD_ADDRESS, Accounts, Unavailable
 from server.main import create_app
+from server.chat_report import TOPICS
 from server.registration import DAY_DONE, Person, Registration, from_environment
+from server.tests.test_chat_report import report
 from server.tests.test_conversation import conversation
 
 DATABASE = os.getenv("TEST_DATABASE_URL", "")
@@ -145,9 +147,65 @@ async def test_signing_out_and_deleting(accounts):
         await laptop.post("/account/sign-out")
         assert await accounts.find(old) is None
         assert (await phone.get("/account")).json()["account"]
+        await accounts.save_report("id-Asha", report("past"))
 
         assert (await phone.delete("/account")).status_code == 204
-    assert not await accounts._run("select 1 from accounts union all select 1 from sign_ins")
+    assert not await accounts._run("select 1 from accounts union all select 1 from sign_ins union all select 1 from reports")
+
+
+@needs_database
+async def test_reports_are_kept_only_for_their_owner(accounts, monkeypatch):
+    monkeypatch.setattr("server.accounts.MOST_REPORTS", 2)
+    monkeypatch.setattr(Accounts.reports, "__defaults__", (2,))
+    async with page(accounts) as asha, page(accounts) as ravi:
+        assert (await ravi.get("/account/reports")).status_code == 401
+        await sign_in(asha)
+        await sign_in(ravi, "Ravi")
+        assert (await asha.post("/account/reports", json={"mistakes": "lots"})).status_code == 422
+        for topic in ("past", "verbs", "articles"):
+            sent = report(topic).model_dump(mode="json")
+            assert (await asha.post("/account/reports", json=sent)).status_code == 204
+        kept = (await asha.get("/account/reports")).json()
+        assert [r["mistakes"][0]["topic"] for r in kept] == ["articles", "verbs"]  # Newest first, and no more than two.
+        assert (await ravi.get("/account/reports")).json() == []
+
+        await ravi.delete("/account/reports")
+        assert len(await accounts.reports("id-Asha")) == 2
+        await asha.delete("/account/reports")
+        assert await accounts.reports("id-Asha") == []
+
+
+@needs_database
+async def test_a_report_in_an_old_shape_is_left_out(accounts):
+    await accounts.sign_in("id", "Asha", "asha@example.com")
+    await accounts._run("insert into reports (google_id, report) values ('id', '{\"score\": 7}')")
+    await accounts.save_report("id", report("past"))
+    assert len(await accounts.reports("id")) == 1
+
+
+@needs_database
+@pytest.mark.parametrize("leaves", [False, True])
+async def test_the_report_is_saved_and_the_next_chat_uses_the_earlier_ones(accounts, leaves):
+    people = Registration("client-id", Accounts(DATABASE), who)
+    token = await accounts.sign_in("id", "Asha", "asha@example.com")
+    await accounts.save_report("id", report("past"))
+    await accounts.save_report("id", report("past"))
+    async with conversation(["Yesterday I have went to college."], people=people, cookie=f"session={token}") as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        await browser.until(type="fix")
+        talk = [chat for chat in sarvam.chats if chat.get("stream")][0]
+        assert TOPICS["past"] in talk["messages"][0]["content"]
+        if leaves:
+            await browser.socket.close()  # They closed the tab.
+            for _ in range(50):
+                if len(await accounts.reports("id")) == 3:
+                    break
+                await asyncio.sleep(0.1)
+        else:
+            await browser.socket.send("end")
+            assert browser.log[await browser.until(type="report")]["kept"] is True
+        assert (await accounts.reports("id"))[0].mistakes[0].better == "I went"
 
 
 @needs_database

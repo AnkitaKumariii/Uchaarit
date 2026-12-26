@@ -62,7 +62,7 @@ export function Register({ registration, usedUp, onSignIn, onBack }: Props) {
       <h2 id="register">{usedUp ? `You've used your ${registration.free_chats} free chats` : 'Keep your progress'}</h2>
       <p>
         {usedUp ? 'Register to keep talking. ' : ''}It's free. You get {registration.chats_a_day} chats every day, and your
-        streak and phrases stay with you on any device.
+        reports, streak and phrases stay with you on any device.
       </p>
       <label>
         <input type="checkbox" checked={adult} onChange={(event) => setAdult(event.target.checked)} />

@@ -20,6 +20,7 @@ from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
 from .delivery import Word, measure
+from .chat_report import Mistake
 from .interview import GOODBYE, ROLES, Interview
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
@@ -34,6 +35,7 @@ from .samples import (
     INTERVIEW_ANSWERS,
     JUMBLED,
     LAST_TIME,
+    MISTAKE_KINDS,
     NEW,
     OWN_LANGUAGE,
     OWN_LANGUAGE_MEANT,
@@ -42,6 +44,7 @@ from .samples import (
     SHORT,
     TRIES,
     TURNS,
+    WHOLE_ANSWERS,
 )
 from .session import describe
 from .sound import to_16k
@@ -228,6 +231,25 @@ async def main(only: str) -> None:
                 return "\n      ".join(lines)
         raise RuntimeError("\n      ".join(["it did not come to an end", *lines]))
 
+    async def explaining() -> str:
+        mistakes = [Mistake(said=said, better=better, aloud=better, mentioned=True, fixed=False) for said, better, _ in MISTAKE_KINDS]
+        found = await coach.explain_all(mistakes)
+        return score(
+            [(m.topic == kind and bool(m.why), f"{m.said} -> {m.better}", f"{m.topic}, should be {kind}. {m.why}")
+             for m, (_, _, kind) in zip(found, MISTAKE_KINDS)]
+        )
+
+    async def stronger() -> str:
+        wanted = settings.sure_of_same_facts
+        better = await asyncio.gather(*(coach.stronger(asked, answer) for asked, answer, _ in WHOLE_ANSWERS))
+        results = [(bool(b), answer, b or "left out") for (_, answer, _), b in zip(WHOLE_ANSWERS, better)]
+        texts = [(asked, answer, b, True) for (asked, answer, _), b in zip(WHOLE_ANSWERS, better) if b]
+        texts += [(*sample, False) for sample in WHOLE_ANSWERS]
+        chances = await asyncio.gather(*(coach.chance_of_same_facts(*text) for *text, _ in texts))
+        for (_, _, text, same), chance in zip(texts, chances):
+            results.append(((chance >= wanted) == same, text, f"{chance:.2f}, should be {'the same facts' if same else 'changed facts'}"))
+        return score(results)
+
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
@@ -241,6 +263,8 @@ async def main(only: str) -> None:
         "Last time's phrase, right this time? (Prism)": recalling,
         "Their own fix, right or not? (Prism)": trying,
         "What is missing from an interview answer? (Prism)": advising,
+        "In the report: kinds of mistakes, and why (105B)": explaining,
+        "In the report: an answer said better (105B, Prism)": stronger,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
         "Interview questions (Gemini or 105B)": interviewing,
         "A short interview, from start to end": whole_interview,

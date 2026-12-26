@@ -50,6 +50,10 @@ class Settings:
     # The same, for a fuller way to say a short answer. Lower, because it is only a suggestion.
     sure_of_fuller: float = 0.75
 
+    # The same, that an answer said better in the report has nothing they did not say. High, because the report can do
+    # without it. In our few tests, good versions scored 0.94 or more, and a subtly wrong one 0.87.
+    sure_of_same_facts: float = 0.9
+
     # Answers of 2 to this many words are checked for making sense. Below this chance, the coach asks what
     # they meant. In our tests, jumbled answers scored 0.39 or less, and clear ones 0.84 or more.
     sense_check: int = 5

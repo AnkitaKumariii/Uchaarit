@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from starlette.requests import HTTPConnection
 
 from .accounts import CHATS_A_DAY, SIGNED_IN_DAYS, Account, Accounts, Unavailable
+from .chat_report import RECENT, Report
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +64,21 @@ class Registration:
             await self.accounts.count_chat(account.google_id)
         except Unavailable as error:
             log.error("Could not count the chat: %s", error)
+
+    async def recent_reports(self, account: Account) -> list[Report]:
+        try:
+            return await self.accounts.reports(account.google_id, RECENT)
+        except Unavailable as error:
+            log.error("Could not read the reports: %s", error)
+            return []
+
+    async def keep_report(self, account: Account, report: Report) -> bool:
+        try:
+            await self.accounts.save_report(account.google_id, report)
+            return True
+        except Unavailable as error:
+            log.error("Could not save the report: %s", error)
+            return False
 
 
 def google_says(client_id: str) -> Callable[[str], Person]:
@@ -187,6 +203,29 @@ def routes(registration: Registration | None) -> APIRouter:
     async def save_progress(progress: Progress, account: SignedIn) -> None:
         try:
             await accounts.save_progress(account.google_id, progress.model_dump())
+        except Unavailable as error:
+            raise failed(error)
+
+    @router.get("/reports")
+    async def reports(account: SignedIn, response: Response) -> list[Report]:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await accounts.reports(account.google_id)
+        except Unavailable as error:
+            raise failed(error)
+
+    @router.post("/reports", dependencies=ours, status_code=204)
+    async def keep_report(report: Report, account: SignedIn) -> None:
+        """A visitor's report, when they sign in to keep it. The server saves the later ones itself."""
+        try:
+            await accounts.save_report(account.google_id, report)
+        except Unavailable as error:
+            raise failed(error)
+
+    @router.delete("/reports", dependencies=ours, status_code=204)
+    async def delete_reports(account: SignedIn) -> None:
+        try:
+            await accounts.delete_reports(account.google_id)
         except Unavailable as error:
             raise failed(error)
 

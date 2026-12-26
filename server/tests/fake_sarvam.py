@@ -115,7 +115,11 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         if body.get("stream"):
             return StreamingResponse(stream_words(reply, app), media_type="text/event-stream")
         asked = body["messages"][-1]["content"]
-        if body["messages"][0]["content"].startswith("You prepare mock interviews"):
+        if body["messages"][0]["content"].startswith("You explain corrections"):
+            content = '1 | past | Yesterday is finished, so we say "I went".'
+        elif "how a confident speaker would give the same answer" in body["messages"][0]["content"]:
+            content = "I went to college and met my friends."
+        elif body["messages"][0]["content"].startswith("You prepare mock interviews"):
             await asyncio.sleep(app.state.questions_delay)
             content = "\n".join(f"{i}. {question}" for i, question in enumerate(QUESTIONS, 1))
         elif body["messages"][0]["content"].startswith("You are a calm, fair interviewer"):

@@ -227,3 +227,32 @@ A_SALES_INTERVIEW = [
     "I think I would stay calm and ask what the real problem is.",
     "Yes, I would also follow up the next day, so that they know I care.",
 ]
+
+# For the report: each mistake, the better way, and its kind.
+MISTAKE_KINDS = [
+    ("I have went", "I went", "past"),
+    ("she go to", "she goes to", "agreement"),
+    ("bought new phone", "bought a new phone", "articles"),
+    ("since two years", "for two years", "prepositions"),
+    ("many friend in", "many friends in", "plurals"),
+    ("can't able to", "can't", "verbs"),
+]
+
+# Whole answers, to be said better without adding anything. Then a version that changes the facts.
+WHOLE_ANSWERS = [
+    (
+        "Tell me about a project you worked on.",
+        "So basically we was four people and, uh, we made one app for college canteen, so students can order the food "
+        "before. I did the login page and also, also the database. First it was very slow, then I have changed the "
+        "queries and it became fast.",
+        "I led a team of four people and built an app for the college canteen. I made it fast, and students loved it.",
+    ),
+    (
+        "What did you do last weekend?",
+        "Last weekend I have went to my uncle house in Nashik with my family. We eat lot of food and in evening we was "
+        "playing cards. It was good, but coming back, the train was two hours late.",
+        # The model once wrote this.
+        "Last weekend, I went to my uncle's house in Nashik with my family. We ate a lot of food, and in the evening, we "
+        "played cards. The trip back was good, but the train was two hours late.",
+    ),
+]

@@ -13,12 +13,15 @@ import { Welcome } from './Welcome'
 type Props = {
   message: string
   people: ReturnType<typeof useAccount>
+  keeping: boolean // They want to sign in to keep the report they just saw.
+  onNotNow: () => void
+  onProgress: () => void
   onStart: (mode: Mode, options?: Options) => void
 }
 
-export function Start({ message, people, onStart }: Props) {
+export function Start({ message, people, keeping, onNotNow, onProgress, onStart }: Props) {
   const { registration, account, watch } = people
-  const [registering, setRegistering] = useState(false)
+  const [registering, setRegistering] = useState(keeping)
   const [pickingRole, setPickingRole] = useState(false)
   const [skipped, setSkipped] = useState(saidNotNow)
   const [, setForgotten] = useState(false)
@@ -34,6 +37,7 @@ export function Start({ message, people, onStart }: Props) {
 
   const later = () => {
     notNow()
+    onNotNow()
     setSkipped(true)
     setRegistering(false)
   }
@@ -48,7 +52,12 @@ export function Start({ message, people, onStart }: Props) {
             <button onClick={() => setRegistering(true)}>Sign in</button>
           </p>
         )}
-        {account && <p className="sign-in">{chats(account.chats_left, 'chat')} left today</p>}
+        {account && (
+          <p className="sign-in">
+            <span>{chats(account.chats_left, 'chat')} left today</span>
+            <button onClick={onProgress}>Progress</button>
+          </p>
+        )}
       </header>
 
       <div className="split">
@@ -82,7 +91,7 @@ export function Start({ message, people, onStart }: Props) {
           )}
           {offerToSave && (
             <section className="invite" aria-label="Save your streak">
-              <p>Save your streak, so that it stays with you on any device. It's free.</p>
+              <p>Save your streak and your reports, and see how your English changes. It's free.</p>
               <div>
                 <button onClick={() => setRegistering(true)}>Save your streak</button>
                 <button className="quiet" onClick={later}>
@@ -108,7 +117,7 @@ export function Start({ message, people, onStart }: Props) {
       <footer>
         <p className="small">
           Your voice is sent to Sarvam to be understood. Your takes stay in this tab and are gone when you end the
-          conversation. {account ? 'Your account' : 'Only this browser'} remembers your phrases and streak.{' '}
+          conversation. {account ? 'Your account keeps your reports, phrases and streak.' : 'Only this browser remembers your phrases and streak.'}{' '}
           <a href="/privacy.html">What we keep</a>
         </p>
         {account && (

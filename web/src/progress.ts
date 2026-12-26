@@ -1,0 +1,117 @@
+import type { Mode } from './useConversation'
+
+/** What a report holds, and how one learner's reports compare with each other. Never with anyone else's.
+ *  server/chat_report.py writes them. */
+
+export type Topic = 'past' | 'agreement' | 'articles' | 'prepositions' | 'plurals' | 'verbs' | 'words'
+
+export type Speech = { words: number; stretches: number; long_pauses: number; fillers: number }
+
+export type Mistake = {
+  said: string
+  better: string
+  aloud: string
+  why: string
+  topic: Topic
+  mentioned: boolean // Did the coach talk about it in the chat?
+  fixed: boolean
+}
+
+export type Report = {
+  made: string
+  mode: Mode
+  role: string
+  answers: number
+  speech: Speech | null
+  best: {
+    kind: 'self_fixed' | 'used_fix' | 'recalled' | 'fewer_pauses'
+    said: string
+    better: string
+    first: number
+    second: number
+  } | null
+  mistakes: Mistake[]
+  stronger: { question: string; said: string; better: string } | null
+  advice: { question: string; advice: string }[]
+  recalled: string
+}
+
+export const TOPICS: Record<Topic, string> = {
+  past: 'Talking about the past',
+  agreement: 'He goes, they go',
+  articles: 'A, an and the',
+  prepositions: 'Small words like in, at and for',
+  plurals: 'One and many',
+  verbs: 'Verb forms',
+  words: 'Choice of words',
+}
+
+const ENOUGH_WORDS = 40 // With fewer, the numbers of a chat say little.
+const USUAL = 5 // The chats before this one that make "your usual".
+const GROUP = 3 // The first chats, and the latest ones.
+
+export type Measure = { name: string; of: (speech: Speech) => number }
+
+/** A stretch ends with a long pause or with the answer. */
+export const IN_ONE_GO: Measure = { name: 'Words in one go', of: (s) => s.words / s.stretches }
+export const MEASURES: Measure[] = [
+  IN_ONE_GO,
+  { name: 'Um and uh in 100 words', of: (s) => (100 * s.fillers) / Math.max(1, s.words) },
+]
+
+export function kindOf({ mode, role }: Report): string {
+  if (role) return `Interview: ${role}`
+  return mode === 'interview' ? 'Job interview' : 'Everyday chat'
+}
+
+export const dayOf = ({ made }: Report) =>
+  new Date(made).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+
+export const round = (value: number) => Math.round(value * 10) / 10
+
+export const spoke = (report: Report): report is Report & { speech: Speech } =>
+  report.speech !== null && report.speech.words >= ENOUGH_WORDS
+
+/** The middle value of the last few chats, so that one odd chat does not move it. Undefined without any. */
+export function usual(earlier: Report[], { of }: Measure): number | undefined {
+  const values = earlier.filter(spoke).slice(0, USUAL).map((r) => of(r.speech)).sort((a, b) => a - b)
+  if (!values.length) return undefined
+  const middle = values.length >> 1
+  return values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2
+}
+
+/** The first chats and the latest ones, never the same chat in both. Reports are newest first. */
+export function firstAndLatest(reports: Report[]): { first: Report[]; latest: Report[] } | undefined {
+  const size = Math.min(GROUP, reports.length >> 1)
+  return size ? { first: reports.slice(-size), latest: reports.slice(0, size) } : undefined
+}
+
+/** All the speech of some chats together, so that a longer chat counts for more. */
+export function together(reports: Report[]): Speech {
+  const sum = (key: keyof Speech) => reports.reduce((total, r) => total + (r.speech?.[key] ?? 0), 0)
+  return {
+    words: sum('words'),
+    stretches: sum('stretches'),
+    long_pauses: sum('long_pauses'),
+    fillers: sum('fillers'),
+  }
+}
+
+export type Count = { mistakes: number; answers: number }
+
+/** How often each kind of mistake came, in the first chats and the latest. The most common first. */
+export function habits(reports: Report[]): { topic: Topic; first: Count; latest: Count }[] {
+  const groups = firstAndLatest(reports)
+  if (!groups) return []
+  const count = (group: Report[], topic: Topic): Count => ({
+    mistakes: group.flatMap((r) => r.mistakes).filter((m) => m.topic === topic).length,
+    answers: group.reduce((total, r) => total + r.answers, 0),
+  })
+  return (Object.keys(TOPICS) as Topic[])
+    .map((topic) => ({ topic, first: count(groups.first, topic), latest: count(groups.latest, topic) }))
+    .filter(({ first, latest }) => first.mistakes + latest.mistakes > 1)
+    .sort((a, b) => b.first.mistakes + b.latest.mistakes - a.first.mistakes - a.latest.mistakes)
+}
+
+/** Phrases from earlier chats that they got right on a later day. */
+export const learned = (reports: Report[]) => [...new Set(reports.map((r) => r.recalled).filter(Boolean))]

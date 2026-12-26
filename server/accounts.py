@@ -1,22 +1,28 @@
 """Accounts, kept in a Postgres database: who someone is, their progress and how many chats they had today.
 
-No voice and no conversations are kept.
+Their reports are kept too, see chat_report.py. No voice and no conversations are.
 """
 
 import asyncio
 import hashlib
 import json
+import logging
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
 import asyncpg
+from pydantic import ValidationError
 
+from .chat_report import Report
 from .limits import today_in_india
+
+log = logging.getLogger(__name__)
 
 CHATS_A_DAY = 3
 SIGNED_IN_DAYS = 90
+MOST_REPORTS = 60  # The oldest make room for new ones.
 PATIENCE = 5  # Seconds to wait for the database.
 BAD_ADDRESS = (
     "DATABASE_URL is not a database address. Put the password in place of [YOUR-PASSWORD], without the brackets. "
@@ -39,8 +45,15 @@ create table if not exists sign_ins (
     google_id text not null references accounts on delete cascade,
     since timestamptz not null default now()
 );
+create table if not exists reports (
+    id bigint generated always as identity primary key,
+    google_id text not null references accounts on delete cascade,
+    report jsonb not null
+);
+create index if not exists reports_of on reports (google_id, id);
 alter table accounts enable row level security;
 alter table sign_ins enable row level security;
+alter table reports enable row level security;
 """
 
 
@@ -60,6 +73,14 @@ class Account:
 def hashed(token: str) -> str:
     """Only this is stored, so nobody can sign in with what is in the database."""
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _read(saved: str) -> Report | None:
+    try:
+        return Report.model_validate_json(saved)
+    except ValidationError as error:
+        log.warning("Left out a saved report with %s problems.", error.error_count())  # Its text can hold their words.
+        return None
 
 
 class Accounts:
@@ -103,6 +124,22 @@ class Accounts:
             where google_id = $1""",
             google_id, self._today(),
         )
+
+    async def save_report(self, google_id: str, report: Report) -> None:
+        await self._run("insert into reports (google_id, report) values ($1, $2)", google_id, report.model_dump_json())
+        await self._run(
+            """delete from reports where google_id = $1 and id not in
+            (select id from reports where google_id = $1 order by id desc limit $2)""",
+            google_id, MOST_REPORTS,
+        )
+
+    async def reports(self, google_id: str, most: int = MOST_REPORTS) -> list[Report]:
+        """Newest first. One that an older version saved in another shape is left out."""
+        rows = await self._run("select report from reports where google_id = $1 order by id desc limit $2", google_id, most)
+        return [report for row in rows if (report := _read(row["report"]))]
+
+    async def delete_reports(self, google_id: str) -> None:
+        await self._run("delete from reports where google_id = $1", google_id)
 
     async def sign_out(self, token: str) -> None:
         await self._run("delete from sign_ins where token_hash = $1", hashed(token))

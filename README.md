@@ -32,9 +32,12 @@ Skill" track.
   it right and it returns after 3 days, then 7, then it is learned. One spoken answer keeps your streak, and a missed day
   is covered.
 
+- **A report after every chat.** It shows your best moment, the mistakes the coach noticed but did not mention, one of
+  your answers said better, and how you spoke. For people who are signed in it is saved, the next chats practise the
+  mistakes that keep coming back, and a progress page compares you only with your own first chats. There is no score.
 - **Everything is free to try.** The first 3 chats need no account. After that, signing in with Google gives 3 chats a
-  day, still free, and keeps the streak and phrases on any device. We store no voice and no conversations, and one button
-  deletes the account.
+  day, still free, and keeps the streak, phrases and reports on any device. We store no voice and no whole
+  conversations, and one button deletes the account.
 
 We are still building it.
 
@@ -108,6 +111,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/questions.py` | Gets the interview questions |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
+| `server/chat_report.py` | The report after a chat, and what the next chat should practise |
 | `server/delivery.py` | Counts pauses and fillers |
 | `server/voice.py` | Text to speech |
 | `server/limits.py` | The time limits for the public website |
@@ -120,6 +124,8 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `web/src/Welcome.tsx` | What a new visitor sees first |
 | `web/src/Start.tsx` | The start page, and when to offer registering |
 | `web/src/memory.ts` | The phrases and the streak, kept in the browser |
+| `web/src/Report.tsx` | The report on screen |
+| `web/src/Progress.tsx` | The progress page. `web/src/progress.ts` does its sums |
 | `web/src/account.ts` | Keeps them in step with an account |
 | `web/privacy.html` | What we keep, for visitors |
 
