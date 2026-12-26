@@ -1,4 +1,4 @@
-"""Practising pronunciation: hear a sentence, say it, and find out about at most one word that was not clear.
+"""Practising pronunciation: hear a sentence, say it, and find out if one sound was swapped for another.
 
 It is off unless AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are set. Sarvam's voice says the sentences, and Azure listens. The
 voice is kept in memory, so each sentence and word costs Sarvam credits only once. No recording is kept.
@@ -20,7 +20,7 @@ from .azure import Azure, Said, assess
 from .chatlog import note
 from .config import Settings
 from .limits import today_in_india
-from .pronunciation_list import SETS
+from .pronunciation_list import SETS, SoundSet
 from .questions import reason
 from .registration import same_site
 from .voice import speak
@@ -28,11 +28,13 @@ from .voice import speak
 log = logging.getLogger(__name__)
 
 SHORTEST = 0.3  # Seconds of sound.
-SMALL_WORD = 3  # Letters. People rightly say words like "the" and "to" weakly, so these are never picked.
 TRY_AGAIN = "That could not be checked. Please try again."
 BUSY = "Many people are practising right now. Please try again in a minute."
 USED_UP = "That's all the pronunciation practice for today. Please come back tomorrow!"
 NO_VOICE = "The coach's voice did not come. Please try again."
+
+
+UNHEARD = {"heard": False, "word": None, "swap": None}
 
 
 @dataclass(frozen=True)
@@ -70,19 +72,40 @@ def places(sentence: Sentence, said: list[Said]) -> dict[int, Said]:
     return found
 
 
-def judge(sentence: Sentence, said: list[Said], clear: float) -> dict:
-    """At most one word to work on: one that the sentence is about if possible, and of those the least clear."""
+def swapped(one: Said, names: dict[str, str]) -> tuple[float, str, str] | None:
+    """How sure it is, the sound that was wanted and the one that was heard. Only the set's own two sounds count, so an accent
+    does not matter."""
+    first, second = names
+    other = {first: second, second: first}
+    found = []
+    for sound in one.sounds:
+        instead = sound.heard.get(other.get(sound.wanted, ""))
+        if instead is not None and (lead := instead - sound.heard.get(sound.wanted, 0.0)) >= 0:
+            found.append((lead, sound.wanted, other[sound.wanted]))
+    return max(found, default=None)
+
+
+def judge(sentence: Sentence, said: list[Said], about: SoundSet) -> dict:
+    """At most one word to work on, of those that the sentence is about: one that is missing, or else the clearest swap."""
     found = places(sentence, said)
     heard = [place for place, one in found.items() if not one.missed]
     if len(heard) * 2 < len(sentence.words):
-        return {"heard": False, "word": None, "missed": False}
-    unclear = [
-        place
-        for place, one in found.items()
-        if (one.missed or one.score < clear) and (place in sentence.targets or len(sentence.words[place]) > SMALL_WORD)
-    ]
-    word = min(unclear, key=lambda p: (p not in sentence.targets, not found[p].missed, found[p].score), default=None)
-    return {"heard": True, "word": word, "missed": word is not None and found[word].missed}
+        return UNHEARD
+    targets = [place for place in sentence.targets if place in found]
+    for place in targets:
+        if found[place].missed:
+            return {"heard": True, "word": place, "swap": None}
+    swaps = [(swap, place) for place in targets if (swap := swapped(found[place], about.sounds))]
+    if not swaps:
+        return {"heard": True, "word": None, "swap": None}
+    (_, wanted, instead), place = max(swaps)
+    return {"heard": True, "word": place, "swap": {"wanted": about.sounds[wanted], "heard": about.sounds[instead]}}
+
+
+def describe(one: Said) -> str:
+    """For the log and the check, such as "ship s 100 ʃ 73"."""
+    sounds = ", ".join(" ".join(f"{like} {score:.0f}" for like, score in list(sound.heard.items())[:3]) for sound in one.sounds)
+    return f"{one.word} {'missed' if one.missed else sounds}"
 
 
 def from_environment() -> Azure | None:
@@ -169,7 +192,7 @@ def routes(
                 raise HTTPException(413)
         seconds = len(audio) / a_second
         if seconds < SHORTEST:
-            return {"heard": False, "word": None, "missed": False}
+            return UNHEARD
 
         try:
             await asyncio.wait_for(turn.acquire(), settings.wait_for_azure)
@@ -191,7 +214,7 @@ def routes(
             raise HTTPException(503, BUSY if busy else TRY_AGAIN)
         finally:
             turn.release()
-        note("SOUNDS", f"{sentence.text} " + ", ".join(f"{one.word} {'missed' if one.missed else round(one.score)}" for one in said))
-        return judge(sentence, said, settings.clear_word)
+        note("SOUNDS", f"{sentence.text} " + "; ".join(map(describe, said)))
+        return judge(sentence, said, SETS[name])
 
     return router

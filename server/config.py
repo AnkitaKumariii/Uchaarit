@@ -93,8 +93,7 @@ class Settings:
     sure_it_is_covered: float = 0.3  # The same for a key point. Live, those covered got 0.43 or more, and others 0.16 or less.
     wait_for_topic: float = 6.0  # For each source of a topic about an area that they typed.
 
-    # Practising pronunciation. See pronunciation.py. Azure itself calls a word under 60 of 100 mispronounced.
-    clear_word: float = 60.0
+    # Practising pronunciation. See pronunciation.py.
     longest_try: int = 12  # Seconds. The page stops recording then.
     wait_for_azure: float = 8.0
     wait_for_voice: float = 10.0

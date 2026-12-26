@@ -6,6 +6,7 @@ import json
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 import httpx
 import pytest
@@ -15,7 +16,7 @@ from sarvamai import AsyncSarvamAI
 from sarvamai.environment import SarvamAIEnvironment
 
 from server import pronunciation
-from server.azure import Azure, Said, read
+from server.azure import Azure, Said, Sound, read
 from server.main import create_app
 from server.pronunciation import BUSY, SENTENCES, TRY_AGAIN, USED_UP, Sentence, judge
 from server.pronunciation_list import SETS
@@ -23,18 +24,24 @@ from server.tests.fake_sarvam import create_fake
 from server.tests.test_conversation import LOUD, SETTINGS, serve
 
 SITE = "https://coach.test"
-TRY = "/pronunciation/v-w/0"  # We visited the village last winter.
+TRY = "/pronunciation/s-sh/0"  # She sent the shirt back to the shop.
 A_SECOND = LOUD * 10
-VISITED = Sentence("We *visited* the *village* last *winter*.")
+SHIRT = Sentence("*She* *sent* the *shirt* back to the *shop*.")
+S_SH = SETS["s-sh"]
+CLEAR = {"heard": True, "word": None, "swap": None}
+SH_AS_S = {"wanted": "SH", "heard": "S"}
+REAL = json.loads((Path(__file__).parent / "azure_answers.json").read_text())
 
 
-def answer(**scores) -> dict:
-    """Azure's answer, in the shape its documentation shows for this address. None means that the word was left out."""
-    words = [
-        {"Word": word, "AccuracyScore": scores.get(word, 95.0) or 0.0, "ErrorType": "Omission" if scores.get(word, 95.0) is None else "None"}
-        for word in VISITED.words
-    ]
-    return {"RecognitionStatus": "Success", "NBest": [{"AccuracyScore": 90.0, "Words": words}]}
+def answer(**heard) -> dict:
+    """Azure's answer. For each word, how much its first sound was like S. None means that the word was left out."""
+    words = []
+    for word in SHIRT.words:
+        likes = heard.get(word, 5.0)
+        nbest = [{"Phoneme": "ʃ", "Score": 80.0}, {"Phoneme": "s", "Score": likes}]
+        phonemes = [{"Phoneme": "ʃ", "AccuracyScore": 90.0, "NBestPhonemes": nbest}]
+        words.append({"Word": word, "ErrorType": "Omission"} if likes is None else {"Word": word, "ErrorType": "None", "Phonemes": phonemes})
+    return {"RecognitionStatus": "Success", "NBest": [{"Words": words}]}
 
 
 @asynccontextmanager
@@ -68,24 +75,24 @@ async def test_it_is_not_offered_without_a_key(monkeypatch):
 async def test_the_page_gets_the_sentences_and_no_key(monkeypatch):
     async with practice(monkeypatch) as (page, _, _):
         sets = await page.get("/pronunciation")
-        assert sets.json()[0]["sentences"][0] == {"text": "We visited the village last winter.", "targets": [1, 3, 5]}
+        assert sets.json()[0]["sentences"][0] == {"text": "She sent the shirt back to the shop.", "targets": [0, 1, 3, 7]}
         assert "secret" not in sets.text
 
 
 async def test_azure_gets_the_sentence_and_the_sound(monkeypatch):
     async with practice(monkeypatch) as (page, azure, _):
-        assert (await page.post(TRY, content=A_SECOND)).json() == {"heard": True, "word": None, "missed": False}
+        assert (await page.post(TRY, content=A_SECOND)).json() == CLEAR
         [(query, headers, body)] = azure.asked
         wanted = json.loads(base64.b64decode(headers["pronunciation-assessment"]))
-        assert (query["language"], headers["ocp-apim-subscription-key"]) == ("en-IN", "secret")
-        assert (wanted["ReferenceText"], wanted["Granularity"]) == ("We visited the village last winter.", "Word")
+        assert (query["language"], headers["ocp-apim-subscription-key"]) == ("en-US", "secret")
+        assert (wanted["ReferenceText"], wanted["NBestPhonemeCount"]) == ("She sent the shirt back to the shop.", 5)
         assert body[:4] == b"RIFF" and body.endswith(A_SECOND)
 
 
-async def test_only_one_unclear_word_comes_back(monkeypatch):
+async def test_only_the_clearest_swap_comes_back(monkeypatch):
     async with practice(monkeypatch) as (page, azure, _):
-        azure.answer = answer(visited=40.0, village=30.0, last=10.0, we=0.0)
-        assert (await page.post(TRY, content=A_SECOND)).json() == {"heard": True, "word": 3, "missed": False}
+        azure.answer = answer(she=85.0, shirt=100.0, back=100.0)
+        assert (await page.post(TRY, content=A_SECOND)).json() == {"heard": True, "word": 3, "swap": SH_AS_S}
 
 
 async def test_silence_is_not_heard(monkeypatch):
@@ -107,7 +114,7 @@ async def test_azure_can_fail(monkeypatch, status, message):
 
 
 async def test_one_at_a_time(monkeypatch):
-    async with practice(monkeypatch, replace(SETTINGS, wait_for_azure=0.3)) as (page, azure, _):
+    async with practice(monkeypatch, replace(SETTINGS, wait_for_azure=0.7)) as (page, azure, _):
         azure.delay = 0.2
         first, second = await asyncio.gather(*(page.post(TRY, content=A_SECOND) for _ in range(2)))
         assert (first.status_code, second.status_code) == (200, 200)
@@ -122,7 +129,7 @@ async def test_the_daily_limit(monkeypatch):
     app.include_router(pronunciation.routes(None, replace(SETTINGS, azure_seconds_a_day=2), Azure("k", "r"), lambda: day[0]))
 
     async def assess(*_):
-        return [Said(word, 90.0) for word in VISITED.words]
+        return [Said(word) for word in SHIRT.words]
 
     monkeypatch.setattr(pronunciation, "assess", assess)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=SITE, headers={"Origin": SITE}) as page:
@@ -136,7 +143,7 @@ async def test_the_daily_limit(monkeypatch):
 async def test_what_is_refused(monkeypatch):
     async with practice(monkeypatch) as (page, azure, _):
         assert (await page.post(TRY, content=A_SECOND * 14)).status_code == 413
-        assert (await page.post("/pronunciation/v-w/99", content=A_SECOND)).status_code == 404
+        assert (await page.post("/pronunciation/s-sh/99", content=A_SECOND)).status_code == 404
         assert (await page.get(f"{TRY}/voice", params={"word": 99})).status_code == 404
         assert not azure.asked
     async with practice(monkeypatch, origin="https://evil.test") as (page, _, _):
@@ -148,21 +155,45 @@ async def test_the_voice_is_made_only_once(monkeypatch):
         whole, again = await asyncio.gather(*(page.get(f"{TRY}/voice") for _ in range(2)))
         assert whole.content == again.content and len(whole.content) % 2 == 0 and whole.content
         await page.get(f"{TRY}/voice", params={"word": 3})
-        assert sarvam.speech == ["We visited the village last winter.", "village."]
+        assert sarvam.speech == ["She sent the shirt back to the shop.", "shirt."]
+
+
+async def test_one_slow_answer_is_asked_again(monkeypatch):
+    async with practice(monkeypatch, replace(SETTINGS, wait_for_azure=0.3)) as (page, azure, _):
+        azure.delay = 1
+        trying = asyncio.create_task(page.post(TRY, content=A_SECOND))
+        while not azure.asked:
+            await asyncio.sleep(0.01)
+        azure.delay = 0
+        assert (await trying).json() == CLEAR
+        assert len(azure.asked) == 2
+
+
+@pytest.mark.parametrize("case", REAL, ids=[f"{n}-{case['said']}" for n, case in enumerate(REAL)])
+def test_what_real_azure_heard(case):
+    """Two of Sarvam's voices said these on 26 December 2026. In half of them, one sound was wrong."""
+    sentence = Sentence(case["sentence"])
+    judged = judge(sentence, read(case["azure"]), SETS[case["set"]])
+    [target] = sentence.targets
+    assert judged["heard"] and judged["word"] == (None if case["said"] == sentence.words[target] else target)
 
 
 def test_a_word_that_was_left_out_comes_first():
-    said = [Said("we", 90), Said("visited", 20), Said("the", 90), Said("village", 0, missed=True), Said("last", 90), Said("winter", 90)]
-    assert judge(VISITED, said, 60) == {"heard": True, "word": 3, "missed": True}
-    assert judge(VISITED, [replace(one, missed=True) for one in said], 60)["heard"] is False
+    swap = (Sound("ʃ", {"s": 100, "ʃ": 4}),)
+    said = [Said(word, swap if word == "she" else (), missed=word == "shirt") for word in SHIRT.words]
+    assert judge(SHIRT, said, S_SH) == {"heard": True, "word": 3, "swap": None}
+    assert judge(SHIRT, [replace(one, missed=True) for one in said], S_SH)["heard"] is False
 
 
-def test_the_other_shape_and_extra_words():
-    words = [
-        {"Word": "um", "PronunciationAssessment": {"AccuracyScore": 0.0, "ErrorType": "Insertion"}},
-        {"Word": "we", "PronunciationAssessment": {"AccuracyScore": 81.0, "ErrorType": "None"}},
-    ]
-    assert read({"RecognitionStatus": "Success", "NBest": [{"Words": words}]}) == [Said("we", 81.0)]
+def test_other_sounds_and_other_words_do_not_count():
+    accent = (Sound("ʃ", {"tʃ": 100, "ʃ": 4}), Sound("ɚ", {"a": 100}))
+    said = [Said(word, accent if word == "shirt" else (Sound("ʃ", {"s": 100}),) if word == "back" else ()) for word in SHIRT.words]
+    assert judge(SHIRT, said, S_SH) == CLEAR
+
+
+def test_extra_words_are_left_out():
+    words = [{"Word": "um", "ErrorType": "Insertion"}, {"Word": "she", "ErrorType": "None"}]
+    assert read({"RecognitionStatus": "Success", "NBest": [{"Words": words}]}) == [Said("she")]
 
 
 def test_the_region_is_read_as_the_portal_shows_it(monkeypatch):

@@ -2,7 +2,11 @@
 
 export type Sentence = { text: string; targets: number[] } // The places of the words it is about.
 export type SoundSet = { id: string; name: string; tip: string; sentences: Sentence[] }
-export type Checked = { heard: boolean; word: number | null; missed: boolean } // The place of the one word to work on.
+export type Checked = {
+  heard: boolean
+  word: number | null // The place of the one word to work on.
+  swap: { wanted: string; heard: string } | null // Such as S and SH. Without it, that word was not heard at all.
+}
 
 /** Empty when this website does not offer it. */
 export async function soundSets(): Promise<SoundSet[]> {
