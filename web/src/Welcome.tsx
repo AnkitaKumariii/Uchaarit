@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { RolePicker } from './Role'
+import type { Resume } from './resume'
 import type { Role } from './roles'
 import type { Mode, Options } from './useConversation'
 
@@ -17,6 +18,7 @@ const GOALS: { goal: Goal; name: string; mode: Mode }[] = [
 export function Welcome({ onStart }: { onStart: (mode: Mode, options: Options) => void }) {
   const [chosen, setChosen] = useState<(typeof GOALS)[number] | null>(null)
   const [role, setRole] = useState<Role>()
+  const [resume, setResume] = useState<Resume>()
   const back = () => {
     setChosen(null)
     setRole(undefined)
@@ -37,7 +39,16 @@ export function Welcome({ onStart }: { onStart: (mode: Mode, options: Options) =
       </>
     )
 
-  if (chosen.mode === 'interview' && !role) return <RolePicker onPick={setRole} onBack={back} />
+  if (chosen.mode === 'interview' && !role)
+    return (
+      <RolePicker
+        onPick={(role, resume) => {
+          setRole(role)
+          setResume(resume)
+        }}
+        onBack={back}
+      />
+    )
 
   return (
     <>
@@ -45,7 +56,7 @@ export function Welcome({ onStart }: { onStart: (mode: Mode, options: Options) =
       <p>Answer it, get one thing to say better, and say it again. Then hear the difference. It takes about 90 seconds.</p>
       <p className="small">The coach needs your microphone to hear you, so your browser will ask for it next.</p>
       <div className="ready">
-        <button className="main" autoFocus onClick={() => onStart(chosen.mode, { goal: chosen.goal, role })}>
+        <button className="main" autoFocus onClick={() => onStart(chosen.mode, { goal: chosen.goal, role, resume })}>
           Tap to speak
         </button>
         <button className="quiet" onClick={back}>

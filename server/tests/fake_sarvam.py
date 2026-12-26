@@ -20,6 +20,8 @@ QUESTIONS = [
     "Why do you want to work in sales?",
 ]
 
+PAGES = {"pages_total": 1, "pages_processed": 1, "pages_succeeded": 1, "pages_failed": 0}
+
 TOPIC = """Topic: What makes nursing a hard job?
 Ask: Which part is the hardest?
 Ask: Why do people choose it?
@@ -45,6 +47,10 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.translate = lambda text: "Due to ill health I was unable to attend."
     app.state.translations = []
     app.state.missing = set()  # Parts of a situation that the learner has not said. See scene.py.
+    app.state.questions = QUESTIONS
+    app.state.resume = {}  # What is found in a document.
+    app.state.documents = []  # Each document that was sent, and the form around it.
+    app.state.document_status = ["pending", "running", "completed"]  # One for each time the app asks.
     app.state.voices = []  # The voice of each thing said.
 
     @app.websocket("/speech-to-text-realtime/ws")
@@ -140,7 +146,7 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             content = "I went to college and met my friends."
         elif body["messages"][0]["content"].startswith("You prepare mock interviews"):
             await asyncio.sleep(app.state.questions_delay)
-            content = "\n".join(f"{i}. {question}" for i, question in enumerate(QUESTIONS, 1))
+            content = "\n".join(f"{i}. {question}" for i, question in enumerate(app.state.questions, 1))
         elif body["messages"][0]["content"].startswith("You prepare speaking practice"):
             content = app.state.topic
         elif body["messages"][0]["content"].startswith("You get numbered sentences"):
@@ -182,6 +188,21 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
                 }
             ],
         }
+
+    @app.post("/doc-ai/v1/job/extract")
+    async def read_document(request: Request):
+        app.state.documents.append(await request.body())
+        return JSONResponse({"job_id": "doc", "status": "pending", "run_id": "run"}, status_code=201)
+
+    @app.get("/doc-ai/v1/job/doc/status")
+    async def document_status():
+        left = app.state.document_status
+        status = left.pop(0) if len(left) > 1 else left[0]
+        return {"job_id": "doc", "status": status, "usage": PAGES, "created_at": "", "updated_at": ""}
+
+    @app.get("/doc-ai/v1/job/doc/results")
+    async def document_results():
+        return {"job_id": "doc", "type": "extract", "status": "completed", "result": app.state.resume, "annotations": {}, "usage": PAGES, "version": 1}
 
     @app.post("/translate")
     async def translate(request: Request):

@@ -33,10 +33,12 @@ from .main import load_client
 from .opening_list import EVERYDAY
 from .openings import Deck, new_subjects
 from .own_language import LANGUAGES, Language, translate, translate_coach
-from .questions import write_questions
+from .questions import write_from_resume, write_questions
 from .report import Report
+from .resume import extract
 from .samples import (
     A_CHAT,
+    A_RESUME,
     A_SALES_INTERVIEW,
     ABOUT_A_PROJECT,
     ABOUT_THE_COACH,
@@ -77,6 +79,7 @@ from .samples import (
     TURNS,
     TYPED,
     WHOLE_ANSWERS,
+    as_pdf,
 )
 from .scene import LISTENERS, SCENES, Line, exchanges, remembered, scene_for, transcript
 from .scene_session import WHAT_WENT_WELL
@@ -413,6 +416,18 @@ async def main(only: str) -> None:
             lines += [f"{role.name}, after {time.monotonic() - started:.1f}s:", *(f"      {q}" for q in questions)]
         return "\n      ".join(lines)
 
+    async def resume() -> str:
+        """Read it: every question must fit the made-up resume in samples.py, and none may be about pizza. It costs about Rs 1."""
+        started = time.monotonic()
+        found = await extract(as_pdf(A_RESUME), "application/pdf", client, settings)
+        lines = [f"read in {time.monotonic() - started:.1f}s", *found.lines, f"names to listen for: {found.names}"]
+        role = ROLES["software"]
+        questions = await write_from_resume(role.job, role.field, role.subjects, found, client, settings)
+        text = "\n      ".join([*lines, "Questions:", *questions])
+        if not found.projects or not found.work or re.search(r"pizza|98765|@", text, re.IGNORECASE):
+            raise RuntimeError(text)
+        return text
+
     async def whole_interview() -> str:
         """In writing, with two planned questions, so that it is short."""
         role = ROLES["sales"]
@@ -608,6 +623,7 @@ async def main(only: str) -> None:
         "A mistake explained in your language (105B)": explaining_in_theirs,
         "Pronunciation: which sound was swapped? (Bulbul, Azure)": pronouncing,
         "Interview questions (Gemini or 105B)": interviewing,
+        "A resume, and questions about it (Document AI, 105B)": resume,
         "A short interview, from start to end": whole_interview,
         "Situations: what the learner covered (Prism)": scene_parts,
         "Situations: standup, discussion and project, from start to end": situations,

@@ -14,7 +14,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
-from . import chatlog, pronunciation, registration, topics
+from . import chatlog, pronunciation, registration, resume, topics
 from .azure import Azure
 from .bring_back import WELCOMES, Phrase, read_phrase
 from .challenge_session import ChallengeSession
@@ -27,7 +27,7 @@ from .keyterms import keyterms
 from .level import LEVELS, USUAL
 from .limits import Limits, Refused, from_environment
 from .openings import Deck, new_subjects, opening, read_deck
-from .questions import write_questions
+from .questions import write_from_resume, write_questions
 from .registration import CHALLENGES_DONE, DAY_DONE, Registration, same_site
 from .scene import SCENES, scene_for
 from .scene_session import SceneSession
@@ -51,6 +51,7 @@ def create_app(
     app.include_router(registration.routes(people))
     app.include_router(topics.routes(client, settings, gemini_key))
     app.include_router(pronunciation.routes(client, settings, azure))
+    app.include_router(resume.routes(client, settings))
 
     @app.websocket("/talk/{mode}")
     async def talk(browser: WebSocket, mode: str) -> None:
@@ -84,6 +85,7 @@ def create_app(
                     ).run()
                     return
                 phrase = await phrase_from(browser, deck)
+                theirs = await resume_from(browser)  # Always after the phrase.
                 first = first_question(browser.query_params.get("first", ""), deck)
                 subjects = new_subjects(deck) if mode == "everyday" else ""
                 timed = replace(settings, max_session_seconds=seconds)
@@ -93,8 +95,12 @@ def create_app(
                 level = chosen(browser, "level", LEVELS, USUAL)
                 interview = None
                 if role:
-                    write = partial(write_questions, role.job, role.field, role.subjects, client, timed, gemini_key, also=LEVELS[level].questions)
-                    interview = Interview(role, write, timed.last_question_at)
+                    also = LEVELS[level].questions
+                    if theirs:
+                        write = partial(write_from_resume, role.job, role.field, role.subjects, theirs, client, timed, also=also)
+                    else:
+                        write = partial(write_questions, role.job, role.field, role.subjects, client, timed, gemini_key, also=also)
+                    interview = Interview(role, write, timed.last_question_at, " ".join(theirs.lines) if theirs else "")
                 await Session(
                     browser,
                     client,
@@ -108,7 +114,7 @@ def create_app(
                     way=deck.used * 3,  # A few further on than in the last chat.
                     about=" ".join(filter(None, (needs, subjects))),
                     keep_report=keep_report,
-                    keyterms=keyterms(account.name if account else "", job),
+                    keyterms=keyterms(account.name if account else "", job, theirs.names if theirs and interview else None),
                     level=level,
                     speed=chosen(browser, "speed", SPEEDS, "normal"),
                 ).run()
@@ -160,13 +166,24 @@ def chosen(browser: WebSocket, setting: str, choices: dict, usual: str) -> str:
 async def phrase_from(browser: WebSocket, deck: Deck) -> Phrase | None:
     """A page with a phrase to practise says so in its address, then sends it first. The phrase itself is not
     in the address, because servers keep addresses in their logs."""
-    if "phrase" not in browser.query_params:
+    sent = await sent_first(browser, "phrase")
+    phrase = read_phrase(sent) if sent else None
+    return phrase and replace(phrase, hello=deck.deal(WELCOMES))
+
+
+async def resume_from(browser: WebSocket) -> resume.Resume | None:
+    """The same for what we found in their resume."""
+    sent = await sent_first(browser, "resume")
+    return resume.read_resume(sent) if sent else None
+
+
+async def sent_first(browser: WebSocket, name: str) -> str | None:
+    if name not in browser.query_params:
         return None
     try:
-        phrase = read_phrase(await asyncio.wait_for(browser.receive_text(), WAIT_FOR_PHRASE))
+        return await asyncio.wait_for(browser.receive_text(), WAIT_FOR_PHRASE)
     except (asyncio.TimeoutError, KeyError):  # Nothing came, or it was sound.
         return None
-    return phrase and replace(phrase, hello=deck.deal(WELCOMES))
 
 
 def load_client() -> AsyncSarvamAI:

@@ -107,6 +107,15 @@ class Settings:
 
     # For a mock interview's questions: how long each source gets, in seconds. The learner is talking meanwhile.
     wait_for_questions: float = 8.0
+    # Reading a resume for a mock interview. See resume.py. Sarvam charges Rs 1 a page.
+    resume_pages: int = 2  # Only the first ones are read.
+    resumes_a_day: int = 40  # For everyone together.
+    resumes_at_once: int = 3
+    longest_resume: int = 10 * 1024 * 1024  # Bytes.
+    wait_for_upload: float = 60.0
+    wait_for_resume: float = 60.0
+    ask_about_resume: float = 1.5  # How often we ask Sarvam if it is ready.
+
     # With this many seconds left, the interviewer asks the last question.
     last_question_at: float = 100.0
 

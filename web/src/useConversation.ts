@@ -3,6 +3,7 @@ import { type Level, Mic, Speaker } from './audio'
 import { nextCard } from './deck'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import type { Report } from './reports'
+import type { Resume } from './resume'
 import type { Role } from './roles'
 import { follow, type Settings, settings } from './settings'
 import type { Help, Listener } from './situations'
@@ -12,7 +13,7 @@ import type { Goal } from './Welcome'
 export type Talk = 'everyday' | 'interview' // Alone with the coach.
 export type Situation = 'standup' | 'discussion' | 'project' // With other people. See situations.ts.
 export type Mode = Talk | Situation
-export type Options = { phrase?: Phrase; goal?: Goal; role?: Role; listener?: Listener; help?: Help }
+export type Options = { phrase?: Phrase; goal?: Goal; role?: Role; resume?: Resume; listener?: Listener; help?: Help }
 export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'reporting'
 
 // said is null when nothing was wrong, and better is a fuller way to say the whole answer.
@@ -248,7 +249,7 @@ export function useConversation(onFirstAnswer: () => void) {
   }, [])
 
   const start = useCallback(
-    async (chosen: Mode, { phrase, goal, role, listener, help }: Options = {}) => {
+    async (chosen: Mode, { phrase, goal, role, resume, listener, help }: Options = {}) => {
       const alone = chosen === 'everyday' || chosen === 'interview'
       if (alone) phrase ??= due() // With other people, the coach does not choose the questions.
       const kind: Talk = alone ? chosen : 'everyday' // The chat in which their mistakes come back.
@@ -294,12 +295,14 @@ export function useConversation(onFirstAnswer: () => void) {
       if (phrase) asked.set('phrase', '')
       else if (goal) asked.set('first', goal)
       if (role) asked.set('role', role)
+      if (resume) asked.set('resume', '')
       if (listener) asked.set('listener', listener)
       const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}?${asked}`)
       session.socket = socket
       socket.binaryType = 'arraybuffer'
       socket.onopen = () => {
-        if (phrase) send(bringBack(phrase))
+        if (phrase) send(bringBack(phrase)) // The server waits for these two first, in this order.
+        if (resume) send(JSON.stringify(resume))
         if (session.mic) send(session.mic.describe())
         tell(settings()) // They may have changed while it was connecting.
       }

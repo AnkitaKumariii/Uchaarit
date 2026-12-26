@@ -96,10 +96,11 @@ class Browser:
 
 
 @asynccontextmanager
-async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday", role=None, questions_delay=0.0, listener=None, level="", speed=""):
+async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday", role=None, questions_delay=0.0, listener=None, level="", speed="", resume=None, questions=None):
     fake = create_fake(script)
     fake.state.fail_chat = fail_chat
     fake.state.questions_delay = questions_delay
+    fake.state.questions = questions or fake.state.questions
     async with serve(fake) as sarvam_port:
         client = AsyncSarvamAI(
             api_subscription_key="test",
@@ -115,11 +116,14 @@ async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail
             asked += "&phrase" if phrase else f"&first={first}" if first else f"&role={role}" if role else ""
             asked += f"&listener={listener}" if listener else ""
             asked += (f"&level={level}" if level else "") + (f"&speed={speed}" if speed else "")
+            asked += "&resume" if resume else ""
             address = f"ws://{host}/talk/{mode}{asked}"
             headers = {"Cookie": cookie} if cookie else None
             async with websockets.connect(address, origin=f"http://{host}", additional_headers=headers) as socket:
                 if phrase:
                     await socket.send(phrase)
+                if resume:
+                    await socket.send(resume)
                 browser = Browser(socket)
                 tasks = [asyncio.create_task(browser.mic()), asyncio.create_task(browser.listen())]
                 try:
