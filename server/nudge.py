@@ -9,8 +9,46 @@ from dataclasses import dataclass
 
 from .fixes import Fix, plain
 
-FIXED = "That's it"
-CHOSEN = "Yes, that's right"
+# Ways to say each thing, because learners hear these more often than anything else. {said} is their mistake.
+ASKS = (
+    "Let's fix one thing. You said: {said}. How would you say that better?",
+    "Before we go on, look at this part: {said}. What would you change?",
+    "One part needs a little work: {said}. How should it be?",
+    "I noticed something. You said: {said}. What is a better way to say it?",
+    "Let's stop at these words: {said}. How would you correct them?",
+    "Quick challenge. There is a mistake in this: {said}. Can you put it right?",
+    "Your turn to be the teacher. A student says: {said}. What should they say?",
+    "Think about this part again: {said}. What is the right way?",
+    "There is one thing to change here: {said}. Try it again.",
+    "Can you spot the mistake? You said: {said}. Say it the right way.",
+)
+CHOICES = (
+    "Which one sounds right?",
+    "Here are two ways. Which is correct?",
+    "Let me help. Which of these is right?",
+    "Pick the better one.",
+    "Listen to both, then choose.",
+)
+FIXED = (
+    "That's it",
+    "Exactly",
+    "Yes, well done",
+    "You got it",
+    "Perfect",
+    "Right, you found it yourself",
+    "Spot on",
+    "Good ear",
+    "Yes, much better",
+    "Correct",
+)
+CHOSEN = ("Yes, that's right", "Good choice", "Correct", "Yes, that's the one", "Well chosen")
+TELLS = (
+    "The better way is",
+    "Here is the answer",
+    "This is how to say it",
+    "It should be",
+    "The right words are",
+)
 
 _ORDER = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "last": 1}
 _ENOUGH_NEW_WORDS = 6  # This many words that were not in the answer, and they are talking about something else.
@@ -24,10 +62,11 @@ class Nudge:
     answer: str  # All of what they said.
     number: int
     choosing: bool = False  # They have been offered the choice of two.
+    way: int = 0  # Which of the ways above to use. Any number.
 
     @property
     def words(self) -> str:
-        return self._choice if self.choosing else f"Let's fix one thing. You said: {self.fix.said}. How would you say that better?"
+        return self._choice if self.choosing else self._one_of(ASKS).format(said=self.fix.said)
 
     @property
     def options(self) -> list[str]:
@@ -38,7 +77,10 @@ class Nudge:
     @property
     def _choice(self) -> str:
         first, second = self.options
-        return f"Which one sounds right? First: {first}. Or second: {second}."
+        return f"{self._one_of(CHOICES)} First: {first}. Or second: {second}."
+
+    def _one_of(self, ways: tuple[str, ...]) -> str:
+        return ways[self.way % len(ways)]
 
     def picked(self, attempt: str) -> bool | None:
         """Did they say "the second one", and was it right? None if they said something else."""
@@ -54,10 +96,10 @@ class Nudge:
         return len(new) >= _ENOUGH_NEW_WORDS
 
     def praise(self) -> str:
-        return f"{CHOSEN if self.choosing else FIXED}: {self.fix.better}."
+        return f"{self._one_of(CHOSEN if self.choosing else FIXED)}: {self.fix.better}."
 
     def tell(self) -> str:
-        return f"The better way is: {self.fix.aloud or self.fix.better}."
+        return f"{self._one_of(TELLS)}: {self.fix.aloud or self.fix.better}."
 
 
 def worth_asking(fix: Fix | None) -> bool:

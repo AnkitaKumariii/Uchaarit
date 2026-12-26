@@ -17,6 +17,12 @@ test('each chat gets the next card of the same shuffle', () => {
   assert.equal(nextCard(), `${shuffle}.2`)
 })
 
+test('each pile has its own order', () => {
+  nextCard('-sales-easy')
+  assert.match(nextCard('-sales-easy'), /\.1$/)
+  assert.match(nextCard('-sales-hard'), /\.0$/)
+})
+
 test('something odd in the browser starts a new shuffle', () => {
   kept.set('uchaarit-deck', 'hello')
   assert.match(nextCard(), /^\d{1,6}\.0$/)

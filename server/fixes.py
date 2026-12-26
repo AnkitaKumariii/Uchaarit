@@ -31,6 +31,33 @@ class Change:
     phrase: str = field(default="", compare=False)  # The better words with more around them, to say aloud.
 
 
+# Before a sentence with a mistake put right, and before a fuller way to say a short answer.
+CORRECTED = (
+    "Small fix",
+    "It's better to say",
+    "One thing to change",
+    "Say it like this",
+    "A better way",
+    "Here is how to say it",
+    "Let me polish that",
+    "Next time, say",
+    "Just one change",
+    "The usual way to say it",
+)
+FULLER = (
+    "You could say",
+    "In a full sentence",
+    "Try a longer answer",
+    "Another way to say it",
+    "To say a little more",
+    "Or you can say",
+    "A fuller answer",
+    "You can also put it like this",
+    "Let's make it longer",
+    "As a whole sentence",
+)
+
+
 @dataclass(frozen=True)
 class Fix:
     said: str | None  # None when nothing was wrong, and better is a fuller way to say it all.
@@ -39,10 +66,11 @@ class Fix:
     chance: float = 1.0  # How sure Prism was that it is right.
     aloud: str = ""  # What the coach says: the whole answer put right, or the part that changed.
 
-    def spoken(self) -> str:
+    def spoken(self, way: int = 0) -> str:
+        """The way is any number, so that the coach does not begin each one with the same words."""
         if self.said is None:
-            return f"You could say: {self.better.rstrip(' .')}."
-        return f"Small fix: {self.aloud or self.better}."
+            return f"{FULLER[way % len(FULLER)]}: {self.better.rstrip(' .')}."
+        return f"{CORRECTED[way % len(CORRECTED)]}: {self.aloud or self.better}."
 
     def as_dict(self) -> dict:
         return {"said": self.said, "better": self.better, "why": self.why, "aloud": self.aloud or self.better}
