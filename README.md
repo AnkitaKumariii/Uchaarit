@@ -9,7 +9,7 @@ Skill" track.
 ## What it does today
 
 - **A first win in about 90 seconds.** A new visitor gets one easy question with words to start from, one thing to say
-  better and a second take, then hears both takes one after the other.
+  better and a second try, then hears both, before and after. The coach says what changed and carries on.
 - **Everyday chat or a job interview**, by voice, in the browser.
 - **A mock interview for your job.** Pick one of nine jobs, or any job. While you introduce yourself, the coach gets fresh
   questions for it. It asks them, follows up on what you say, and tells you when it is the last one.
@@ -24,7 +24,7 @@ Skill" track.
   a choice of two, and only then the answer. It lets at least every second answer go on without stopping.
 - **Help with the answer itself**, in interview practice: one real example, what you did yourself, or how it ended. The
   coach asks for the one thing that is missing.
-- **A second take.** Say the same answer again, then play both takes and compare your pauses. The coach tells you
+- **A second take.** Say the same answer again, then play both, before and after, and compare your pauses. The coach tells you
   whether you used the fix, and the conversation carries on.
 
 - **Say it in your language.** When you are stuck, say the thought in Hindi, Bengali, Gujarati, Kannada, Malayalam,

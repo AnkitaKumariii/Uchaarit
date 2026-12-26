@@ -3,7 +3,7 @@ import { useAccount } from './account'
 import { Challenge } from './Challenge'
 import type { Topic } from './topics'
 import { countFreeChat } from './freeChats'
-import { LastAnswer } from './LastAnswer'
+import { LastAnswer, type TakeName } from './LastAnswer'
 import { nameOf } from './languages'
 import { OwnLanguage } from './OwnLanguage'
 import { Progress } from './Progress'
@@ -34,6 +34,15 @@ export default function App() {
     if (visitor) countFreeChat()
   }, [visitor])
   const talk = useConversation(onFirstAnswer)
+  const { setDeaf } = talk
+  const [playing, setPlaying] = useState<TakeName | null>(null)
+  const onPlaying = useCallback(
+    (take: TakeName | null) => {
+      setDeaf(take !== null)
+      setPlaying(take)
+    },
+    [setDeaf],
+  )
   const saved = useReports(people.account?.email)
   const [page, setPage] = useState<'start' | 'progress' | Made>('start')
   const [challenge, setChallenge] = useState<{ topic?: Topic } | null>(null)
@@ -134,6 +143,7 @@ export default function App() {
     )
   const listening = view.turn === 'listening'
   const idle = listening && !view.you
+  const hearing = view.comparing && playing && latest ? (playing === 'Before' ? latest.first : latest.second) : null
 
   return (
     <main className="talk" data-turn={view.turn}>
@@ -149,7 +159,8 @@ export default function App() {
       <section className="stage">
         <div className="coach">
           {view.said && <p className="said">{view.said}</p>}
-          <p>{(view.turn !== 'speaking' && view.again) || view.coach}</p>
+          {hearing && <p className="said">{playing}</p>}
+          <p>{hearing?.text || (view.turn !== 'speaking' && view.again) || view.coach}</p>
         </div>
         <VoiceGrid level={talk.level} speaker={listening ? 'you' : 'coach'} />
         <div className="you">
@@ -198,7 +209,8 @@ export default function App() {
           canPlay={idle}
           playBoth={view.comparing}
           onAgain={talk.again}
-          onPlaying={talk.setDeaf}
+          onPlaying={onPlaying}
+          onHeardBoth={talk.heardBoth}
         />
       )}
       {SHOW_DETAILS && <Details answers={view.answers} />}
@@ -207,7 +219,7 @@ export default function App() {
 }
 
 function yourTurn({ again, language, said, comparing, nudge, retaking }: View): string {
-  if (comparing) return 'Hear the difference.'
+  if (comparing) return 'Listen to yourself, before and after.'
   if (nudge) return 'You fix it. Take your time.'
   if (language) return `Say it in ${nameOf(language)}. Take your time.`
   if (said) return 'Now you say it. Take your time.'
