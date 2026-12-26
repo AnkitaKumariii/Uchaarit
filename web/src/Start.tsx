@@ -6,7 +6,7 @@ import { SpeakToday } from './SpeakToday'
 import type { Topic } from './topics'
 import { Briefing } from './Briefing'
 import { Example } from './Example'
-import { freeChatsUsed, notNow, saidNotNow } from './freeChats'
+import { freeChallengesUsed, freeChatsUsed, notNow, saidNotNow } from './freeChats'
 import { isNew, next, streak } from './memory'
 import { NextTime } from './NextTime'
 import { Register } from './Register'
@@ -38,11 +38,16 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
   useEffect(watch, [watch]) // This page also opens after each chat, so the number of chats left is right.
 
   const freeLeft = registration && !account ? Math.max(0, registration.free_chats - freeChatsUsed()) : null
+  const challengesLeft = account
+    ? account.challenges_left
+    : registration
+      ? registration.free_challenges - freeChallengesUsed()
+      : Infinity
   const usedUp = freeLeft === 0
   const doneToday = account?.chats_left === 0
   const canTalk = !usedUp && !doneToday
   const canRegister = freeLeft !== null && !usedUp && !registering
-  const offerToSave = canRegister && !skipped && freeChatsUsed() > 0 && streak().days > 0
+  const offerToSave = canRegister && !skipped && freeChatsUsed() + freeChallengesUsed() > 0 && streak().days > 0
   const choosing = !registering && !pickingRole && !situation
   const comesBack = next() !== undefined || streak().days > 0
 
@@ -112,7 +117,16 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
             </nav>
           )}
           {canTalk && !registering && <CoachSettings />}
-          {canTalk && choosing && <SpeakToday onChallenge={onChallenge} />}
+          {choosing &&
+            (challengesLeft > 0 ? (
+              <SpeakToday onChallenge={onChallenge} />
+            ) : (
+              <p className="small">
+                {account
+                  ? "You've had your 45-second challenges for today. New ones come tomorrow."
+                  : 'You have used your free 45-second challenges. Sign in for more every day.'}
+              </p>
+            ))}
           {!usedUp && choosing && <PractiseSounds onOpen={onSounds} />}
           {offerToSave && (
             <section className="invite" aria-label="Save your streak">

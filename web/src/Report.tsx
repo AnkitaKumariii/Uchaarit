@@ -16,7 +16,7 @@ type Props = {
 
 /** What one chat showed: the best moment, every mistake, one answer said better, and how they spoke. */
 export function Report({ report, earlier, fresh, message, audio, children }: Props) {
-  const { best, mistakes, stronger, advice, answers, speech, challenge, situation } = report
+  const { best, mistakes, natural = [], stronger, advice, answers, speech, challenge, situation } = report
   const news = mistakes.filter((m) => !m.mentioned)
   const talkedAbout = mistakes.filter((m) => m.mentioned)
   const phrase = fresh ? next() : undefined
@@ -65,6 +65,21 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
           {news.length > 0 && <Mistakes title={challenge || situation ? 'To say better' : 'We also noticed'} mistakes={news} />}
           {talkedAbout.length > 0 && <Mistakes title="You worked on" mistakes={talkedAbout} />}
           {!mistakes.length && <p>We found no mistake that we were sure of.</p>}
+          {natural.length > 0 && (
+            <section>
+              <h2>More natural ways to say it</h2>
+              <ul>
+                {natural.map(({ said, better }) => (
+                  <li key={better}>
+                    <p className="small">You said: {said}</p>
+                    <p>
+                      <mark>{better}</mark>
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {advice.length > 0 && (
             <section>
               <h2>For stronger answers</h2>
@@ -136,6 +151,8 @@ function Best({ best }: { best: NonNullable<Made['best']> }) {
       return <>You put it right yourself: {change}</>
     case 'used_fix':
       return <>Your second take was better: {change}</>
+    case 'chose_fix':
+      return <>You picked the right one: {change}</>
     case 'recalled':
       return (
         <>

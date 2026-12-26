@@ -275,7 +275,7 @@ async def test_a_short_answer_gets_a_fuller_one():
         await browser.until(type="state", state="listening")
         await browser.speak()
         fix = browser.log[await browser.until(type="fix")]["fix"]
-        assert fix == {"said": None, "better": "I mostly slept today.", "why": "", "aloud": "I mostly slept today."}
+        assert fix == {"said": None, "better": "I mostly slept today.", "why": "", "aloud": "I mostly slept today.", "instead_of": ""}
         await browser.until(type="audio_end", after=await browser.until(type="fix"))
         assert sarvam.speech[-1].startswith("You could say: I mostly slept today.")
 

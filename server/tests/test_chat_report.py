@@ -70,6 +70,7 @@ async def test_the_best_moment_is_only_something_that_happened():
     assert (await of(answer(fix=WENT, used_fix=True), answer(2, fix=GOOD_AT, self_fixed=True))).best == Best(
         kind="self_fixed", said="good in maths", better="good at maths"
     )
+    assert (await of(answer(fix=WENT, chose_fix=True))).best == Best(kind="chose_fix", said="I have went", better="I went")
     calmer = answer(delivery=delivery(long_pauses=4), second=delivery(long_pauses=1))
     assert (await of(calmer)).best == Best(kind="fewer_pauses", first=4, second=1)
     assert (await of(answer(second=delivery(long_pauses=0)))).best is None  # One pause less is not news.

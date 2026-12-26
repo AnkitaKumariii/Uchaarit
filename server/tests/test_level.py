@@ -24,7 +24,10 @@ async def test_a_beginner_gets_easy_words_and_a_choice():
         asked = await browser.until(after=await answer(browser), type="coach", text=f"Let's fix one thing. {CHOICE}")
         assert sarvam.voice_options["pace"] == SPEEDS["slow"][0]
         await answer(browser, asked)
-        await browser.until(after=asked, type="coach", text=REPLY)
+        after = await browser.until(after=asked, type="coach", text=REPLY)
+        await browser.until(after=after, type="state", state="listening")
+        await browser.socket.send("end")
+        assert browser.log[await browser.until(type="report")]["report"]["best"]["kind"] == "chose_fix"
         assert "They are a beginner" in rules(sarvam) and "{ask}" not in rules(sarvam)
 
 
@@ -63,6 +66,11 @@ async def test_only_advanced_learners_get_a_more_natural_way(level):
     async with conversation(["I took a decision to stay at home."], level=level) as (browser, _):
         fix = browser.log[await browser.until(after=await answer(browser), type="fix")]["fix"]
         assert (fix and fix["better"]) == ("I decided to stay home." if level == "advanced" else None)
+        await browser.until(after=await browser.until(type="answer"), type="state", state="listening")
+        await browser.socket.send("end")
+        natural = browser.log[await browser.until(type="report")]["report"]["natural"]
+        better = {"said": "I took a decision to stay at home", "better": "I decided to stay home."}
+        assert natural == ([better] if level == "advanced" else [])
 
 
 async def test_a_longer_answer_is_not_polished():

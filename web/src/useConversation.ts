@@ -16,8 +16,8 @@ export type Options = { phrase?: Phrase; goal?: Goal; role?: Role; listener?: Li
 export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'reporting'
 
 // said is null when nothing was wrong, and better is a fuller way to say the whole answer.
-// aloud is the better words in their sentence.
-export type Fix = { said: string | null; better: string; why: string; aloud: string }
+// aloud is the better words in their sentence. instead_of is their correct answer, if better is only more natural.
+export type Fix = { said: string | null; better: string; why: string; aloud: string; instead_of: string }
 
 export type Delivery = {
   words: number

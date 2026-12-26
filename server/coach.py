@@ -730,7 +730,7 @@ class Coach:
         natural, same = await self.chances_natural(question, answer, text)
         note("FIX", f'more natural: "{text}", chance it is: {natural:.2f}, chance it means the same: {same:.2f}')
         sure = natural >= self._settings.sure_of_natural and same >= self._settings.sure_it_means_the_same
-        return Fix(None, text, chance=natural) if sure else None
+        return Fix(None, text, chance=natural, instead_of=tidy(answer)) if sure else None
 
     async def natural_way(self, question: str, answer: str) -> str:
         return standard(await self._think(_NATURAL_PROMPT, _asked(question, answer), max_tokens=80))

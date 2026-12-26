@@ -106,7 +106,7 @@ class Speech(BaseModel):
 class Best(BaseModel):
     """The best thing that really happened. The numbers are long pauses in the two takes."""
 
-    kind: Literal["self_fixed", "used_fix", "recalled", "fewer_pauses"]
+    kind: Literal["self_fixed", "used_fix", "chose_fix", "recalled", "fewer_pauses"]
     said: Text = ""
     better: Text = ""
     first: Count = 0
@@ -121,6 +121,13 @@ class Mistake(BaseModel):
     topic: Topic = OTHER
     mentioned: bool  # Did the coach talk about it in the chat?
     fixed: bool  # Did they say it the better way before the chat ended?
+
+
+class Natural(BaseModel):
+    """A correct sentence, and a more natural way to say it. Only advanced learners get these."""
+
+    said: Text
+    better: Text
 
 
 class Stronger(BaseModel):
@@ -177,6 +184,7 @@ class Report(BaseModel):
     speech: Speech | None
     best: Best | None
     mistakes: Annotated[list[Mistake], Field(max_length=MOST_MISTAKES)]
+    natural: Annotated[list[Natural], Field(max_length=20)] = []
     stronger: Stronger | None = None
     advice: Annotated[list[Advice], Field(max_length=20)] = []
     recalled: Text = ""  # The phrase from an earlier chat that they got right.
@@ -201,6 +209,7 @@ async def write(coach: Coach, answers: list[Answer], mode: str, role: str = "", 
         speech=add_up(answers),
         best=best_of(answers, recalled),
         mistakes=mistakes_in(answers),
+        natural=natural_in(answers),
         advice=[Advice(question=asked_in(a.question)[:2000], advice=a.advice[:500]) for a in answers if a.advice][:20],
         recalled=recalled,
     )
@@ -234,7 +243,7 @@ def add_up(answers: list[Answer]) -> Speech | None:
 
 def best_of(answers: list[Answer], recalled: str) -> Best | None:
     """Putting your own mistake right teaches the most, so it comes first. None if nothing stood out."""
-    for kind in ("self_fixed", "used_fix"):
+    for kind in ("self_fixed", "used_fix", "chose_fix"):
         for a in reversed(answers):
             if getattr(a, kind) and a.fix and a.fix.said:
                 return Best(kind=kind, said=a.fix.said, better=a.fix.better)
@@ -264,6 +273,12 @@ def mistakes_in(answers: list[Answer]) -> list[Mistake]:
                 fixed=right or bool(before and before.fixed),
             )
     return sorted(found.values(), key=lambda m: m.mentioned)[:MOST_MISTAKES]
+
+
+def natural_in(answers: list[Answer]) -> list[Natural]:
+    """Each better way once."""
+    found = {plain(a.fix.better): a.fix for a in answers if a.fix and a.fix.instead_of}
+    return [Natural(said=fix.instead_of, better=fix.better) for fix in found.values()][:20]
 
 
 def _same(fix: Fix, other: Fix | None) -> bool:

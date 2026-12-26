@@ -99,9 +99,9 @@ async def test_without_the_database_people_can_still_talk():
 async def test_progress_follows_them_to_another_device(accounts):
     async with page(accounts) as laptop, page(accounts) as phone:
         visitor = (await laptop.get("/account")).json()
-        assert visitor == {"registration": {"client_id": "client-id", "free_chats": 3, "chats_a_day": 3}, "account": None}
+        assert visitor == {"registration": {"client_id": "client-id", "free_chats": 3, "free_challenges": 3, "chats_a_day": 3, "challenges_a_day": 3}, "account": None}
 
-        assert await sign_in(laptop) == {"name": "Asha", "email": "asha@example.com", "chats_left": 3, "progress": None}
+        assert await sign_in(laptop) == {"name": "Asha", "email": "asha@example.com", "chats_left": 3, "challenges_left": 3, "progress": None}
         assert (await laptop.put("/account/progress", json=PROGRESS)).status_code == 204
         assert (await sign_in(phone))["progress"] == PROGRESS
         assert (await sign_in(page(accounts), "Ravi"))["progress"] is None
@@ -223,10 +223,23 @@ async def test_chats_are_counted_for_each_day(accounts):
     for left in (2, 1, 0, 0):
         await accounts.count_chat("id")
         assert (await accounts.find(token)).chats_left == left
+    assert (await accounts.find(token)).challenges_left == 3  # They have a count of their own.
+    await accounts.count_challenge("id")
+    assert (await accounts.find(token)).challenges_left == 2
     day = SATURDAY
     assert (await accounts.find(token)).chats_left == 3
     await accounts.count_chat("id")
-    assert (await accounts.find(token)).chats_left == 2
+    account = await accounts.find(token)
+    assert (account.chats_left, account.challenges_left) == (2, 3)
+
+
+@needs_database
+async def test_an_older_table_gets_the_new_count(accounts):
+    await accounts._run("alter table accounts drop column challenges")
+    newer = Accounts(DATABASE)
+    token = await newer.sign_in("id", "Asha", "asha@example.com")
+    assert (await newer.find(token)).challenges_left == 3
+    await newer._pool.close()
 
 
 @needs_database

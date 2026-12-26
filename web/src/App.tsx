@@ -3,7 +3,7 @@ import { useAccount } from './account'
 import { Helping } from './Briefing'
 import { Challenge } from './Challenge'
 import type { Topic } from './topics'
-import { countFreeChat } from './freeChats'
+import { countFreeChallenge, countFreeChat } from './freeChats'
 import { LastAnswer, type TakeName } from './LastAnswer'
 import { myLanguage, nameOf, rememberLanguage } from './languages'
 import { OwnLanguage } from './OwnLanguage'
@@ -38,6 +38,9 @@ export default function App() {
   const visitor = people.registration !== null && !people.account
   const onFirstAnswer = useCallback(() => {
     if (visitor) countFreeChat()
+  }, [visitor])
+  const onFirstTalk = useCallback(() => {
+    if (visitor) countFreeChallenge()
   }, [visitor])
   const talk = useConversation(onFirstAnswer)
   const { setDeaf } = talk
@@ -97,7 +100,7 @@ export default function App() {
       return (
         <Challenge
           today={challenge.topic}
-          onFirstTalk={onFirstAnswer}
+          onFirstTalk={onFirstTalk}
           onLeave={() => setChallenge(null)}
           afterReport={(result) => afterReport(result, () => setChallenge(null))}
         />
