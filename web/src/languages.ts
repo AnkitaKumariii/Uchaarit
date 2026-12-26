@@ -12,6 +12,18 @@ export const LANGUAGES = [
   { code: 'te-IN', name: 'Telugu', own: 'తెలుగు' },
 ]
 
+const REMEMBERED = 'own-language'
+
+/** Their language, once they have picked it anywhere in the app. Empty until then. */
+export function myLanguage(): string {
+  const saved = localStorage.getItem(REMEMBERED)
+  return LANGUAGES.some((language) => language.code === saved) ? saved! : ''
+}
+
+export function rememberLanguage(code: string) {
+  localStorage.setItem(REMEMBERED, code)
+}
+
 export function nameOf(code: string): string {
   return LANGUAGES.find((language) => language.code === code)?.name ?? 'your language'
 }

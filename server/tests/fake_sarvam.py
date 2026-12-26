@@ -40,6 +40,7 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.topic = TOPIC
     app.state.reason = "Yesterday is finished, so it needs the simple past."
     app.state.reason_is_true = True
+    app.state.explanation = "कल बीत चुका है, इसलिए simple past आएगा।"
     app.state.switches = []  # Each language the app asked to listen in, and the mode.
     app.state.translate = lambda text: "Due to ill health I was unable to attend."
     app.state.translations = []
@@ -128,6 +129,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         asked = body["messages"][-1]["content"]
         if body["messages"][0]["content"].startswith("You explain corrections"):
             content = '1 | past | Yesterday is finished, so we say "I went".'
+        elif body["messages"][0]["content"].startswith("You get a note from an English teacher"):
+            content = app.state.explanation
         elif body["messages"][0]["content"].startswith("You are an English teacher"):
             content = app.state.reason
         elif "how a confident speaker would give the same answer" in body["messages"][0]["content"]:

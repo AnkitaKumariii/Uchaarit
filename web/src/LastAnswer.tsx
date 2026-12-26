@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { LanguageSelect } from './LanguageSelect'
+import { nameOf } from './languages'
 import type { Answer, Delivery, Take } from './useConversation'
 
 const NAMES = ['Before', 'After'] as const
@@ -11,14 +13,16 @@ type Props = {
   canAct: boolean // Not while the learner is talking or the coach is thinking.
   canPlay: boolean
   playBoth: boolean // One after the other, without a tap.
+  language: string // Theirs. Empty until they pick one.
+  onExplain: (language: string) => void
   onAgain: () => void
   onPlaying: (take: TakeName | null) => void
   onHeardBoth: () => void // Or there was nothing to play. The coach is waiting for this.
 }
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
-export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, onAgain, onPlaying, onHeardBoth }: Props) {
-  const { fix, first, second, fixed, recalled, selfFixed, advice } = answer
+export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, language, onExplain, onAgain, onPlaying, onHeardBoth }: Props) {
+  const { explained, fix, first, second, fixed, recalled, selfFixed, advice } = answer
   if (fixing || (fix === undefined && !advice && !second && !recalled)) return null
 
   return (
@@ -42,6 +46,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, o
       ) : (
         fix === null && !recalled && <p>Nothing to fix there.</p>
       )}
+      {(fix || advice) && <Explain explained={explained} mine={language} onExplain={onExplain} />}
       {second && (
         <Takes
           key={`${second.audio} ${playBoth}`}
@@ -59,6 +64,35 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, o
         </button>
       )}
     </section>
+  )
+}
+
+type ExplainProps = { explained: Answer['explained']; mine: string; onExplain: (language: string) => void }
+
+/** The fix or the advice, explained in their language. */
+function Explain({ explained, mine, onExplain }: ExplainProps) {
+  if (explained?.text)
+    return (
+      <div className="explained" role="status">
+        <p lang={explained.language}>{explained.text}</p>
+        <LanguageSelect label="Explain it in another language" value={explained.language} onChoose={onExplain} />
+      </div>
+    )
+  if (explained?.text === null)
+    return (
+      <p className="small" role="status">
+        Explaining in {nameOf(explained.language)}
+      </p>
+    )
+  return (
+    <div className="explain">
+      {explained && <p className="small">That did not work.</p>}
+      {mine ? (
+        <button onClick={() => onExplain(mine)}>Explain in {nameOf(mine)}</button>
+      ) : (
+        <LanguageSelect label="Explain in my language" placeholder="Explain in my language" onChoose={onExplain} />
+      )}
+    </div>
   )
 }
 
