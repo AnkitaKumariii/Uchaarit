@@ -21,7 +21,7 @@ UPDATES = (
     "Yesterday I checked last month's bills. Today I'll send the report. I need one missing receipt before I can finish.",
     "I wrote the first half of the training guide yesterday. Today I'll write the rest. I could use someone to read it.",
     "Yesterday I fixed the problem with the login page. Today I'm starting on the payment page. I'm not stuck on anything.",
-    "I booked the hall for the event yesterday. Today I'll call the food people. I still don't know how many guests are coming.",
+    "I booked the hall for the event yesterday. Today I'll call the caterer. I still don't know how many guests are coming.",
     "Yesterday I made the slides for Friday's meeting. Today I'll practise them. I'm waiting for the sales numbers.",
     "I packed half of the orders yesterday. Today I'll finish the rest. We are running out of boxes, so I need help with that.",
 )
@@ -34,10 +34,10 @@ YOUR_TURN = (
 GOT_IT = ("Got it.", "Okay, thanks.", "Right, that helps.", "Good to know.", "Understood.")
 HARD_QUESTIONS = (
     "We may need that a day earlier. What could you do?",
-    "Say it isn't ready in time. Who would you tell, and what would you say?",
+    "Imagine it isn't ready in time. Who would you tell, and what would you say?",
     "Which part of it worries you the most?",
     "How will we know that it is really finished?",
-    "What could someone else on the team do for you?",
+    "How could the rest of the team help you?",
     "If you could finish only one thing today, which would it be, and why?",
     "What will you do if it takes longer than you think?",
     "What did you learn from it that the rest of us should know?",
@@ -73,11 +73,11 @@ DISCUSSION_TOPICS = (
     "Group projects teach more than exams do.",
     "Social media does students more harm than good.",
     "A job you love is worth a lower salary.",
-    "Online classes can take the place of classroom teaching.",
-    "Offices should close for one more day every week.",
+    "Online classes can replace classroom teaching.",
+    "Everyone should work only four days a week.",
     "Every student should have a part-time job.",
     "Big cities are the best place to start a career.",
-    "Exams should let students use their books.",
+    "Students should be allowed to use their books in exams.",
     "People should change jobs every few years.",
     "Learning from mistakes is better than learning from advice.",
     "Artificial intelligence will help beginners more than it hurts them.",
@@ -91,8 +91,8 @@ DISCUSSION_TOPICS = (
     "It is better to know a little about many things than a lot about one.",
     "Homework should have no place in schools.",
     "Meetings at work are mostly a waste of time.",
-    "Friends should not work in the same team.",
-    "Everyone should learn how to manage money in school.",
+    "Friends should not work on the same team.",
+    "Schools should teach everyone how to manage money.",
     "Competition brings out the best in people.",
     "Internships should always be paid.",
     "Plastic bags should not be sold at all.",
@@ -126,6 +126,6 @@ MANAGER_HELLOS = (
     "Hello, I'm Neha. Give me the short version first. What did you work on?",
 )
 UNDERSTOOD = "Let me check that I understood."
-WHAT_IS_WRONG = "What did I get wrong, or leave out?"
+WHAT_IS_WRONG = "What did I get wrong or leave out?"
 THIRTY_SECONDS = "Last thing. We have thirty seconds. Tell me the whole project again, from the start, in three or four sentences."
 PROJECT_OVER = "Thank you. Now I can tell someone else about your project."

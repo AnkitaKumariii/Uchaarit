@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { LanguageSelect } from './LanguageSelect'
+import { Correction } from './Correction'
 import { nameOf } from './languages'
 import type { Answer, Delivery, Doubt, InMyLanguage, Take } from './useConversation'
 
@@ -36,7 +37,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
     <section className="last" aria-label="Your last answer">
       <div className="what">
         <p className="small">Your last answer</p>
-        {recalled && <p className="recalled">You got last time's phrase right.</p>}
+        {recalled && <p className="recalled">You remembered the phrase from last time.</p>}
         {advice && (
           <div>
             <p className="fix">Make the answer stronger</p>
@@ -46,10 +47,16 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
         {fix ? (
           <div>
             <p className="fix">
-              {fix.said ? <s>{fix.said}</s> : fix.guess ? 'I think you mean:' : 'You could say:'} <mark>{fix.better}</mark>
+              {fix.said ? (
+                <Correction said={fix.said} better={fix.better} aloud={fix.aloud} />
+              ) : (
+                <>
+                  {fix.guess ? 'I think you mean:' : 'You could say:'} <mark>{fix.better}</mark>
+                </>
+              )}
             </p>
             <p className="small">
-              {second && fixed ? 'You said it the better way this time.' : selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}
+              {second && fixed ? 'You got it right this time.' : selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}
             </p>
           </div>
         ) : (

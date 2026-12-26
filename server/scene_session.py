@@ -91,14 +91,14 @@ class SceneSession(Session):
                 yield Line(COACH, await self._last_word(history, answer), is_last=True)
 
     async def _last_word(self, history: list[dict], last: Answer) -> str:
-        """What went best, and the one thing to say better."""
+        """What went best, and the one thing to improve."""
         best = await self._coach.line(WHAT_WENT_WELL.format(setting=self._scene.setting), transcript(history), COACH.name)
         answers = self._answers if last in self._answers else [*self._answers, last]
         fixes = [fix for answer in answers for fix in answer.mistakes]
         if not fixes:
             return best or "You kept going, and that is what counts."
         fix = max(fixes, key=lambda fix: fix.chance)
-        better = f"One thing to say better. You said: {fix.said}. Try: {fix.better}."
+        better = f"Here is one thing to improve. You said: {fix.sentence_before}. Try: {fix.sentence}."
         return f"{best} {better}".strip()
 
     async def _say_lines(

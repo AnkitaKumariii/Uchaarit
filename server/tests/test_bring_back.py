@@ -7,7 +7,7 @@ from server.tests.test_conversation import DECK, EVERYDAY, conversation
 
 PHRASE = json.dumps({"said": "I have went", "better": "I went", "aloud": "I went home"})
 WELCOME = f"{DECK.deal(WELCOMES).format(phrase='I went home')} Where did you go last weekend?"
-PRAISE = "Well done, you got last time's phrase right."
+PRAISE = "Well done, you remembered the phrase from last time."
 
 
 async def test_the_coach_opens_with_it_and_notices_when_they_get_it_right():
@@ -50,6 +50,6 @@ def test_only_a_short_phrase_is_read():
     for wrong in ("", "[]", "3", "{}", '{"said": 1, "better": "a", "aloud": "b"}', '{"said": "", "better": "a", "aloud": "a"}'):
         assert read_phrase(wrong) is None
     assert read_phrase(json.dumps({"said": "a", "better": "b", "aloud": "too long to say " * 9})).welcome("Why?") == (
-        "Welcome back. Last time we practised: b. Why?"
+        "Welcome back. Let's practise something from last time. Why?"
     )
     assert read_phrase(json.dumps({"said": "a", "better": "b" * 101, "aloud": ""})) is None

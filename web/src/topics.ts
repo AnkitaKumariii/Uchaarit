@@ -19,7 +19,7 @@ export type Part = 'point' | 'reason' | 'example' | 'ending'
 
 export const PARTS: { part: Part; name: string; tip: string }[] = [
   { part: 'point', name: 'A clear point', tip: 'Say what you think in your first sentence.' },
-  { part: 'reason', name: 'A reason', tip: 'Say why, with "because".' },
+  { part: 'reason', name: 'A reason', tip: 'Use "because" to say why.' },
   { part: 'example', name: 'An example', tip: 'Give one real example.' },
   { part: 'ending', name: 'An ending', tip: 'Finish with "So that is why..."' },
 ]
@@ -74,5 +74,5 @@ export async function findTopic(choice: Choice, besides = ''): Promise<Topic> {
   }).catch(() => null)
   if (answer?.ok) return answer.json()
   const detail = answer?.status === 422 ? (await answer.json()).detail : null
-  throw new Error(typeof detail === 'string' ? detail : 'No topic came. Please try again.')
+  throw new Error(typeof detail === 'string' ? detail : 'We could not find a topic. Please try again.')
 }

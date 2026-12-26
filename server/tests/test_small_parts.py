@@ -343,3 +343,11 @@ def test_an_answer_that_is_surely_right_is_left_alone():
 
 def test_corrections_go_on_when_that_question_fails():
     assert found(Judge("I went home", mistake=None), "I goed home") == (["I went home"], False)
+
+
+def test_a_correction_is_said_in_its_sentence():
+    fix = Fix("on good thing", "on the good things", aloud="I focus on the good things in life")
+    assert (fix.sentence_before, fix.sentence) == ("I focus on good thing in life", "I focus on the good things in life")
+    for aloud in ("", "I focus on the good things " + "every day " * 6):  # Not known, or too long to say.
+        fix = Fix("on good thing", "on the good things", aloud=aloud)
+        assert (fix.sentence_before, fix.sentence) == ("on good thing", "on the good things")

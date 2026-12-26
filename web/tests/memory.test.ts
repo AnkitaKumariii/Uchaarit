@@ -186,6 +186,14 @@ test('a more natural way comes back too, but not a fuller answer or a long one',
   assert.deepEqual(progress().phrases.map((p) => [p.said, p.better]), [[natural.instead_of, natural.better]])
 })
 
+test('a few words that make no sense alone are not kept, and older ones are not shown', () => {
+  const piece = { said: 'on good thing', better: 'on the good things', aloud: 'on the good things' }
+  remember(piece, 'everyday')
+  assert.deepEqual(progress().phrases, [])
+  kept.set('uchaarit-memory', JSON.stringify({ phrases: [{ ...piece, mode: 'everyday', due: 0, recalled: 0 }, phrase], streak: 1, lastDay: today() }))
+  assert.equal(due()?.better, 'he goes')
+})
+
 test('the week shows the days they talked, a covered day and today', () => {
   answered()
   daysLater(2)

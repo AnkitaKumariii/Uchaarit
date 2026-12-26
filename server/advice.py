@@ -49,7 +49,7 @@ ADVICE = {
             "answer has a real event or action, such as last year I taught my cousin, or I stayed late to finish it",
             "answer only has general statements about what the speaker is like",
         ),
-        "One real example would make me believe that. Tell me about a time that shows it.",
+        "A real example would help me believe that. Tell me about a time that shows it.",
         "Give one real example that shows it.",
         "Good, that example makes it real.",
     ),
