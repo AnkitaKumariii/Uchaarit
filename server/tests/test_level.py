@@ -25,19 +25,19 @@ async def test_a_beginner_gets_easy_words_and_a_choice():
         assert sarvam.voice_options["pace"] == SPEEDS["slow"][0]
         await answer(browser, asked)
         await browser.until(after=asked, type="coach", text=REPLY)
-        assert LEVELS["beginner"].talk in rules(sarvam)
+        assert "They are a beginner" in rules(sarvam) and "{ask}" not in rules(sarvam)
 
 
 async def test_changing_both_during_the_chat():
     async with conversation(["I went home.", "I went out."]) as (browser, sarvam):
         done = await browser.until(after=await answer(browser), type="coach", text=REPLY)
-        assert not any(level.talk in rules(sarvam) for level in LEVELS.values() if level.talk)
+        assert "a beginner" not in rules(sarvam) and "speak English well" not in rules(sarvam)
         assert sarvam.voice_options["pace"] == SPEEDS["normal"][0]
         for command in ("level:advanced", "speed:fast", "level:expert", "speed:9"):  # The last two change nothing.
             await browser.socket.send(command)
         await answer(browser, done)
         await browser.until(after=await browser.until(type="answer", number=2), type="coach", text=REPLY)
-        assert LEVELS["advanced"].talk in rules(sarvam)
+        assert LEVELS["advanced"].rules(1) in rules(sarvam)
         assert sarvam.voice_options["pace"] == SPEEDS["fast"][0]
 
 

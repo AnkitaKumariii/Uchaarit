@@ -141,8 +141,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             content = "2"
         elif body["messages"][0]["content"].startswith("You are a calm, fair interviewer"):
             content = "I see. What was that like?"
-        elif body["messages"][0]["content"].startswith("You coach someone who already speaks"):
-            content = "I decided to stay home." if "took a decision" in asked else "SAME"
+        elif body["messages"][0]["content"].startswith("Someone who already speaks English well"):
+            content = "I decided to stay home." if "took a decision" in asked else asked.split("\nAnswer: ")[1]
         elif "Translation: " in asked:
             content = "I was sick, so I could not go."
         elif "They said: " in asked and "\nBetter: " in asked:

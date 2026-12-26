@@ -187,10 +187,13 @@ async def main(only: str) -> None:
     async def talking_to_levels() -> str:
         """Read the replies too. Only the length of a beginner's sentences is checked."""
         results = []
-        for asked, answer in ANSWERS_TO_LEVELS:  # One answer at a time, to stay under Sarvam's limit.
+        for turn, (asked, answer) in enumerate(ANSWERS_TO_LEVELS):  # One answer at a time, to stay under Sarvam's limit.
             async def reply(name: str) -> str:
                 one = Coach(client, settings, "everyday")
                 one.level = ENGLISH[name]
+                for _ in range(turn):  # Each answer gets the next kind of question.
+                    one.remember("user", "Hello.")
+                    one.remember("assistant", "Hello.")
                 one.remember("assistant", asked)
                 return "".join([piece async for piece in one.reply(answer)])
 
@@ -200,11 +203,18 @@ async def main(only: str) -> None:
         return score(results)
 
     async def sounding_natural() -> str:
-        advanced = Coach(client, settings, "everyday")
-        advanced.level = ENGLISH["advanced"]
-        cases = [(answer, True) for answer in STIFF] + [(answer, False) for answer in NATURAL]
-        found = await asyncio.gather(*(advanced._more_natural("What have you been doing lately?", answer) for answer, _ in cases))
-        return score([(bool(fix) == wanted, answer, fix.better if fix else "left alone") for (answer, wanted), fix in zip(cases, found)])
+        asked = "What have you been doing lately?"
+
+        async def rated(answer: str) -> tuple[bool, str]:
+            better = await coach.natural_way(asked, answer)
+            if plain(better) == plain(answer):
+                return False, "left alone"
+            natural, same = await coach.chances_natural(asked, answer, better)
+            shown = natural >= settings.sure_of_natural and same >= settings.sure_of_same_facts
+            return shown, f"{better} (more natural: {natural:.2f}, same meaning: {same:.2f})"
+
+        found = await asyncio.gather(*map(rated, STIFF + NATURAL))
+        return score([(shown == (answer in STIFF), answer, said) for answer, (shown, said) in zip(STIFF + NATURAL, found)])
 
     async def speeds() -> str:
         async def text():

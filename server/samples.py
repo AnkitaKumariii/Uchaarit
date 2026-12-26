@@ -374,11 +374,13 @@ ANSWERS_TO_LEVELS = [
 # Correct answers, for advanced learners. The first list sounds stiff or translated, and the second is natural.
 STIFF = [
     "I took a decision to stay at home for the weekend.",
-    "My work is having a very very big importance for me.",
-    "I did a party with my friends for celebrating my new job.",
-    "It is giving me happiness when I cook food for my family.",
-    "The reason for my tiredness is that I slept at a late hour.",
-    "I made the finishing of my project before the final date.",
+    "The reason for my tiredness is that I slept late.",
+    "I have a great liking for spicy food.",
+    "It gives me happiness when I cook for my family.",
+    "I completed the reading of a book yesterday.",
+    "I am not in possession of a car at present.",
+    "We had a conversation regarding our future plans.",
+    "I was unable to attend the class due to illness.",
 ]
 NATURAL = [
     "I've been looking for a new job since March.",

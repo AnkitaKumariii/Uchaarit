@@ -20,6 +20,7 @@ from .fixes import (
     Fix,
     changes,
     contains,
+    plain,
     said_better,
     since_to_for,
     spelled_out,
@@ -218,16 +219,24 @@ Sentence: SAME
 """.strip()
 
 _NATURAL_PROMPT = """
-You coach someone who already speaks English well. You get a question and their spoken answer, which has no
-mistakes. If a fluent speaker would clearly put it another way, write that way.
+Someone who already speaks English well wants to sound more natural. You get a question and their spoken answer.
+Write the answer as a fluent speaker would most likely say it in a conversation.
 
-- Change only what sounds stiff, plain or translated, such as "I took a decision to" or "very very big".
+- Change the words that sound stiff, heavy or translated, and leave the rest as it is.
 - Keep every fact and feeling, and add none. Keep who did what.
-- One spoken sentence, no longer than theirs by more than 3 words. Standard English that people anywhere would
-  understand, with no slang.
-- Reply SAME if their answer already sounds natural. Many do.
+- One spoken sentence, about as long as theirs or shorter. Standard English that people anywhere would understand,
+  with no slang.
+- If a fluent speaker would say it just as they did, repeat their answer exactly.
 
-Reply with the sentence alone, or SAME.
+Reply with the sentence alone.
+
+Examples:
+Answer: I am in the habit of waking up at an early hour
+Sentence: I usually wake up early.
+Answer: we had a discussion regarding the plan for the trip
+Sentence: We talked about the plan for the trip.
+Answer: we ended up staying in because it was raining
+Sentence: We ended up staying in because it was raining.
 """.strip()
 
 # For Prism: the question, when it is yes, and when it is no.
@@ -378,7 +387,7 @@ class Coach:
         if not asked_already and not await self.makes_sense(answer):
             yield f"{I_HEARD}{without_fillers(answer).rstrip(' .?!')}. What do you mean by that?"
             return
-        system = join_lines(self._system, self.level.talk)
+        system = join_lines(self._system, self.level.rules(len(self._history) // 2))
         if self._interview:
             if self._interview.must_wait(self._history):
                 yield f"{WAIT} "
@@ -644,13 +653,16 @@ class Coach:
         """Only for an answer that is short enough to say again."""
         if not self._settings.short_answer < len(tidy(answer).split()) <= LONGEST_SPOKEN or answer.rstrip().endswith("?"):
             return None
-        text = standard(await self._think(_NATURAL_PROMPT, _asked(question, answer), max_tokens=80))
-        if text.upper().startswith("SAME") or tidy(text).lower() == tidy(answer).lower():
+        text = await self.natural_way(question, answer)
+        if plain(text) == plain(answer):
             return None
         natural, same = await self.chances_natural(question, answer, text)
         note("FIX", f'more natural: "{text}", chance it is: {natural:.2f}, chance it means the same: {same:.2f}')
         sure = natural >= self._settings.sure_of_natural and same >= self._settings.sure_of_same_facts
         return Fix(None, text, chance=natural) if sure else None
+
+    async def natural_way(self, question: str, answer: str) -> str:
+        return standard(await self._think(_NATURAL_PROMPT, _asked(question, answer), max_tokens=80))
 
     async def chances_natural(self, question: str, answer: str, better: str) -> tuple[float, float]:
         state = {"question": question, "answer": without_fillers(answer), "better": better}
