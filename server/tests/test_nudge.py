@@ -14,6 +14,7 @@ FIX = Fix("I have went", "I went", aloud="Yesterday I went to college")
 SAID = "Yesterday I have went to college."
 NUDGE = Nudge(FIX, SAID, 1)
 CHOICE = "Which one sounds right? First: I went. Or second: I have went."
+WHY = "Yesterday is finished, so it needs the simple past."
 REPLY = "That sounds fun. What did you do there?"
 
 
@@ -58,6 +59,28 @@ async def test_a_wrong_try_gets_a_choice_and_then_the_answer():
         await answer(browser, choice)
         await browser.until(after=choice, type="nudged", number=1, right=False)
         await browser.until(after=choice, type="coach", text=REPLY)
+        assert sarvam.speech[-1] == f"The better way is: Yesterday I went to college. {WHY} {REPLY}"
+
+
+async def test_picking_the_right_one_also_gets_the_reason():
+    async with conversation([SAID, "I have gone.", "The first one."], ASKING) as (browser, sarvam):
+        asked = await browser.until(after=await answer(browser), type="coach", text=NUDGE.words)
+        assert browser.log[await browser.until(type="fix")]["fix"]["why"] == WHY
+        await answer(browser, asked)
+        choice = await browser.until(after=asked, type="coach", text=CHOICE)
+        await answer(browser, choice)
+        await browser.until(after=choice, type="coach", text=REPLY)
+        assert sarvam.speech[-1] == f"Yes, that's right: I went. {WHY} {REPLY}"
+
+
+async def test_a_reason_that_may_be_false_is_not_said_or_shown():
+    async with conversation([SAID], ASKING) as (browser, sarvam):
+        sarvam.reason_is_true = False
+        asked = await browser.until(after=await answer(browser), type="coach", text=NUDGE.words)
+        assert browser.log[await browser.until(type="fix")]["fix"]["why"] == ""
+        await browser.until(after=asked, type="state", state="listening")
+        await browser.socket.send("skip")
+        await browser.until(after=asked, type="coach", text=REPLY)
         assert sarvam.speech[-1] == f"The better way is: Yesterday I went to college. {REPLY}"
 
 

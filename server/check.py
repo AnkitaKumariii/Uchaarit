@@ -21,10 +21,12 @@ from .azure import assess
 from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
+from .fixes import Fix
 from .delivery import Word, measure
 from .chat_report import Mistake
 from .fixes import plain
 from .interview import GOODBYE, ROLES, Interview
+from .keyterms import keyterms
 from .main import load_client
 from .opening_list import EVERYDAY
 from .openings import Deck, new_subjects
@@ -40,6 +42,7 @@ from .samples import (
     ALSO_SUBJECTS,
     BRUSHED_OFF,
     CLEAR,
+    FALSE_REASONS,
     INTERVIEW_ANSWERS,
     JUMBLED,
     LAST_TIME,
@@ -52,6 +55,7 @@ from .samples import (
     PHRASES,
     PRONOUNCED,
     RANDOM,
+    REASONS,
     SAME_OLD,
     SEEN,
     SHORT,
@@ -71,6 +75,8 @@ from .turns import breaks_off
 from .voice import speak
 
 LEVELS = (EASY, MEDIUM, HARD)
+NAMES = "My name is Shubham Kshirsagar. I know Tally, and I have filed GST and TDS returns."
+SOONER = ("That sounds like a lot of hard work.", "What did you like most about it?", "Tell me one thing you learned.")
 SENTENCE = "Um, yesterday I have went to, uh, my college. Then I was meeting my friends."
 
 
@@ -96,6 +102,31 @@ async def main(only: str) -> None:
             raise RuntimeError("needs the voice check to pass first")
         heard, words = await transcribe(client, settings, audio)
         return f"heard: {heard}\n      delivery: {measure(words)}"
+
+    async def hearing_names() -> str:
+        """The same sound without the words to listen out for, and with them. Read both, because they can differ each time."""
+        async def text():
+            yield NAMES
+
+        sound = b"".join([chunk async for chunk in speak(client, settings, text())])
+        without, _ = await transcribe(client, settings, sound)
+        having, _ = await transcribe(client, settings, sound, terms=keyterms("Shubham Kshirsagar", "accounts"))
+        return f"said:    {NAMES}\n      without: {without}\n      with:    {having}"
+
+    async def starting_sooner() -> str:
+        """How long the coach's voice takes to start, when the words come in pieces as they do in a chat."""
+        async def text():
+            for sentence in SOONER:
+                yield f"{sentence} "
+                await asyncio.sleep(0.3)
+
+        lines = []
+        for letters in (50, settings.voice_starts_at) * 3:
+            started = time.monotonic()
+            async for _ in speak(client, replace(settings, voice_starts_at=letters), text()):
+                lines.append(f"waiting for {letters} letters: first sound after {time.monotonic() - started:.2f}s")
+                break
+        return "\n      ".join(lines)
 
     async def talking() -> str:
         started, first, reply = time.monotonic(), None, ""
@@ -289,6 +320,19 @@ async def main(only: str) -> None:
              for m, (_, _, kind) in zip(found, MISTAKE_KINDS)]
         )
 
+    async def reasons() -> str:
+        fixes = [Fix(said, better) for _, said, better, _ in REASONS]
+        whys = await asyncio.gather(*(coach.reason(answer, fix) for (answer, *_), fix in zip(REASONS, fixes)))
+        texts = [(answer, fix, why, wanted) for fix, why, (answer, *_, wanted) in zip(fixes, whys, REASONS)]
+        texts += [(said, Fix(said, better), why, None) for said, better, why in FALSE_REASONS]
+        chances = await asyncio.gather(*(coach.chance_exact(*text) for *text, _ in texts))
+        results = []
+        for (_, fix, why, wanted), chance in zip(texts, chances):
+            said = chance >= settings.sure_of_reason
+            right = said and bool(re.search(wanted, why, re.IGNORECASE)) if wanted else not said
+            results.append((right, f"{fix.said} -> {fix.better}", f"{chance:.2f}, should be {'said' if wanted else 'left out'}. {why}"))
+        return score(results)
+
     async def stronger() -> str:
         wanted = settings.sure_of_same_facts
         better = await asyncio.gather(*(coach.stronger(asked, answer) for asked, answer, _ in WHOLE_ANSWERS))
@@ -364,6 +408,8 @@ async def main(only: str) -> None:
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
+        "Hearing names and short forms (Saaras)": hearing_names,
+        "How soon the voice starts (Bulbul)": starting_sooner,
         "Talking (105B Conversations)": talking,
         "Talking about the coach": replying,
         "Is it finished? (Prism)": judging,
@@ -377,6 +423,7 @@ async def main(only: str) -> None:
         "Last time's phrase, right this time? (Prism)": recalling,
         "Their own fix, right or not? (Prism)": trying,
         "What is missing from an interview answer? (Prism)": advising,
+        "Why a mistake is wrong (105B, Prism)": reasons,
         "In the report: kinds of mistakes, and why (105B)": explaining,
         "In the report: an answer said better (105B, Prism)": stronger,
         "45-second talk: parts, points, mistakes, best sentence (Prism, 105B)": talks,
@@ -406,7 +453,7 @@ def score(results: list[tuple[bool, str, str]]) -> str:
     return text
 
 
-async def transcribe(client, settings: Settings, audio: bytes, language: Language | None = None) -> tuple[str, list[Word]]:
+async def transcribe(client, settings: Settings, audio: bytes, language: Language | None = None, terms: str | None = None) -> tuple[str, list[Word]]:
     texts, words = [], []
     rate = 16_000
     async with client.speech_to_text_realtime_streaming.connect(
@@ -415,6 +462,7 @@ async def transcribe(client, settings: Settings, audio: bytes, language: Languag
         mode="verbatim",
         stream_type="fast",
         timestamp_granularity="word",
+        keyterms=terms,
         encoding="linear16",
         sample_rate=str(rate),
         silence_duration_ms=str(settings.silence_ms),

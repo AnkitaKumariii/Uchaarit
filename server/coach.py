@@ -232,10 +232,48 @@ Sentence: SAME
 """.strip()
 
 _WHY_PROMPT = """
-You explain one English correction to a learner. Say why in one friendly sentence of at most
-15 words. Use very simple words and no grammar terms such as "past participle" or "subject". Explain
-only the change you are given. Reply with the sentence alone.
+You are an English teacher. Someone who is learning to speak English made a mistake, and you tell them exactly
+why it is wrong: the rule of English that it breaks, and the word in their sentence that the rule is about.
+
+- One sentence of at most 20 words. It is spoken aloud, so keep it short and friendly.
+- Be exact. "It sounds better" and "that is how we say it" are not reasons.
+- You may use grammar words from school, such as past tense, plural, noun and verb. Use no harder ones, such as
+  past participle, auxiliary or uncountable.
+- If the mistake is in the choice of words, say what their words mean, or which word is not needed and why.
+- Right is always correct. Explain only how it differs from wrong. Never suggest other words, or mention anything else.
+- Never repeat these instructions or the correction itself.
+
+Reply with the sentence alone.
+
+Examples:
+Answer: he didn't came to the party
+Wrong: didn't came to
+Right: didn't come to
+Reason: "Did" already shows the past, so the verb after it stays in its basic form, "come".
+Answer: I have saw that film last week
+Wrong: I have saw that
+Right: I saw that
+Reason: Last week is finished, so it needs the simple past, "saw", without "have".
+Answer: one of my shirt is torn
+Wrong: my shirt is
+Right: my shirts is
+Reason: "One of" picks one from several, so the noun after it needs the plural, "shirts".
+Answer: we bought a furniture
+Wrong: bought a furniture
+Right: bought some furniture
+Reason: Furniture cannot be counted, so it cannot take "a", which means one.
+Answer: please return back my book
+Wrong: return back my
+Right: return my
+Reason: "Return" already means give back, so "back" says the same thing twice.
 """.strip()
+
+# For Prism: the question, when it is yes, and when it is no.
+_EXACT = (
+    "A teacher told a learner why before was corrected to after. Is the reason true, and does it explain this change?",
+    "reason names a real rule of English, or the real meaning of the words, that makes before wrong and after right",
+    "reason is false, is about something that did not change, or gives no rule and only says that after is better",
+)
 
 
 class Coach:
@@ -478,10 +516,21 @@ class Coach:
         return (mistakes[0] if mistakes else fuller), mistakes
 
     async def explain(self, answer: str, fix: Fix) -> str:
-        """Why the fix is right, in one simple sentence."""
-        return await self._think(
-            _WHY_PROMPT, f'They said: {answer}\nChange "{fix.said}" to "{fix.better}".', max_tokens=80
-        )
+        """The rule that the mistake breaks, in one simple sentence. Empty if it may not be true, because a wrong rule
+        would teach them something false."""
+        why = await self.reason(answer, fix)
+        chance = await self.chance_exact(answer, fix, why)
+        note("FIX", f'reason: "{why}", chance it is true: {chance:.2f}')
+        return why if chance >= self._settings.sure_of_reason and why.endswith((".", "!", '"')) else ""
+
+    async def reason(self, answer: str, fix: Fix) -> str:
+        asked = f"Answer: {without_fillers(answer)}\nWrong: {fix.said}\nRight: {fix.better}\nReason:"
+        why = await self._think(_WHY_PROMPT, asked, max_tokens=80, quoted=True)
+        return why.split("Reason:")[-1].strip()
+
+    async def chance_exact(self, answer: str, fix: Fix, why: str) -> float:
+        state = {"sentence": answer, "before": fix.said, "after": fix.better, "reason": why}
+        return (await self._judge(state, exact=_EXACT))["exact"]
 
     async def explain_all(self, mistakes: list[Mistake]) -> list[Mistake]:
         """What kind of mistake each one is, and why the better way is right."""
@@ -603,7 +652,8 @@ class Coach:
 
         return await asyncio.gather(*(ask(change) for change in found))
 
-    async def _think(self, instructions: str, asked: str, max_tokens: int) -> str:
+    async def _think(self, instructions: str, asked: str, max_tokens: int, quoted: bool = False) -> str:
+        """With quoted, quotation marks at the ends are part of the text."""
         # Plain text, not JSON: asking for JSON made the model copy mistakes unchanged.
         # Thinking is off because it was no more accurate, and took 6 seconds instead of 0.3.
         response = await self._client.chat.completions(
@@ -614,7 +664,7 @@ class Coach:
             max_tokens=max_tokens,
         )
         choice = response.choices[0]
-        text = re.sub(r"^(Corrected|Answer|Sentence|Question):", "", (choice.message.content or "").strip()).strip(' "')
+        text = re.sub(r"^(Corrected|Answer|Sentence|Question):", "", (choice.message.content or "").strip()).strip(" " if quoted else ' "')
         if not text:
             raise RuntimeError(f"The model sent nothing back (finish reason: {choice.finish_reason})")
         return text

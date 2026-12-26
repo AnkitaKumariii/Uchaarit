@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Answer, Delivery, Take } from './useConversation'
 
+const NAMES = ['Before', 'After'] as const
+export type TakeName = (typeof NAMES)[number]
+
 type Props = {
   answer: Answer
   fixing: boolean // They are putting the mistake right themselves, so do not show the answer.
@@ -9,11 +12,12 @@ type Props = {
   canPlay: boolean
   playBoth: boolean // One after the other, without a tap.
   onAgain: () => void
-  onPlaying: (playing: boolean) => void
+  onPlaying: (take: TakeName | null) => void
+  onHeardBoth: () => void // Or there was nothing to play. The coach is waiting for this.
 }
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
-export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, onAgain, onPlaying }: Props) {
+export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, onAgain, onPlaying, onHeardBoth }: Props) {
   const { fix, first, second, fixed, recalled, selfFixed, advice } = answer
   if (fixing || (fix === undefined && !advice && !second && !recalled)) return null
 
@@ -46,6 +50,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, o
           canPlay={canPlay}
           playBoth={playBoth}
           onPlaying={onPlaying}
+          onHeardBoth={onHeardBoth}
         />
       )}
       {!again && !advice && (
@@ -62,26 +67,32 @@ const MEASURES: [string, (d: Delivery) => number][] = [
   ['Words between pauses', (d) => d.words_between_pauses],
 ]
 
-type TakesProps = { first: Take; second: Take } & Pick<Props, 'canPlay' | 'playBoth' | 'onPlaying'>
+type TakesProps = { first: Take; second: Take } & Pick<Props, 'canPlay' | 'playBoth' | 'onPlaying' | 'onHeardBoth'>
 
-function Takes({ first, second, canPlay, playBoth, onPlaying }: TakesProps) {
-  const [queue, setQueue] = useState(() => [first.audio, second.audio].filter((audio) => playBoth && audio !== null))
+function Takes({ first, second, canPlay, playBoth, onPlaying, onHeardBoth }: TakesProps) {
+  const [queue, setQueue] = useState<(string | null)[]>(() => (playBoth && first.audio && second.audio ? [first.audio, second.audio] : []))
   const audio = useRef<HTMLAudioElement>(null)
   const current = canPlay ? (queue[0] ?? null) : null
+  const name = current && NAMES[current === first.audio ? 0 : 1]
+  const heardBoth = playBoth && canPlay && queue.length === 0
 
   useEffect(() => {
     const element = audio.current
-    if (!current || !element) return
-    onPlaying(true)
+    if (!current || !name || !element) return
+    onPlaying(name)
     element.src = current
     element.play().catch((error: DOMException) => {
       if (error.name !== 'AbortError') setQueue([]) // It was only stopped.
     })
     return () => {
       element.pause()
-      onPlaying(false)
+      onPlaying(null)
     }
-  }, [current, onPlaying])
+  }, [current, name, onPlaying])
+
+  useEffect(() => {
+    if (heardBoth) onHeardBoth()
+  }, [heardBoth, onHeardBoth])
 
   return (
     <div>
@@ -95,16 +106,16 @@ function Takes({ first, second, canPlay, playBoth, onPlaying }: TakesProps) {
                   <button
                     className="play"
                     disabled={!canPlay}
-                    aria-label={`${current === take.audio ? 'Stop' : 'Play'} take ${i + 1}`}
+                    aria-label={`${current === take.audio ? 'Stop' : 'Play'} ${NAMES[i].toLowerCase()}`}
                     onClick={() => setQueue(current === take.audio ? [] : [take.audio])}
                   >
                     <svg viewBox="0 0 10 10" aria-hidden="true">
                       <path d={current === take.audio ? 'M1 1h8v8H1z' : 'M1.5 0v10L10 5z'} />
                     </svg>
-                    Take {i + 1}
+                    {NAMES[i]}
                   </button>
                 ) : (
-                  `Take ${i + 1}`
+                  NAMES[i]
                 )}
               </th>
             ))}

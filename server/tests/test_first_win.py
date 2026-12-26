@@ -1,7 +1,7 @@
-"""The first 90 seconds: a question, one fix, a second take, both takes, then the chat goes on."""
+"""The first 90 seconds: a question, one fix, a second try, both to hear, then the chat goes on."""
 
 from server.delivery import Delivery
-from server.first_win import BOTH_TAKES, FIRST_QUESTIONS, ask_for_second_take, compare
+from server.first_win import CARRY_ON, FIRST_QUESTIONS, LISTEN, after_listening, ask_for_second_take, before_listening
 from server.fixes import Fix
 from server.first_win import first_question
 from server.tests.test_conversation import DECK, EVERYDAY, conversation
@@ -30,18 +30,20 @@ async def test_from_the_first_question_to_the_usual_chat():
 
         ready = await answer(browser)
         again = await browser.until(after=ready, type="again", question=FIRST.question)
-        line = "Small fix: Yesterday I went to college. Now say your whole answer again."
+        line = "Small fix: Yesterday I went to college. Yesterday is finished, so it needs the simple past. Now say your whole answer again."
         await browser.until(after=again, type="coach", text=line)
         await browser.until(type="fix", number=1)
 
         await answer(browser, after=again)
         second = await browser.until(type="second_take", number=1, fixed=True, waiting=True)
-        await browser.until(after=second, type="coach", text=f"That's it: I went. {BOTH_TAKES}")
+        await browser.until(after=second, type="coach", text=f"That's it: I went. {LISTEN}")
 
         ready = await browser.until(after=second, type="state", state="listening")
-        assert not any(chat.get("stream") for chat in sarvam.chats)  # No next question until they ask for it.
-        await browser.socket.send("skip")
+        assert not any(chat.get("stream") for chat in sarvam.chats)  # No next question until they have heard both.
+        await browser.socket.send("heard_both")
         follow_up = await browser.until(after=ready, type="coach", text=REPLY)
+        change = "The first time, you said: I have went. The second time, you said: I went."
+        assert sarvam.speech[-1] == f"{change} {CARRY_ON} {REPLY}"
         sent = next(chat for chat in sarvam.chats if chat.get("stream"))["messages"]
         assert [m["content"] for m in sent[1:]] == [FIRST.opening, script[0]]
 
@@ -110,7 +112,35 @@ def pauses(count: int) -> Delivery:
 def test_what_the_coach_says():
     fuller = Fix(None, "I love cricket.")
     assert ask_for_second_take(fuller, None) == "You could say: I love cricket. Now say your answer that way."
+    went = Fix("I have went", "I went")
+    assert ask_for_second_take(went, None) == "Small fix: I went. Now say your whole answer again."
+    assert ask_for_second_take(went, None, "It is over.") == "Small fix: I went. It is over. Now say your whole answer again."
     assert ask_for_second_take(None, pauses(3)).endswith("try to pause less.")
     assert ask_for_second_take(None, pauses(0)).endswith("add one small detail.")
-    assert compare("", pauses(3), pauses(0)) == f"Thank you. Your long pauses went from 3 to none. {BOTH_TAKES}"
-    assert compare("That's it: I went.", pauses(1), pauses(2)) == f"That's it: I went. {BOTH_TAKES}"
+
+
+def test_what_the_coach_says_around_the_replay():
+    went = Fix("I have went", "I went")
+    assert before_listening("That's it: I went.", pauses(1), pauses(1)) == f"That's it: I went. {LISTEN}"
+    assert before_listening("", pauses(1), None) == "Thank you."  # Nothing will play.
+    assert after_listening(None, None, pauses(3), pauses(0)) == f"Your long pauses went from 3 to none. {CARRY_ON}"
+    assert after_listening(None, None, pauses(1), pauses(2)) == CARRY_ON
+    assert after_listening(went, False, None, None) == f"The part to practise is: I went. {CARRY_ON}"
+    assert after_listening(Fix(None, "I love cricket."), True, None, None).startswith("Your second answer was a fuller one.")
+
+
+async def test_skipping_the_replay_goes_straight_to_the_question():
+    script = ["Yesterday I have went to college.", "Yesterday I went to college."]
+    async with conversation(script, first="everyday") as (browser, sarvam):
+        ready = await answer(browser)
+        again = await browser.until(after=ready, type="again")
+        await answer(browser, after=again)
+        second = await browser.until(type="second_take")
+        ready = await browser.until(after=second, type="state", state="listening")
+        await browser.socket.send("skip")
+        await browser.until(after=ready, type="coach", text=REPLY)
+        await browser.until(after=ready, type="state", state="listening")
+        assert sarvam.speech[-1] == REPLY
+        await browser.socket.send("heard_both")  # Too late, so nothing happens.
+        await browser.socket.send("skip")
+        assert len([m for m in browser.log if m["type"] == "second_take"]) == 1

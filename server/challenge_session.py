@@ -23,6 +23,7 @@ from .coach import Coach
 from .config import Settings
 from .delivery import Delivery, Word, measure
 from .fixes import said_better, tidy
+from .keyterms import keyterms, short_forms
 from .limits import Limits, Refused
 from .session import Answer, ListeningError, describe, describe_event, friendly, join
 from .topics import LISTED, Topic
@@ -50,6 +51,7 @@ class ChallengeSession:
         limits: Limits,
         count: Callable[[], Awaitable[None]] | None = None,
         keep_report: Callable[[Report], Awaitable[bool]] | None = None,
+        name: str = "",
     ):
         self._browser = browser
         self._client = client
@@ -57,6 +59,8 @@ class ChallengeSession:
         self._limits = limits
         self._count = count
         self._keep_report = keep_report  # None for visitors.
+        self._name = name  # Empty for visitors.
+        self._keyterms: str | None = None
         self._coach = Coach(client, settings, "everyday")
 
     async def run(self) -> None:
@@ -64,6 +68,8 @@ class ChallengeSession:
         if not topic:
             return
         note("CHAT", f"challenge: {topic.text}")
+        area = topic.id.split("-")[0]  # Empty for one that they typed.
+        self._keyterms = keyterms(self._name, area, short_forms(" ".join([topic.area, topic.text, *topic.words])))
         answer = report = None
         takes = 0
         for _ in range(MOST_TRIES):
@@ -190,6 +196,7 @@ class ChallengeSession:
             mode="verbatim",
             stream_type="fast",
             timestamp_granularity="word",
+            keyterms=self._keyterms,
             encoding="linear16",
             sample_rate=str(s.mic_rate),
             silence_duration_ms=str(s.silence_ms),

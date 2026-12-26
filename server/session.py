@@ -32,7 +32,7 @@ from .chatlog import MicMeter, note
 from .coach import Coach
 from .config import Settings
 from .delivery import Delivery, Word, clip, measure
-from .first_win import ENOUGH_WORDS, FirstQuestion, ask_for_second_take, compare
+from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_second_take, before_listening
 from .fixes import Fix, tidy, used
 from .interview import GOODBYE, ROLES, Interview
 from .nudge import Nudge, worth_asking
@@ -66,6 +66,7 @@ class Answer:
     used_fix: bool | None = None  # Did the second take use the fix? None if it had neither.
     self_fixed: bool = False  # They put the mistake right before being told the answer.
     advice: str = ""  # One thing about the answer itself, such as a missing example.
+    explaining: asyncio.Task | None = None  # Finds the reason for the fix.
     asked: Advice | None = None  # The same advice, which the next answer may follow.
     stopped: bool = False  # The coach stopped to work on this answer, so it lets the next one go on.
 
@@ -93,11 +94,13 @@ class Session:
         way: int = 0,
         keep_report: Callable[[Report], Awaitable[bool]] | None = None,
         interview: Interview | None = None,
+        keyterms: str | None = None,
     ):
         self._browser = browser
         self._client = client
         self._settings = settings
         self._interview = interview  # None unless they picked a job.
+        self._keyterms = keyterms  # See keyterms.py.
         self._role = interview.role.name if interview and interview.role is not ROLES["any"] else ""  # For the report.
         about = join(first.about if first else "", about)
         self._coach = Coach(client, settings, mode, first.opening if first else opening, about, interview)
@@ -141,6 +144,7 @@ class Session:
         self._nudge: Nudge | None = None  # The mistake they are putting right themselves. See nudge.py.
         self._over = asyncio.Event()  # Set it to end the chat with a report.
         self._win: Answer | None = None  # The first win's answer, until the coach asks about it.
+        self._what_changed = ""  # What the coach says once they have heard both tries.
 
     @property
     def answers(self) -> list[Answer]:
@@ -156,6 +160,7 @@ class Session:
                 mode="verbatim",
                 stream_type="fast",
                 timestamp_granularity="word",
+                keyterms=self._keyterms,
                 encoding="linear16",
                 sample_rate=str(s.mic_rate),
                 silence_duration_ms=str(s.silence_ms),
@@ -212,6 +217,8 @@ class Session:
             await self._start_again(self._answers[-1])
         elif command == "skip" and self._win and self._state == LISTENING:
             await self._end_first_win(self._win)
+        elif command == "heard_both" and self._win and not self._again and self._state == LISTENING:
+            await self._end_first_win(self._win, lead=self._what_changed)
         elif command == "skip" and self._again and self._state == LISTENING:
             await self._start_again(None)
         elif command == "skip" and self._nudge and self._state == LISTENING:
@@ -441,7 +448,8 @@ class Session:
                 await self._send(type="again", question=answer.question)
 
         async def second_take() -> AsyncIterator[str]:
-            yield ask_for_second_take(answer.fix, answer.delivery)
+            reason = await self._reason(answer)
+            yield ask_for_second_take(answer.fix, answer.delivery, reason)
 
         try:
             first_win = self._first is not None and await self._worth_repeating(answer, fixing)
@@ -528,16 +536,21 @@ class Session:
             return
         self._hurry = False
         answer = self._answers[-1]
+        needed_help = gives_up or nudge.choosing
         over = right = False
 
         async def verdict() -> str:
             nonlocal over, right
-            right = not gives_up and await self._fixed(nudge, attempt)
-            over = right or gives_up or nudge.choosing
+            # Those who needed help also hear why it was wrong. For the others, it is on screen.
+            fixed, reason = await asyncio.gather(
+                self._fixed(nudge, attempt), self._reason(answer) if needed_help else nothing()
+            )
+            right = fixed and not gives_up
+            over = right or needed_help
             note("FIX", f'tried "{attempt}" for "{nudge.fix.better}", right: {right}')
             if not over:
                 return ""
-            return nudge.praise() if right else nudge.tell()
+            return join(nudge.praise() if right else nudge.tell(), reason or "")
 
         async def next_words() -> AsyncIterator[str]:
             if over:
@@ -588,8 +601,8 @@ class Session:
         await asyncio.wait([fixing], timeout=self._settings.wait_for_first_fix)
         return bool(answer.fix) or len(answer.text.split()) >= ENOUGH_WORDS
 
-    async def _end_first_win(self, answer: Answer) -> None:
-        """They have heard both takes, or skipped the second. Now the coach asks about what they said."""
+    async def _end_first_win(self, answer: Answer, lead: str = "") -> None:
+        """They have heard both takes, or skipped them. The coach says the lead, then asks about what they said."""
         await cancel(self._speech)
         self._turns.clear()
         self._win = self._again = None
@@ -600,8 +613,11 @@ class Session:
         async def reply_begins() -> None:
             self._coach.remember("user", answer.text)
 
+        async def what_changed() -> str:
+            return lead
+
         self._speech = asyncio.create_task(
-            self._say(self._coach.reply(answer.text), before_first_sound=reply_begins)
+            self._say(self._coach.reply(answer.text), before_first_sound=reply_begins, say_first=what_changed)
         )
 
     # --- The second take ---------------------------------------------------
@@ -643,7 +659,9 @@ class Session:
                 if other := await self._coach.mistake(answer.question, text):
                     fix, right = other, False
             if first_win:
-                yield compare(reaction_to(fix, right), answer.delivery, measure(words))
+                second = measure(words)
+                self._what_changed = after_listening(fix, right, answer.delivery, second)
+                yield before_listening(reaction_to(fix, right), answer.delivery, second)
             else:
                 yield after_second_take(fix, right, self._coach.last_question)
 
@@ -808,13 +826,28 @@ class Session:
     async def _find_fix(self, answer: Answer) -> None:
         answer.fix, answer.mistakes = await self._coach.improve(answer.question, answer.text)
 
+    def _explaining(self, answer: Answer) -> asyncio.Task:
+        """Finds the reason once, for the screen and to say aloud."""
+        if not answer.explaining:
+            answer.explaining = self._in_background(self._explain(answer))
+        return answer.explaining
+
+    async def _explain(self, answer: Answer) -> None:
+        if answer.fix and answer.fix.said:
+            why = await self._coach.explain(answer.text, answer.fix)
+            answer.fix = replace(answer.fix, why=why)
+
+    async def _reason(self, answer: Answer) -> str:
+        """Why the mistake is wrong, to say aloud. Empty if it is not ready in time."""
+        await asyncio.wait([self._explaining(answer)], timeout=self._settings.wait_for_reason)
+        return answer.fix.why if answer.fix else ""
+
     async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
         await asyncio.wait([fixing])
         if answer not in self._answers or answer.asked:  # It was taken back, or there is advice instead.
             return
+        await asyncio.wait([self._explaining(answer)])
         fix = answer.fix
-        if fix and fix.said:
-            fix = answer.fix = replace(fix, why=await self._coach.explain(answer.text, fix))
         note("FIX", f"shown: {fix.as_dict()}" if fix else "nothing shown")
         await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None)
 
@@ -941,7 +974,7 @@ def reaction_to(fix: Fix | None, fixed: bool | None) -> str:
 
 def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> str:
     """A reaction, then back to the question that was waiting."""
-    reaction = reaction_to(fix, fixed) or "Thank you. Now you can compare both takes."
+    reaction = reaction_to(fix, fixed) or "Thank you. You can play both below, before and after."
     return f"{reaction} Let's carry on. {asked_in(last_words)}".strip()
 
 

@@ -23,6 +23,7 @@ from .coach import OPENINGS
 from .config import Settings
 from .first_win import first_question
 from .interview import ROLES, Interview
+from .keyterms import keyterms
 from .limits import Limits, Refused, from_environment
 from .openings import Deck, new_subjects, opening, read_deck
 from .questions import write_questions
@@ -68,7 +69,8 @@ def create_app(
                 subjects = new_subjects(deck) if mode == "everyday" else ""
                 timed = replace(settings, max_session_seconds=seconds)
                 needs = practice(await people.recent_reports(account), mode) if account else ""
-                role = ROLES.get(browser.query_params.get("role", "")) if mode == "interview" else None
+                job = browser.query_params.get("role", "") if mode == "interview" else ""
+                role = ROLES.get(job)
                 interview = None
                 if role:
                     write = partial(write_questions, role.job, role.field, role.subjects, client, timed, gemini_key)
@@ -86,6 +88,7 @@ def create_app(
                     way=deck.used * 3,  # A few further on than in the last chat.
                     about=" ".join(filter(None, (needs, subjects))),
                     keep_report=keep_report,
+                    keyterms=keyterms(account.name if account else "", job),
                 ).run()
         except WebSocketDisconnect:
             pass  # They left before the chat began.
@@ -106,7 +109,7 @@ def create_app(
             if account and not account.chats_left:
                 await browser.send_json({"type": "problem", "text": DAY_DONE})
             else:
-                await ChallengeSession(browser, client, settings, limits, count, keep_report).run()
+                await ChallengeSession(browser, client, settings, limits, count, keep_report, account.name if account else "").run()
             await browser.close()
         except (WebSocketDisconnect, RuntimeError):
             pass  # They left.

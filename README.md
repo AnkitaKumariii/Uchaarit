@@ -9,7 +9,7 @@ Skill" track.
 ## What it does today
 
 - **A first win in about 90 seconds.** A new visitor gets one easy question with words to start from, one thing to say
-  better and a second take, then hears both takes one after the other.
+  better and a second try, then hears both, before and after. The coach says what changed and carries on.
 - **Everyday chat or a job interview**, by voice, in the browser.
 - **A mock interview for your job.** Pick one of nine jobs, or any job. While you introduce yourself, the coach gets fresh
   questions for it. It asks them, follows up on what you say, and tells you when it is the last one.
@@ -24,9 +24,11 @@ Skill" track.
   say a very short answer. Good sentences are left alone.
 - **You fix it first.** The coach says back what you said and asks how you would say it better. If you are stuck, it offers
   a choice of two, and only then the answer. It lets at least every second answer go on without stopping.
+- **It tells you why.** When you needed help with a mistake, and at the first fix of your very first chat, the coach also
+  says the exact rule behind it. The reason is also on screen. Prism checks that it is true first.
 - **Help with the answer itself**, in interview practice: one real example, what you did yourself, or how it ended. The
   coach asks for the one thing that is missing.
-- **A second take.** Say the same answer again, then play both takes and compare your pauses. The coach tells you
+- **A second take.** Say the same answer again, then play both, before and after, and compare your pauses. The coach tells you
   whether you used the fix, and the conversation carries on.
 
 - **Say it in your language.** When you are stuck, say the thought in Hindi, Bengali, Gujarati, Kannada, Malayalam,
@@ -131,6 +133,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/chat_report.py` | The report after a chat, and what the next chat should practise |
+| `server/keyterms.py` | Names and short forms that Saaras should listen out for |
 | `server/delivery.py` | Counts pauses and fillers |
 | `server/voice.py` | Text to speech |
 | `server/limits.py` | The time limits for the public website |

@@ -42,6 +42,7 @@ class Settings:
     voice: str = "aparna_en_edtech"  # Sarvam's first pick for an English tutor.
     voice_pace: float = 1.1
     slow_pace: float = 0.8  # For a sentence they are about to say themselves.
+    voice_starts_at: int = 30  # Letters Bulbul waits for before it speaks. The least it takes; its default is 50.
 
     # How sure Prism must be that a fix is needed and right before we show it (0 to 1).
     # In our tests, right fixes scored 0.85 or more.
@@ -65,6 +66,11 @@ class Settings:
 
     # Ask them to put a mistake right themselves before they hear the answer. See nudge.py.
     ask_first: bool = True
+
+    # How sure Prism must be that a reason is true before it is shown or said, and how long the coach waits to say it,
+    # in seconds.
+    sure_of_reason: float = 0.7
+    wait_for_reason: float = 1.5
 
     # When an interview answer needs something that is missing: at least this chance that it is needed, and at most
     # this chance that it is there. Then the chance that they have added it, and the shortest answer to check.
