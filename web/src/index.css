@@ -547,6 +547,10 @@ h3 {
   text-wrap: balance;
 }
 
+.next .question::first-letter {
+  text-transform: uppercase;
+}
+
 .streak {
   display: flex;
   flex-wrap: wrap;

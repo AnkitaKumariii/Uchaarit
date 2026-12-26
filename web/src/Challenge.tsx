@@ -55,7 +55,7 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
       <Report report={result.report} earlier={[]} fresh message={text} audio={talk.audio}>
         {talk.open && (
           <button className="main" onClick={() => take(THINK)}>
-            Speak on it again
+            Try this topic again
           </button>
         )}
         {afterReport(result)}
@@ -81,7 +81,7 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
           <p className="status" role="status">
             {stage === 'connecting' && 'Connecting'}
             {stage === 'thinking' && 'Think. You start when this reaches zero.'}
-            {stage === 'speaking' && (left > NEARLY ? 'Speak now. Pauses are fine.' : 'Nearly there. Finish with your ending.')}
+            {stage === 'speaking' && (left > NEARLY ? 'Speak now. Pauses are fine.' : 'Nearly there. Bring your talk to an end.')}
             {stage === 'writing' && 'You did it'}
           </p>
           <div className="controls">
@@ -185,7 +185,7 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
                     setPreparing(false)
                   }}
                 >
-                  Change the subject
+                  Choose another subject
                 </button>
               </div>
             </>
@@ -251,7 +251,7 @@ function Steps() {
       <li>Get a random topic in your subject.</li>
       <li>Prepare with key points and useful words, or start right away.</li>
       <li>Speak for 45 seconds. The coach stays silent, even when you pause.</li>
-      <li>See your report, then speak on it again and compare.</li>
+      <li>See your report, then speak on the same topic again and compare.</li>
     </ol>
   )
 }
@@ -307,8 +307,8 @@ function Tips({ of: report }: { of: Made | null }) {
   const challenge = report?.challenge
   const missing = PARTS.filter(({ part }) => challenge?.first.parts && !challenge.first.parts.includes(part)).map(({ tip }) => tip)
   const toAdd = challenge?.points.find((_, i) => challenge.first.covered && !challenge.first.covered.includes(i))
-  const better = report?.mistakes[0]?.better
-  const tips = [...missing.slice(0, 2), ...(toAdd ? [`You could add: ${toAdd}`] : []), ...(better ? [`Say "${better}".`] : [])]
+  const better = report?.mistakes[0]?.aloud
+  const tips = [...missing.slice(0, 2), ...(toAdd ? [`You could add: ${toAdd}`] : []), ...(better ? [`Say it like this: ${better}`] : [])]
   return (
     <ul className="tips">
       {(tips.length ? tips : ['Your point', 'A reason', 'An example']).map((tip) => (

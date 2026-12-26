@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Correction } from './Correction'
 import { kindOfFix } from './kindOfFix'
 import { LanguagePicker } from './LanguagePicker'
 import { nameOf, ownNameOf } from './languages'
@@ -27,14 +28,14 @@ type Props = {
 const NOTHING_SHOWN: Record<Doubt, string> = {
   '': 'Nothing to fix there.',
   unchecked: 'This answer could not be checked.',
-  unclear: 'Some words were not clear, so this answer was not checked.',
+  unclear: 'I could not follow that one, but thank you for trying. Say it in any words you know.',
   unsure: 'Something here may not be right, but the coach is not sure how to fix it.',
 }
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
 export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, language, onExplain, onAgain, onPlaying, onHeardBoth }: Props) {
   const { explained, fix, first, second, fixed, recalled, selfFixed, advice } = answer
-  const kind = fix?.said ? kindOfFix(fix.said, fix.better) : null
+  const kind = fix?.said && !fix.guess ? kindOfFix(fix.said, fix.better) : null
   if (fixing || (fix === undefined && !advice && !second && !recalled)) return null
 
   return (
@@ -43,7 +44,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
         <p className="small">
           Your last answer {kind && <span className="badge">{BADGES[kind]}</span>}
         </p>
-        {recalled && <p className="recalled">You got last time's phrase right.</p>}
+        {recalled && <p className="recalled">You remembered the phrase from last time.</p>}
         {advice && (
           <div>
             <p className="fix">Make the answer stronger</p>
@@ -53,10 +54,16 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
         {fix ? (
           <div>
             <p className="fix">
-              {fix.said ? <s>{fix.said}</s> : 'You could say:'} <mark>{fix.better}</mark>
+              {fix.said ? (
+                <Correction said={fix.said} better={fix.better} aloud={fix.aloud} />
+              ) : (
+                <>
+                  {fix.guess ? 'I think you mean:' : 'You could say:'} <mark>{fix.better}</mark>
+                </>
+              )}
             </p>
             <p className="small">
-              {second && fixed ? 'You said it the better way this time.' : selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}
+              {second && fixed ? 'You got it right this time.' : selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}
             </p>
           </div>
         ) : (

@@ -49,8 +49,8 @@ FULLER = (
     "In a full sentence",
     "Try a longer answer",
     "Another way to say it",
-    "To say a little more",
-    "Or you can say",
+    "Here is a fuller way to say it",
+    "Or you could say",
     "A fuller answer",
     "You can also put it like this",
     "Let's make it longer",
@@ -66,6 +66,23 @@ class Fix:
     chance: float = 1.0  # How sure Prism was that it is right.
     aloud: str = ""  # What the coach says: the whole answer put right, or the part that changed.
     instead_of: str = ""  # Their correct answer, when better is a more natural way to say it.
+    guess: bool = False  # Their words were too broken to correct, so better is what they probably meant.
+
+    @property
+    def sentence(self) -> str:
+        """The better words in their sentence, because a few words alone make little sense. Only the better words if the
+        sentence is too long to say."""
+        return self.aloud if self._fits else self.better
+
+    @property
+    def sentence_before(self) -> str:
+        """The same sentence with this one mistake in it. Any other mistakes are already put right, so that there is only
+        one to find."""
+        return swap(self.aloud, self.better, self.said) if self._fits else self.said or ""
+
+    @property
+    def _fits(self) -> bool:
+        return bool(self.said) and contains(self.aloud, self.better) and len(self.aloud.split()) <= LONGEST_SPOKEN
 
     def spoken(self, way: int = 0) -> str:
         """The way is any number, so that the coach does not begin each one with the same words."""
@@ -80,6 +97,7 @@ class Fix:
             "why": self.why,
             "aloud": self.aloud or self.better,
             "instead_of": self.instead_of,
+            "guess": self.guess,
         }
 
 

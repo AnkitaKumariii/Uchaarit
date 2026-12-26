@@ -11,7 +11,7 @@ import websockets
 from sarvamai import AsyncSarvamAI
 from sarvamai.environment import SarvamAIEnvironment
 
-from server.coach import I_HEARD, Coach
+from server.coach import DO_YOU_MEAN, SAY_IT, Coach
 from server.config import Patience, Settings
 from server.limits import BUSY, USED_UP, Limits
 from server.main import create_app
@@ -205,7 +205,7 @@ async def test_second_take_is_compared_and_the_conversation_goes_on():
         assert browser.log[second]["number"] == 1
         assert browser.log[second]["fixed"] is True
         assert browser.log[second]["take"]["clip"]["end"] > browser.log[second]["take"]["clip"]["start"]
-        verdict = "That's it: I went. Let's carry on. What did you do there?"
+        verdict = "That's it: Yesterday I went to college. Let's carry on. What did you do there?"
         await browser.until(after=second, type="coach", text=verdict)
 
         ready = await browser.until(after=second, type="state", state="listening")
@@ -275,7 +275,7 @@ async def test_a_short_answer_gets_a_fuller_one():
         await browser.until(type="state", state="listening")
         await browser.speak()
         fix = browser.log[await browser.until(type="fix")]["fix"]
-        assert fix == {"said": None, "better": "I mostly slept today.", "why": "", "aloud": "I mostly slept today.", "instead_of": ""}
+        assert fix == {"said": None, "better": "I mostly slept today.", "why": "", "aloud": "I mostly slept today.", "instead_of": "", "guess": False}
         await browser.until(type="audio_end", after=await browser.until(type="fix"))
         assert sarvam.speech[-1].startswith("You could say: I mostly slept today.")
 
@@ -316,15 +316,30 @@ async def test_someone_in_distress_gets_help_and_no_correction():
         assert not [m for m in browser.log[:shown] if m["type"] == "fix"]
 
 
-async def test_the_coach_asks_again_when_it_makes_no_sense():
-    async with conversation(["Blue have went blah.", "Green blah."]) as (browser, sarvam):
+async def test_the_coach_guesses_what_broken_words_mean():
+    async with conversation(["Blue go blah.", "House blah."]) as (browser, sarvam):
+        listening = await browser.until(type="state", state="listening")
+        await browser.speak()
+        fix = browser.log[await browser.until(type="fix")]["fix"]
+        assert (fix["said"], fix["better"], fix["guess"]) == (None, "I went to the blue house.", True)
+        asked = await browser.until(type="coach", text=f"{DO_YOU_MEAN}I went to the blue house? {SAY_IT}")
+        await browser.until(after=max(asked, listening + 1), type="state", state="listening")
+        await browser.speak()
+        await browser.until(after=asked, type="coach", text="That sounds fun. What did you do there?")  # Asks only once.
+
+
+async def test_words_that_give_no_idea_get_an_easier_question():
+    async with conversation(["Green blah."]) as (browser, _):
         await browser.until(type="state", state="listening")
         await browser.speak()
-        assert browser.log[await browser.until(type="fix")]["fix"] is None
-        await browser.until(type="coach", text=f"{I_HEARD}Blue have went blah. What do you mean by that?")
-        await browser.until(type="state", state="listening")
-        await browser.speak()
-        await browser.until(type="coach", text="That sounds fun. What did you do there?")
+        await browser.until(type="coach", text="Thanks for trying. Is it red or green?")
+        assert browser.log[await browser.until(type="fix")]["doubt"] == "unclear"
+
+
+async def test_the_starter_after_a_guess_is_the_start_of_it():
+    coach = Coach(None, Settings(), "everyday")
+    assert await coach.starter(f"{DO_YOU_MEAN}I study and drink tea? {SAY_IT}", "") == "I study and..."
+    assert await coach.starter(f"{DO_YOU_MEAN}I slept? {SAY_IT}", "") == "I..."
 
 
 async def test_false_starts_do_not_make_the_coach_wait_for_long():

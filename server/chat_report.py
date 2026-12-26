@@ -109,6 +109,7 @@ class Best(BaseModel):
     kind: Literal["self_fixed", "used_fix", "chose_fix", "recalled", "fewer_pauses"]
     said: Text = ""
     better: Text = ""
+    aloud: Text = ""  # The better words in their sentence.
     first: Count = 0
     second: Count = 0
 
@@ -200,7 +201,7 @@ def asked_in(coach_words: str) -> str:
 
 
 async def write(coach: Coach, answers: list[Answer], mode: str, role: str = "", phrase: Phrase | None = None) -> Report:
-    recalled = phrase.better if phrase and any(a.recalled for a in answers) else ""
+    recalled = (phrase.sentence or phrase.better) if phrase and any(a.recalled for a in answers) else ""
     report = Report(
         made=datetime.now(timezone.utc),
         mode=mode,
@@ -246,9 +247,9 @@ def best_of(answers: list[Answer], recalled: str) -> Best | None:
     for kind in ("self_fixed", "used_fix", "chose_fix"):
         for a in reversed(answers):
             if getattr(a, kind) and a.fix and a.fix.said:
-                return Best(kind=kind, said=a.fix.said, better=a.fix.better)
+                return Best(kind=kind, said=a.fix.said, better=a.fix.better, aloud=a.fix.aloud)
     if recalled:
-        return Best(kind="recalled", better=recalled)
+        return Best(kind="recalled", better=recalled, aloud=recalled)
     for a in reversed(answers):
         first, second = a.delivery, a.second
         if first and second and first.long_pauses >= MANY_PAUSES and second.long_pauses < first.long_pauses:

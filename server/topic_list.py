@@ -676,7 +676,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
                 ["request: ask for something", "polite: having good manners", "grateful: feeling thankful"],
             ),
             (
-                "What have you ever sold, or helped to sell?",
+                "What is something you have sold, or helped to sell?",
                 ["What it was and who bought it", "What you said to people", "What you learned"],
                 ["stall: a small shop with an open front", "profit: the money left after costs", "experience: what you learn by doing"],
             ),
@@ -820,7 +820,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
                 ["flaw: something that is not perfect", "return: bring back to the shop", "openly: without hiding"],
             ),
             (
-                "Should a business follow you up after you say no?",
+                "Should a business contact you again after you say no?",
                 ["One friendly reminder can help", "Many messages feel like pressure", "What feels right to you"],
                 ["reminder: a message to help you remember", "pressure: a strong push to do something", "respect: showing that someone matters"],
             ),
@@ -956,7 +956,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
                 ["fake: not real", "urgent: needing action now", "scam: a dishonest trick to get money"],
             ),
             (
-                "A customer wants a loan that they may not be able to repay. What now?",
+                "A customer wants a loan they may not be able to repay. What do you do?",
                 ["Ask about their income and other costs", "Show what the monthly payment would be", "Suggest a smaller amount or a later date"],
                 ["afford: have enough money for", "repay: pay back", "advice: what you think someone should do"],
             ),
@@ -1256,7 +1256,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
                 ["target: a number you must reach", "quality: how good something is", "rush: do too quickly"],
             ),
             (
-                "Should companies hide their phone number and push you to a chatbot?",
+                "Should companies hide their phone number and make you use a chatbot?",
                 ["It saves money and answers simple things fast", "Some problems need a person", "What they should tell you at the start"],
                 ["frustrating: making you annoyed", "option: something you can choose", "transparent: open, with nothing hidden"],
             ),
@@ -1291,7 +1291,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
                 ["request: something you ask for", "underlying: the real reason below", "assume: think without proof"],
             ),
             (
-                "Would you rather work in support at night for more pay?",
+                "Would you work night shifts in support for more pay?",
                 ["The nights may be quieter", "Sleep and family life can suffer", "What pay would make it worth it"],
                 ["shift: a set time of work", "routine: what you usually do", "sacrifice: something you give up"],
             ),
@@ -1593,7 +1593,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
                 ["break: a short rest", "refresh: give new energy", "focus: give attention to"],
             ),
             (
-                "What was the best advice you got about work or study?",
+                "What is the best advice you have been given about work or study?",
                 ["Who gave it to you", "When you used it", "Whether you would pass it on"],
                 ["advice: what you think someone should do", "wise: knowing a lot about life", "follow: do what someone says"],
             ),
@@ -1707,7 +1707,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
                 ["transparent: open, with nothing hidden", "pay gap: a difference in pay between groups", "jealousy: wanting what someone else has"],
             ),
             (
-                "Should people be promoted for time served or for results?",
+                "Should people be promoted for long service or for good results?",
                 ["Long experience is worth a lot", "Results can come from newer people too", "How to be fair to both"],
                 ["senior: having worked for longer", "merit: how good someone's work is", "recognise: show that you value"],
             ),
@@ -1801,7 +1801,7 @@ TOPICS: dict[str, dict[str, list[tuple[str, list[str], list[str]]]]] = {
                 ["equally: the same for everyone", "owe: have to pay someone", "awkward: a little uncomfortable"],
             ),
             (
-                "What is the best thing you ever bought for little money?",
+                "What is the best cheap thing you have ever bought?",
                 ["What it cost and where you found it", "How long you have used it", "Why it was so good"],
                 ["bargain: something good at a low price", "useful: able to help", "last: stay useful for a long time"],
             ),

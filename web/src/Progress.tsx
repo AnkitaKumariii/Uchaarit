@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Parts } from './ChallengeReport'
+import { Correction } from './Correction'
 import { streak, week } from './memory'
 import { Week } from './NextTime'
 import {
@@ -81,7 +82,7 @@ export function Progress({ reports, problem, onOpen, onBack, onDelete }: Props) 
                   )}
                   {phrases.length > 0 && (
                     <>
-                      <p className="small">Right on a later day</p>
+                      <p className="small">Phrases you remembered</p>
                       <ul className="phrases">
                         {phrases.map((phrase) => (
                           <li key={phrase} className="badge">
@@ -150,11 +151,10 @@ function Headline({ reports }: { reports: (Made & { speech: NonNullable<Made['sp
   return (
     <>
       <h1>
-        You say <mark>{now} words</mark> in one go.
+        You say <mark>{now} words</mark> without a long pause.
         {before !== undefined && (now === before ? ' The same as when you began.' : ` It was ${before} when you began.`)}
       </h1>
       <Bars reports={reports.slice(0, MOST_BARS).toReversed()} start={before} />
-      <p className="small">One go ends when you pause for long, or finish your answer.</p>
     </>
   )
 }
@@ -176,7 +176,7 @@ function Latest({ report, kind }: { report?: Made; kind: string }) {
               {mistake.fixed && <span className="fixed">✓ Fixed</span>}
             </p>
             <p>
-              <s>{mistake.said}</s> <mark>{mistake.better}</mark>
+              <Correction said={mistake.said} better={mistake.better} aloud={mistake.aloud} />
             </p>
           </div>
         )}
@@ -194,7 +194,7 @@ function Latest({ report, kind }: { report?: Made; kind: string }) {
 function resultOf(report: Made): string {
   const parts = (report.challenge?.second ?? report.challenge?.first)?.parts
   if (parts) return `${parts.length} of 4 parts`
-  return !report.challenge && spoke(report) ? `${round(IN_ONE_GO.of(report.speech))} words in one go` : ''
+  return !report.challenge && spoke(report) ? `${round(IN_ONE_GO.of(report.speech))} words without a long pause` : ''
 }
 
 /** One bar for each chat, oldest first, and a line where they began. The note is about the chosen bar. */
@@ -213,7 +213,7 @@ function Bars({ reports, start }: { reports: (Made & { speech: NonNullable<Made[
         {reports.map((report, i) => (
           <button
             key={report.made}
-            aria-label={`${dayOf(report)}: ${round(values[i])} words in one go`}
+            aria-label={`${dayOf(report)}: ${round(values[i])} words without a long pause`}
             aria-current={i === shown}
             onPointerEnter={() => setChosen(i)}
             onFocus={() => setChosen(i)}

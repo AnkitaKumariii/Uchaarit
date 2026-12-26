@@ -31,7 +31,7 @@ SHORTEST = 0.3  # Seconds of sound.
 TRY_AGAIN = "That could not be checked. Please try again."
 BUSY = "Many people are practising right now. Please try again in a minute."
 USED_UP = "That's all the pronunciation practice for today. Please come back tomorrow!"
-NO_VOICE = "The coach's voice did not come. Please try again."
+NO_VOICE = "The coach's voice did not load. Please try again."
 
 
 UNHEARD = {"heard": False, "word": None, "swap": None}

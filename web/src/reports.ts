@@ -1,3 +1,4 @@
+import { isSentence } from './sentences.ts'
 import { SITUATIONS } from './situations.ts'
 import type { Part } from './topics'
 import type { Mode } from './useConversation'
@@ -36,6 +37,7 @@ export type Report = {
     kind: 'self_fixed' | 'used_fix' | 'chose_fix' | 'recalled' | 'fewer_pauses'
     said: string
     better: string
+    aloud?: string // Older reports don't have it.
     first: number
     second: number
   } | null
@@ -83,10 +85,10 @@ const GROUP = 3 // The first chats, and the latest ones.
 export type Measure = { name: string; of: (speech: Speech) => number }
 
 /** A stretch ends with a long pause or with the answer. */
-export const IN_ONE_GO: Measure = { name: 'Words in one go', of: (s) => s.words / s.stretches }
+export const IN_ONE_GO: Measure = { name: 'Words without a long pause', of: (s) => s.words / s.stretches }
 export const MEASURES: Measure[] = [
   IN_ONE_GO,
-  { name: 'Um and uh in 100 words', of: (s) => (100 * s.fillers) / Math.max(1, s.words) },
+  { name: 'Um and uh per 100 words', of: (s) => (100 * s.fillers) / Math.max(1, s.words) },
 ]
 
 export function kindOf({ mode, role, challenge }: Report): string {
@@ -160,5 +162,12 @@ export function habits(reports: Report[]): { topic: Topic; first: Count; latest:
     .sort((a, b) => b.first.mistakes + b.latest.mistakes - a.first.mistakes - a.latest.mistakes)
 }
 
-/** Phrases from earlier chats that they got right on a later day. */
-export const learned = (reports: Report[]) => [...new Set(reports.map((r) => r.recalled).filter(Boolean))]
+/** Phrases from earlier chats that they got right on a later day. Older reports have only a few words of each, so its
+ *  sentence comes from the report of the mistake. Without one, it is left out. */
+export function learned(reports: Report[]): string[] {
+  const mistakes = reports.flatMap((r) => r.mistakes)
+  const sentences = reports
+    .filter((r) => r.recalled)
+    .map(({ recalled }) => (isSentence(recalled) ? recalled : (mistakes.find((m) => m.better === recalled)?.aloud ?? '')))
+  return [...new Set(sentences.filter(isSentence))]
+}

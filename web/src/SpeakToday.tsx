@@ -26,7 +26,7 @@ export function SpeakToday({ onChallenge }: { onChallenge: (topic?: Topic) => vo
       </h2>
       {topic && <p>{topic.text}</p>}
       <div>
-        {topic && <button onClick={() => onChallenge(topic)}>Take this topic</button>}
+        {topic && <button onClick={() => onChallenge(topic)}>Speak on this topic</button>}
         <button className={topic ? 'quiet' : ''} onClick={() => onChallenge()}>
           Choose your own subject
         </button>

@@ -36,7 +36,7 @@ async def test_from_the_first_question_to_the_usual_chat():
 
         await answer(browser, after=again)
         second = await browser.until(type="second_take", number=1, fixed=True, waiting=True)
-        await browser.until(after=second, type="coach", text=f"That's it: I went. {LISTEN}")
+        await browser.until(after=second, type="coach", text=f"That's it: Yesterday I went to college. {LISTEN}")
 
         ready = await browser.until(after=second, type="state", state="listening")
         assert not any(chat.get("stream") for chat in sarvam.chats)  # No next question until they have heard both.

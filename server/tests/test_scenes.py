@@ -58,7 +58,7 @@ async def test_a_whole_standup():
         await browser.until(type="ended", message=SCENE_OVER)
 
         name, last = spoken(browser)[-1]
-        assert name == "Coach" and last.startswith("I liked how you gave a reason. One thing to say better.")
+        assert name == "Coach" and last.startswith("I liked how you gave a reason. Here is one thing to improve.")
         assert "I have went" in last and sarvam.voices[-1] == SETTINGS.voice
         report = report_of(browser)
         assert report["mode"] == "standup" and not any(m["mentioned"] for m in report["mistakes"]) and report["mistakes"]
