@@ -12,7 +12,14 @@ export type Phrase = {
   recalled: number // How many times they got it right on a later day.
 }
 
-export type Progress = { phrases: Phrase[]; streak: number; lastDay: number }
+export type Progress = {
+  phrases: Phrase[]
+  streak: number
+  lastDay: number
+  days: number[] // The latest ones they talked on, for the dots of the week. Older memories don't have them.
+}
+
+export type SavedProgress = Omit<Progress, 'days'> & Partial<Pick<Progress, 'days'>> // Accounts from before the dots have no days.
 
 type Memory = Progress & {
   signedIn?: boolean // It belongs to an account.
@@ -20,10 +27,11 @@ type Memory = Progress & {
 }
 
 const KEY = 'uchaarit-memory'
-const EMPTY: Progress = { phrases: [], streak: 0, lastDay: 0 }
+const EMPTY: Progress = { phrases: [], streak: 0, lastDay: 0, days: [] }
 const DAYS_UNTIL_NEXT = [3, 7] // After it is right once, then twice. After the third time it is learned.
 const MOST_PHRASES = 20
 const LONGEST = 100 // Letters. The server takes no longer phrase, see server/bring_back.py.
+const WEEK = 7
 const COVERED = 2 // Days since the last chat that keep the streak: one missed day is covered.
 
 export function today(now = new Date()): number {
@@ -65,8 +73,8 @@ export function forget() {
 }
 
 export function progress(): Progress {
-  const { phrases, streak, lastDay } = load()
-  return { phrases, streak, lastDay }
+  const { phrases, streak, lastDay, days } = load()
+  return { phrases, streak, lastDay, days }
 }
 
 export function unsaved(): boolean {
@@ -79,13 +87,13 @@ export function saved(sent: Progress) {
 }
 
 /** Match the account, or no account. What a visitor did before signing in is added to the account. */
-export function sync(account: { progress: Progress | null } | null) {
+export function sync(account: { progress: SavedProgress | null } | null) {
   const { signedIn, unsaved } = load()
   if (!account) {
     if (signedIn) localStorage.removeItem(KEY) // Someone else may use this browser next.
     return
   }
-  const kept = account.progress ?? EMPTY
+  const kept = { ...EMPTY, ...account.progress }
   if (signedIn && !unsaved) store({ ...kept, signedIn: true })
   else store({ ...join(progress(), kept), signedIn: true, unsaved: true })
 }
@@ -98,8 +106,11 @@ function join(a: Progress, b: Progress): Progress {
     ...b.phrases.filter((p) => !a.phrases.some((q) => same(p, q) && q.recalled >= p.recalled)),
     ...a.phrases.filter((p) => !b.phrases.some((q) => same(p, q) && q.recalled > p.recalled)),
   ]
-  return { phrases: phrases.slice(-MOST_PHRASES), streak: Math.max(...alive), lastDay }
+  return { phrases: phrases.slice(-MOST_PHRASES), streak: Math.max(...alive), lastDay, days: latest([...a.days, ...b.days]) }
 }
+
+/** Each day once, and only those that week() can need: seven, and the one before them. */
+const latest = (days: number[]) => [...new Set(days)].sort((a, b) => a - b).slice(-WEEK - 1)
 
 /** Have they never answered here, or asked to be forgotten? */
 export function isNew(): boolean {
@@ -135,11 +146,12 @@ export function remember(fix: Pick<Fix, 'better' | 'aloud'> & Partial<Fix>, mode
 
 /** One spoken answer keeps the streak. If a phrase was due, it has now had its turn and waits until tomorrow. */
 export function answered(phrase?: Phrase) {
-  const { phrases, streak, lastDay } = load()
+  const { phrases, streak, lastDay, days } = load()
   const day = today()
   save({
     streak: day === lastDay ? streak : day - lastDay <= COVERED ? streak + 1 : 1,
     lastDay: day,
+    days: latest([...days, day]),
     phrases: phrases.map((p) => (phrase && same(p, phrase) && p.due <= day ? { ...p, due: day + 1 } : p)),
   })
 }
@@ -157,4 +169,21 @@ export function streak(): { days: number; covered: boolean } {
   const { streak, lastDay } = load()
   const since = today() - lastDay
   return { days: since <= COVERED ? streak : 0, covered: since === COVERED }
+}
+
+export type Day = { day: number; is: 'done' | 'covered' | 'missed' | 'open' } // Open is today, before they talk.
+
+/** The last seven days, today last. Undefined while an older memory knows the streak but not its days. */
+export function week(): Day[] | undefined {
+  const { days } = load()
+  const now = today()
+  const shown = Array.from({ length: WEEK }, (_, i) => now - WEEK + 1 + i)
+  const fewest = Math.min(streak().days, 3) // A streak has at least this many in a week, even with covered days.
+  if (shown.filter((day) => days.includes(day)).length < fewest) return undefined
+  return shown.map((day) => {
+    if (days.includes(day)) return { day, is: 'done' }
+    if (day === now) return { day, is: 'open' }
+    const covered = days.includes(day - 1) && (days.includes(day + 1) || day + 1 === now)
+    return { day, is: covered ? 'covered' : 'missed' }
+  })
 }

@@ -223,7 +223,7 @@ const LATER = 2 // Days. A mistake the coach did not mention comes back after th
 export function useConversation(onFirstAnswer: () => void) {
   const [mode, setMode] = useState<Mode | null>(null)
   const [view, setView] = useState(START)
-  const [help, setHelp] = useState<Help>()
+  const [{ help, listener }, setOptions] = useState<Options>({})
   const [ending, setEnding] = useState('')
   const [result, setResult] = useState<Result | null>(null)
   const live = useRef<Live>({})
@@ -257,7 +257,7 @@ export function useConversation(onFirstAnswer: () => void) {
       setEnding('')
       setResult(null)
       setMode(chosen)
-      setHelp(help)
+      setOptions({ help, listener })
 
       const send = (data: ArrayBuffer | string) => {
         if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(data)
@@ -374,5 +374,5 @@ export function useConversation(onFirstAnswer: () => void) {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, help, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, translate, hideTranslation, explainIn, setDeaf, level }
+  return { mode, help, listener, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, translate, hideTranslation, explainIn, setDeaf, level }
 }

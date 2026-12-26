@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LanguageSelect } from './LanguageSelect'
 import { nameOf } from './languages'
-import type { Answer, Delivery, Take } from './useConversation'
+import type { Answer, Delivery, InMyLanguage, Take } from './useConversation'
 
 const NAMES = ['Before', 'After'] as const
 export type TakeName = (typeof NAMES)[number]
@@ -27,26 +27,29 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
 
   return (
     <section className="last" aria-label="Your last answer">
-      {recalled && <p className="recalled">You got last time's phrase right.</p>}
-      {advice && (
-        <div>
-          <p className="fix">Make the answer stronger</p>
-          <p className="small">{advice}</p>
-        </div>
-      )}
-      {fix ? (
-        <div>
-          <p className="fix">
-            {fix.said ? <s>{fix.said}</s> : 'You could say:'} <mark>{fix.better}</mark>
-          </p>
-          <p className="small">
-            {second && fixed ? 'You said it the better way this time.' : selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}
-          </p>
-        </div>
-      ) : (
-        fix === null && !recalled && <p>{answer.small ? 'Only a small slip there. You will see it in your report.' : 'Nothing to fix there.'}</p>
-      )}
-      {(fix || advice) && <Explain explained={explained} mine={language} onExplain={onExplain} />}
+      <div className="what">
+        <p className="small">Your last answer</p>
+        {recalled && <p className="recalled">You got last time's phrase right.</p>}
+        {advice && (
+          <div>
+            <p className="fix">Make the answer stronger</p>
+            <p className="small">{advice}</p>
+          </div>
+        )}
+        {fix ? (
+          <div>
+            <p className="fix">
+              {fix.said ? <s>{fix.said}</s> : 'You could say:'} <mark>{fix.better}</mark>
+            </p>
+            <p className="small">
+              {second && fixed ? 'You said it the better way this time.' : selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}
+            </p>
+          </div>
+        ) : (
+          fix === null && !recalled && <p>{answer.small ? 'Only a small slip there. You will see it in your report.' : 'Nothing to fix there.'}</p>
+        )}
+        {explained && <Explained explained={explained} onExplain={onExplain} />}
+      </div>
       {second && (
         <Takes
           key={`${second.audio} ${playBoth}`}
@@ -58,42 +61,39 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
           onHeardBoth={onHeardBoth}
         />
       )}
-      {!again && !advice && (
-        <button onClick={onAgain} disabled={!canAct}>
-          {second ? 'Try once more' : 'Say it again'}
-        </button>
-      )}
+      <div className="next-steps">
+        {(fix || advice) && !explained?.text && explained?.text !== null && <Explain mine={language} onExplain={onExplain} />}
+        {!again && !advice && (
+          <button onClick={onAgain} disabled={!canAct}>
+            {second ? 'Try once more' : 'Say it again'}
+          </button>
+        )}
+      </div>
     </section>
   )
 }
 
-type ExplainProps = { explained: Answer['explained']; mine: string; onExplain: (language: string) => void }
+type ExplainedProps = { explained: InMyLanguage; onExplain: (language: string) => void }
 
 /** The fix or the advice, explained in their language. */
-function Explain({ explained, mine, onExplain }: ExplainProps) {
-  if (explained?.text)
-    return (
-      <div className="explained" role="status">
-        <p lang={explained.language}>{explained.text}</p>
-        <LanguageSelect label="Explain it in another language" value={explained.language} onChoose={onExplain} />
-      </div>
-    )
-  if (explained?.text === null)
+function Explained({ explained: { language, text }, onExplain }: ExplainedProps) {
+  if (!text)
     return (
       <p className="small" role="status">
-        Explaining in {nameOf(explained.language)}
+        {text === null ? `Explaining in ${nameOf(language)}` : 'That did not work. Please try again.'}
       </p>
     )
   return (
-    <div className="explain">
-      {explained && <p className="small">That did not work.</p>}
-      {mine ? (
-        <button onClick={() => onExplain(mine)}>Explain in {nameOf(mine)}</button>
-      ) : (
-        <LanguageSelect label="Explain in my language" placeholder="Explain in my language" onChoose={onExplain} />
-      )}
+    <div className="explained" role="status">
+      <p lang={language}>{text}</p>
+      <LanguageSelect label="Explain it in another language" value={language} onChoose={onExplain} />
     </div>
   )
+}
+
+function Explain({ mine, onExplain }: { mine: string; onExplain: (language: string) => void }) {
+  if (mine) return <button onClick={() => onExplain(mine)}>Explain in {nameOf(mine)}</button>
+  return <LanguageSelect label="Explain in my language" placeholder="Explain in my language" onChoose={onExplain} />
 }
 
 const MEASURES: [string, (d: Delivery) => number][] = [
@@ -129,45 +129,34 @@ function Takes({ first, second, canPlay, playBoth, onPlaying, onHeardBoth }: Tak
   }, [heardBoth, onHeardBoth])
 
   return (
-    <div>
-      <table>
-        <thead>
-          <tr>
-            <td />
-            {[first, second].map((take, i) => (
-              <th key={i} scope="col">
-                {take.audio ? (
-                  <button
-                    className="play"
-                    disabled={!canPlay}
-                    aria-label={`${current === take.audio ? 'Stop' : 'Play'} ${NAMES[i].toLowerCase()}`}
-                    onClick={() => setQueue(current === take.audio ? [] : [take.audio])}
-                  >
-                    <svg viewBox="0 0 10 10" aria-hidden="true">
-                      <path d={current === take.audio ? 'M1 1h8v8H1z' : 'M1.5 0v10L10 5z'} />
-                    </svg>
-                    {NAMES[i]}
-                  </button>
-                ) : (
-                  NAMES[i]
-                )}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {first.delivery &&
-            second.delivery &&
-            // With no long pauses in either take, words between them is only a count of words.
-            MEASURES.slice(0, first.delivery.long_pauses + second.delivery.long_pauses ? 2 : 1).map(([name, of]) => (
-              <tr key={name}>
-                <th scope="row">{name}</th>
-                <td>{of(first.delivery!)}</td>
-                <td>{of(second.delivery!)}</td>
-              </tr>
-            ))}
-        </tbody>
-      </table>
+    <div className="takes">
+      <div>
+        {[first, second].map(
+          (take, i) =>
+            take.audio && (
+              <button
+                key={i}
+                className="play"
+                disabled={!canPlay}
+                aria-label={`${current === take.audio ? 'Stop' : 'Play'} ${NAMES[i].toLowerCase()}`}
+                onClick={() => setQueue(current === take.audio ? [] : [take.audio])}
+              >
+                <svg viewBox="0 0 10 10" aria-hidden="true">
+                  <path d={current === take.audio ? 'M1 1h8v8H1z' : 'M1.5 0v10L10 5z'} />
+                </svg>
+                {NAMES[i]}
+              </button>
+            ),
+        )}
+      </div>
+      {first.delivery &&
+        second.delivery &&
+        // With no long pauses in either take, words between them is only a count of words.
+        MEASURES.slice(0, first.delivery.long_pauses + second.delivery.long_pauses ? 2 : 1).map(([name, of]) => (
+          <p key={name} className="small">
+            {name}: {of(first.delivery!)} before, <b>{of(second.delivery!)} after</b>
+          </p>
+        ))}
       <audio ref={audio} onEnded={() => setQueue((now) => now.slice(1))} />
     </div>
   )

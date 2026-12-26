@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { bare, type SoundSet, soundSets, wordsOf } from './sounds'
 import { useSounds } from './useSounds'
 import { VoiceGrid } from './VoiceGrid'
+import { Wordmark } from './Wordmark'
 
 /** On the start page, if this website offers it. */
 export function PractiseSounds({ onOpen }: { onOpen: (sets: SoundSet[]) => void }) {
@@ -20,7 +21,8 @@ export function PractiseSounds({ onOpen }: { onOpen: (sets: SoundSet[]) => void 
 
   return (
     <section className="today" aria-label="Pronunciation practice">
-      <h2>Or practise saying words clearly</h2>
+      <h2>Pronunciation practice</h2>
+      <p>Sounds that people often swap</p>
       <div>
         <button onClick={() => onOpen(sets)}>Practise pronunciation</button>
       </div>
@@ -194,7 +196,7 @@ function Page({ onLeave, children }: { onLeave: () => void; children: ReactNode 
   return (
     <main className="start">
       <header>
-        <p className="wordmark">Uchaarit</p>
+        <Wordmark />
         <button className="end" onClick={onLeave}>
           Back
         </button>

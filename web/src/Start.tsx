@@ -6,16 +6,18 @@ import { SpeakToday } from './SpeakToday'
 import type { Topic } from './topics'
 import { Briefing } from './Briefing'
 import { Example } from './Example'
+import { Face } from './People'
 import { freeChallengesUsed, freeChatsUsed, notNow, saidNotNow } from './freeChats'
 import { isNew, next, streak } from './memory'
 import { NextTime } from './NextTime'
 import { Register } from './Register'
 import { RolePicker } from './Role'
-import { CoachSettings } from './Settings'
+import { SettingsMenu } from './Settings'
 import { SignedIn } from './SignedIn'
 import { SITUATIONS } from './situations'
 import type { Mode, Options, Situation } from './useConversation'
 import { Welcome } from './Welcome'
+import { Wordmark } from './Wordmark'
 
 type Props = {
   message: string
@@ -61,24 +63,31 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
   return (
     <main className="start">
       <header>
-        <p className="wordmark">Uchaarit</p>
-        {canRegister && (
-          <p className="sign-in">
-            <span>{chats(freeLeft, 'free chat')} left</span>
-            <button onClick={() => setRegistering(true)}>Sign in</button>
-          </p>
-        )}
-        {account && (
-          <p className="sign-in">
-            <span>{chats(account.chats_left, 'chat')} left today</span>
-            <button onClick={onProgress}>Progress</button>
-          </p>
-        )}
+        <Wordmark />
+        <div className="controls">
+          {canTalk && <SettingsMenu />}
+          {canRegister && (
+            <>
+              <span>
+                {freeLeft} <i>{freeLeft === 1 ? 'free chat' : 'free chats'}</i> left
+              </span>
+              <button onClick={() => setRegistering(true)}>Sign in</button>
+            </>
+          )}
+          {account && (
+            <>
+              <span>
+                {account.chats_left} <i>{account.chats_left === 1 ? 'chat' : 'chats'}</i> left <i>today</i>
+              </span>
+              <button onClick={onProgress}>Progress</button>
+            </>
+          )}
+        </div>
       </header>
 
       <div className="split">
         <div className="choose">
-          <h1>Speak English with a coach who lets you finish.</h1>
+          <h1 className={isNew() ? undefined : 'home'}>Speak English with a coach who lets you finish.</h1>
           {(message || people.problem) && (
             <p className="notice" role="alert">
               {people.problem || message}
@@ -104,30 +113,28 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
               onBack={() => setSituation(null)}
             />
           ) : (
-            <nav aria-label="Choose a conversation">
-              <button className="main" onClick={() => onStart('everyday')}>
-                Everyday chat
-              </button>
-              <button onClick={() => setPickingRole(true)}>Job interview</button>
+            <nav className="cards" aria-label="Choose a conversation">
+              <Card name="Everyday chat" short="An easy talk about anything" first onClick={() => onStart('everyday')} />
+              <Card name="Job interview" short="Questions for the job you want" onClick={() => setPickingRole(true)} />
               {(Object.keys(SITUATIONS) as Situation[]).map((name) => (
-                <button key={name} onClick={() => setSituation(name)}>
-                  {SITUATIONS[name].name}
-                </button>
+                <Card key={name} {...SITUATIONS[name]} onClick={() => setSituation(name)} />
               ))}
             </nav>
           )}
-          {canTalk && !registering && <CoachSettings />}
-          {choosing &&
-            (challengesLeft > 0 ? (
-              <SpeakToday onChallenge={onChallenge} />
-            ) : (
-              <p className="small">
-                {account
-                  ? "You've had your 45-second challenges for today. New ones come tomorrow."
-                  : 'You have used your free 45-second challenges. Sign in for more every day.'}
-              </p>
-            ))}
-          {!usedUp && choosing && <PractiseSounds onOpen={onSounds} />}
+          {choosing && (
+            <div className="extras">
+              {challengesLeft > 0 ? (
+                <SpeakToday onChallenge={onChallenge} />
+              ) : (
+                <p className="small">
+                  {account
+                    ? "You've had your 45-second challenges for today. New ones come tomorrow."
+                    : 'You have used your free 45-second challenges. Sign in for more every day.'}
+                </p>
+              )}
+              {!usedUp && <PractiseSounds onOpen={onSounds} />}
+            </div>
+          )}
           {offerToSave && (
             <section className="invite" aria-label="Save your streak">
               <p>Save your streak and your reports, and see how your English changes. It's free.</p>
@@ -167,4 +174,20 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
   )
 }
 
-const chats = (count: number, name: string) => (count === 1 ? `1 ${name}` : `${count} ${name}s`)
+type CardProps = { name: string; short: string; people?: readonly string[]; first?: boolean; onClick: () => void }
+
+function Card({ name, short, people = [], first, onClick }: CardProps) {
+  return (
+    <button className={first ? 'first' : undefined} onClick={onClick}>
+      <span>{name}</span>
+      <span className="small">{short}</span>
+      {people.length > 0 && (
+        <span className="faces" aria-hidden="true">
+          {people.map((person) => (
+            <Face key={person} name={person} />
+          ))}
+        </span>
+      )}
+    </button>
+  )
+}

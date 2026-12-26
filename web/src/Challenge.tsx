@@ -5,6 +5,7 @@ import { Report } from './Report'
 import { useChallenge } from './useChallenge'
 import type { Result } from './useConversation'
 import { VoiceGrid } from './VoiceGrid'
+import { Wordmark } from './Wordmark'
 
 const THINK = 15 // Seconds, for those who start right away or speak a second time.
 const GET_READY = 3 // Seconds, for those who prepared.
@@ -111,7 +112,7 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
   return (
     <main className="start">
       <header>
-        <p className="wordmark">Uchaarit</p>
+        <Wordmark />
         <button className="end" onClick={onLeave}>
           Back
         </button>
