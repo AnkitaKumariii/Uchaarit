@@ -1,7 +1,7 @@
 """The sentences for practising pronunciation. The words between stars are the ones each set is about.
 
-Each set is about two sounds that people swap, because that is what Azure can tell. In our test with computer voices it caught
-all 22 swaps of these sounds, and called no right word wrong. It could not tell V from W, a missing or extra sound (iskool),
+Each set is about two sounds that people swap, because that is what Azure can tell. In our tests with computer voices it caught
+32 of 34 swaps of these sounds, and called no right word wrong. It could not tell V from W, a missing or extra sound (iskool),
 silent letters that are said, or stress, so there are no sets for those. Try new sounds with real sound first.
 
 Use plain words only, with no numbers, hyphens or short forms, so that Azure's words can be matched with ours.

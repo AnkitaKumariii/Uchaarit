@@ -337,7 +337,7 @@ PRONOUNCED = [
     ("s-sh", 3, "I am sure the station is shafe.", "safe"),
     ("z-j", 0, "The joo is busy in January.", "zoo"),
     ("z-j", 2, "These jeans have a broken jip.", "zip"),
-    ("z-j", 4, "The judge gave us a prije.", "prize"),
+    ("z-j", 1, "Just add a jero at the end.", "zero"),
     ("f-p", 0, "Please pill in the form.", "fill"),
     ("f-p", 2, "The poto is on my phone.", "photo"),
     ("f-p", 3, "Put the coffee near the pan.", "fan"),
