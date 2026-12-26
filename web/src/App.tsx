@@ -4,7 +4,7 @@ import { Challenge } from './Challenge'
 import type { Topic } from './topics'
 import { countFreeChat } from './freeChats'
 import { LastAnswer, type TakeName } from './LastAnswer'
-import { nameOf } from './languages'
+import { myLanguage, nameOf, rememberLanguage } from './languages'
 import { OwnLanguage } from './OwnLanguage'
 import { Progress } from './Progress'
 import type { Report as Made } from './reports'
@@ -12,8 +12,9 @@ import { Report } from './Report'
 import { Sounds } from './Pronunciation'
 import type { SoundSet } from './sounds'
 import { Start } from './Start'
+import { Translate } from './Translate'
 import { useReports } from './useReports'
-import { type Answer, type Result, type Turn, type View, useConversation } from './useConversation'
+import { type Answer, type Result, type Turn, type View, coachWords, useConversation } from './useConversation'
 import { VoiceGrid } from './VoiceGrid'
 
 const STATUS: Record<Turn, string> = {
@@ -43,6 +44,13 @@ export default function App() {
     },
     [setDeaf],
   )
+  const [language, setLanguage] = useState(myLanguage)
+  /** Does it in this language, and remembers the language for all the buttons. */
+  const inLanguage = (use: (code: string) => void) => (code: string) => {
+    rememberLanguage(code)
+    setLanguage(code)
+    use(code)
+  }
   const saved = useReports(people.account?.email)
   const [page, setPage] = useState<'start' | 'progress' | Made>('start')
   const [challenge, setChallenge] = useState<{ topic?: Topic } | null>(null)
@@ -130,6 +138,7 @@ export default function App() {
 
   const { view } = talk
   const latest = view.answers.at(-1)
+  const words = coachWords(view)
   if (view.turn === 'reporting')
     return (
       <main className="talk">
@@ -160,7 +169,17 @@ export default function App() {
         <div className="coach">
           {view.said && <p className="said">{view.said}</p>}
           {hearing && <p className="said">{playing}</p>}
-          <p>{hearing?.text || (view.turn !== 'speaking' && view.again) || view.coach}</p>
+          {hearing?.text || !words ? (
+            <p>{hearing?.text}</p>
+          ) : (
+            <Translate
+              text={words}
+              mine={language}
+              translation={view.translation?.of === words ? view.translation : null}
+              onTranslate={inLanguage(talk.translate)}
+              onHide={talk.hideTranslation}
+            />
+          )}
         </div>
         <VoiceGrid level={talk.level} speaker={listening ? 'you' : 'coach'} />
         <div className="you">
@@ -191,7 +210,11 @@ export default function App() {
             </button>
           </div>
         )}
-        <OwnLanguage disabled={!listening || !!view.again || !!view.language || view.comparing || !!view.nudge} onChoose={talk.sayIn} />
+        <OwnLanguage
+          mine={language}
+          disabled={!listening || !!view.again || !!view.language || view.comparing || !!view.nudge}
+          onChoose={inLanguage(talk.sayIn)}
+        />
         {view.notice && (
           <p className="notice" role="alert">
             {view.notice} {view.you && `Your answer is still here, so press "I'm done" to retry.`}
@@ -208,6 +231,8 @@ export default function App() {
           canAct={idle || view.turn === 'speaking'}
           canPlay={idle}
           playBoth={view.comparing}
+          language={language}
+          onExplain={inLanguage((code) => talk.explainIn(latest.number, code))}
           onAgain={talk.again}
           onPlaying={onPlaying}
           onHeardBoth={talk.heardBoth}

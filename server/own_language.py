@@ -77,39 +77,47 @@ Sentence: I don't know what to say.
 """.strip()
 
 
+# It only passes on a note that is known to be true. Asked to explain the correction itself, the model sometimes told
+# them to say the wrong words.
 EXPLAIN_PROMPT = """
-You explain English to someone whose first language is {language}. They said something wrong in English, and a teacher
-corrected it. Explain the correction in simple, everyday spoken {language}, as a kind friend would.
+You get a note from an English teacher to a learner, and the learner's first language. Say the note in that language,
+the way a kind friend would say it aloud.
 
-- Write in {language}, in its own script. Keep every English word that you talk about in English letters, inside
-  double quotation marks.
-- First say what to say instead of what: quote the words after Wrong, and the words after Right, exactly as they are.
-- Then give the teacher's reason. Say only what it says. Never add a rule or a reason of your own.
-- If there is no reason, say what the words after Right mean, and nothing about grammar.
-- At most three short sentences. No lists, no headings and no greeting.
+- Use simple, everyday words of that language, in its own script. School words for grammar, such as past tense, verb
+  and plural, may stay in English.
+- Everything in double quotation marks is English that they are learning. Keep it exactly as it is, in English letters
+  and in double quotation marks.
+- Say only what the note says. Never leave out its reason, and never add anything.
+- Never copy the note in English.
 
-Reply with the explanation alone.
-""".strip()
+Reply with your words alone.
 
-EXPLAIN_FULLER_PROMPT = """
-You explain English to someone whose first language is {language}. They gave a very short answer in English, with no
-mistake in it, and a teacher showed them a fuller way to say it. Write in simple, everyday spoken {language}, as a kind
-friend would.
-
-- Write in {language}, in its own script. Quote the fuller sentence once, exactly as it is, in English letters and
-  inside double quotation marks.
-- Say what the fuller sentence means, and that a whole sentence sounds more confident than a word or two.
-- Never say that their answer was wrong.
-- At most two short sentences. No lists, no headings and no greeting.
-
-Reply with the explanation alone.
+Examples:
+Language: Hindi
+Note: "One of" picks one from several, so the noun after it needs the plural, "shirts".
+"One of" का मतलब है कई में से एक, इसलिए उसके बाद plural आता है, यानी "shirts"।
+Language: Tamil
+Note: Furniture cannot be counted, so it cannot take "a", which means one.
+Furniture-ஐ எண்ண முடியாது. "a" என்றால் ஒன்று, அதனால் அது இங்கே வராது.
 """.strip()
 
 
-def to_explain(answer: str, said: str | None, better: str, why: str) -> str:
-    if said is None:
-        return f"Their answer: {answer}\nFuller: {better}"
-    return f"Their answer: {answer}\nWrong: {said}\nRight: {better}\nReason: {why or '(none)'}"
+def to_explain(language: Language, note: str) -> str:
+    return f"Language: {language.name}\nNote: {note}"
+
+
+_QUOTED = re.compile(r'"([^"]+)"')
+_STILL_ENGLISH = re.compile(r"(?:[A-Za-z']+[ ,.]+){6}[A-Za-z']+")
+
+
+def says_note(text: str, note: str) -> bool:
+    """Is all the English that they are learning there, and the rest in their language?"""
+    kept = [words.strip(" .,") for words in _QUOTED.findall(note)]
+    if any(words not in text for words in kept):
+        return False
+    for words in kept:
+        text = text.replace(words, "")
+    return any(letter.isalpha() and not letter.isascii() for letter in text) and not _STILL_ENGLISH.search(text)
 
 
 def to_simplify(question: str, started: str, said: str, translation: str) -> str:

@@ -715,7 +715,7 @@ class Session:
                 explained = await translate_coach(self._client, self._settings, answer.advice, language)
             elif answer.fix:
                 await asyncio.wait([self._explaining(answer)])
-                explained = await self._coach.explain_in(language, answer.text, answer.fix)
+                explained = await self._coach.explain_in(language, answer.fix)
         except Exception as error:
             log.warning("No explanation: %s", describe(error))
         await self._send(type="explained", number=answer.number, language=language.code, text=explained)

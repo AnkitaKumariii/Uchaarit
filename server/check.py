@@ -301,14 +301,16 @@ async def main(only: str) -> None:
 
     async def explaining_in_theirs() -> str:
         async def make(language: Language, case: tuple) -> tuple[str, list[str], str]:
-            answer, said, better, meant = case
+            fix, meant = case[1:]
+            return await coach.explain_in(language, fix), [], meant
+
+        cases = [("yes", Fix(None, "Yes, I like cooking at home"), r"confident")]
+        for answer, said, better, meant in REASONS[:4]:
             fix = Fix(said, better)
             fix = replace(fix, why=await coach.explain(answer, fix))
-            text = await coach.explain_in(language, answer, fix)
             # Without a reason that is surely true, it only has to say what is right.
-            return text, [said, better], meant if fix.why else ""
-
-        return await in_all_languages(REASONS[:4], make)
+            cases.append((f"{better}. {fix.why}", fix, meant if fix.why else ""))
+        return await in_all_languages(cases, make)
 
     async def interviewing() -> str:
         """From Gemini when there is a key. The Terminal says if it did not work and Sarvam wrote them."""

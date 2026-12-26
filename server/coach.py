@@ -19,7 +19,6 @@ from .fixes import (
     Fix,
     changes,
     contains,
-    plain,
     said_better,
     since_to_for,
     spelled_out,
@@ -28,7 +27,7 @@ from .fixes import (
     without_fillers,
 )
 from .interview import LAST_WORDS, REACTION, WAIT, Interview, Move
-from .own_language import EXPLAIN_FULLER_PROMPT, EXPLAIN_PROMPT, SIMPLE_PROMPT, Language, to_explain, to_simplify
+from .own_language import EXPLAIN_PROMPT, SIMPLE_PROMPT, Language, says_note, to_explain, to_simplify
 
 log = logging.getLogger(__name__)
 
@@ -517,15 +516,17 @@ class Coach:
         state = {"sentence": answer, "before": fix.said, "after": fix.better, "reason": why}
         return (await self._judge(state, exact=_EXACT))["exact"]
 
-    async def explain_in(self, language: Language, answer: str, fix: Fix) -> str:
-        """The correction, explained in their own language. The reason in it was already checked in English, so that no
-        rule is made up here."""
-        prompt = EXPLAIN_PROMPT if fix.said else EXPLAIN_FULLER_PROMPT
-        asked = to_explain(without_fillers(answer), fix.said, fix.better, fix.why)
-        text = await self._think(prompt.format(language=language.name), asked, max_tokens=500, quoted=True)
-        note("OWN", f"explained in {language.name}: {text}")
-        if plain(fix.better) not in plain(text):
-            raise RuntimeError("The explanation left out the better words")
+    async def explain_in(self, language: Language, fix: Fix) -> str:
+        """The correction, explained in their own language. The reason was already checked in English."""
+        better = tidy(fix.aloud or fix.better)
+        if not fix.said:
+            teacher = f'Your answer was right. A whole sentence sounds more confident: "{better}".'
+        else:
+            teacher = fix.why or f'The right way to say it is "{better}".'
+        text = await self._think(EXPLAIN_PROMPT, to_explain(language, teacher), max_tokens=500, quoted=True)
+        note("OWN", f'"{teacher}" in {language.name}: {text}')
+        if not says_note(text, teacher):
+            raise RuntimeError("The explanation lost some of the English, or is in English")
         return text
 
     async def explain_all(self, mistakes: list[Mistake]) -> list[Mistake]:
