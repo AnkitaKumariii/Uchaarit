@@ -292,10 +292,14 @@ export function useConversation(onFirstAnswer: () => void) {
   const setDeaf = useCallback((deaf: boolean) => {
     live.current.deaf = deaf
   }, [])
+  const { turn } = view
+  /** Only the voice whose turn it is. The microphone is always measured, so that it knows the room before your turn. */
   const level: Level = useCallback(() => {
-    const { mic, speaker } = live.current
-    return Math.max(mic?.level() ?? 0, speaker?.level() ?? 0)
-  }, [])
+    const { mic, speaker, deaf } = live.current
+    const you = mic?.level() ?? 0
+    if (turn === 'speaking') return speaker?.level() ?? 0
+    return turn === 'listening' && !deaf ? you : 0
+  }, [turn])
 
   useEffect(() => () => stop(), [stop])
 
