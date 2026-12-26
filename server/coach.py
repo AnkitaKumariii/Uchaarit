@@ -82,18 +82,18 @@ Your words are spoken aloud to someone who is learning to speak English with con
 """.strip()
 
 # They take turns. With only the rules above, nearly every reply began with "That sounds". Without an example, it only
-# repeats their words. It has said an example to somebody, so without_wrong_start() leaves those out.
+# repeats their words. The examples have gaps, because it once brought the subject of a whole one into the chat.
 _REACTIONS = (
-    ("say what you like about one detail", "Our parrot sings in the shower.", "A singing parrot is the best alarm clock."),
-    ("use a word or two that fits their mood, then a little more", "I dropped the wedding cake.", "Oh no, not the cake!"),
-    ("say something good that it shows about them", "I repaired my aunt's radio.", "You are clever with your hands."),
-    ("say a small, light opinion of your own", "I wear two different socks.", "Matching socks are too serious anyway."),
+    ("say what you like about one detail", "A ... is the best kind of ..."),
+    ("use a word or two that fits their mood, then a little more", "Oh no, not the ...!"),
+    ("say something good that it shows about them", "You really know how to ..."),
+    ("say a small, light opinion of your own", "... is always worth the trouble."),
 )
 _HOW_TO_REACT = """
 Your next reply has two parts.
-1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}. In another chat, someone
-said: "{said}" There, the reaction was: "{reaction}" Write a new one that fits what they told you now, and add nothing that
-they did not tell you. Never only repeat their words, never leave it out, and begin it with other words than before.
+1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}.
+It could be like this, with your own words in the gaps: "{example}" It must fit what they told you now, and add nothing
+that they did not tell you. Never only repeat their words, never leave it out, and begin it with other words than before.
 2. One short question.
 Never use the words "sounds", "must be", "must have", "must feel", "that's great" or "that's nice". You cannot see
 them. If they asked you something, asked for something such as a joke, shared bad news, or want to stop or change the
@@ -383,8 +383,8 @@ class Coach:
                 yield move.says
                 return
             system += f"\n\n{move.follow_up}"
-        way, said, reaction = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
-        system += f"\n\n{_HOW_TO_REACT.format(way=way, said=said, reaction=reaction)}"
+        way, example = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
+        system += f"\n\n{_HOW_TO_REACT.format(way=way, example=example)}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
@@ -398,7 +398,7 @@ class Coach:
             **options,
         )
         words = (chunk.choices[0].delta.content or "" async for chunk in stream if chunk.choices)
-        async for piece in without_wrong_start(words):
+        async for piece in without_brush_off(words):
             yield piece
 
     async def _reaction(self, move: Move, answer: str) -> str:
@@ -696,15 +696,13 @@ ENDING = 7  # Words.
 _TAG = re.compile(r"[ ,]+(you know|yaar|na|right)$", re.IGNORECASE)
 
 
-async def without_wrong_start(words: AsyncIterator[str]) -> AsyncIterator[str]:
-    """Drop a first sentence such as "I didn't catch that", or one of our example reactions. The model sometimes says
-    them although a rule forbids it."""
+async def without_brush_off(words: AsyncIterator[str]) -> AsyncIterator[str]:
+    """Drop a first sentence such as "I didn't catch that". The model sometimes says it although a rule forbids it."""
     first = left_out = ""
     async for piece in words:
         first += piece
         if end := re.search(r"[.!?]\s", first):
-            start = first[: end.end()]
-            if not _BRUSH_OFF.search(start) and not any(reaction in start for _, _, reaction in _REACTIONS):
+            if not _BRUSH_OFF.search(first[: end.end()]):
                 break
             left_out, first = first[: end.end()], first[end.end() :]
             note("COACH", f'left out: "{left_out}"')
