@@ -92,7 +92,8 @@ _REACTIONS = (
 _HOW_TO_REACT = """
 Your next reply has two parts.
 1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}.
-Use only what they told you. Never only say their own sentence back, with "you" in place of "I". Never leave it out, and begin it with other words than before.
+Use only what they told you. Never only say their own sentence back, with "you" in place of "I". Never leave it
+out, and begin it with other words than before.
 2. One short question.
 Never use the words "sounds", "must be", "must have", "must feel", "that's great" or "that's nice". You cannot see
 them. If they asked you something, asked for something such as a joke, shared bad news, or want to stop or change the
