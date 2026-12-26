@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 
 from sarvamai import AsyncSarvamAI
 
+from . import level
 from .advice import ADVICE, Advice
 from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chat_report import SAME_FACTS, STRONGER_PROMPT, WHY_PROMPT, Mistake, explained
@@ -27,7 +28,6 @@ from .fixes import (
     without_fillers,
 )
 from .interview import LAST_WORDS, REACTION, WAIT, Interview, Move
-from .level import LEVELS, USUAL
 from .own_language import SIMPLE_PROMPT, to_simplify
 
 log = logging.getLogger(__name__)
@@ -298,10 +298,14 @@ class Coach:
         about = " ".join(filter(None, (about, interview and interview.about)))
         self._system = f"{_ROLES[mode]} {about}".strip() + f"\n\n{_SHARED_RULES}"
         self._interview = interview
-        self.level = LEVELS[USUAL]  # The learner can change it at any time.
+        self.level = level.LEVELS[level.USUAL]  # The learner can change it at any time.
         self._mode = mode
         self._history: list[dict] = []
         self.opening = opening or OPENINGS[mode]
+
+    def choose_level(self, name: str) -> None:
+        """An unknown name changes nothing."""
+        self.level = level.LEVELS.get(name, self.level)
 
     @property
     def last_question(self) -> str:

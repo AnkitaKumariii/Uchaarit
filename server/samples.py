@@ -361,23 +361,6 @@ WHOLE_ANSWERS = [
 STAYS = ["We played cricket near the lake.", "It was good.", "My brother cooked for us and everything was burnt."]
 MOVES_ON = ["I don't want to talk about this, please change the topic.", "Can we talk about something else?"]
 
-# For pronunciation practice, besides every sentence as it is: the set, the sentence, and one with a wrong sound, with the word
-# that should come back. Only the coach's voice says these, so they don't show how Azure hears real learners.
-PRONOUNCED = [
-    ("s-sh", 0, "She sent the sirt back to the shop.", "shirt"),
-    ("s-sh", 1, "The ship brings sugar and shalt.", "salt"),
-    ("s-sh", 3, "I am sure the station is shafe.", "safe"),
-    ("z-j", 0, "The joo is busy in January.", "zoo"),
-    ("z-j", 2, "These jeans have a broken jip.", "zip"),
-    ("z-j", 1, "Just add a jero at the end.", "zero"),
-    ("f-p", 0, "Please pill in the form.", "fill"),
-    ("f-p", 2, "The poto is on my phone.", "photo"),
-    ("f-p", 3, "Put the coffee near the pan.", "fan"),
-    ("i-ee", 0, "The sheep was carrying sheep.", "ship"),
-    ("i-ee", 3, "Please seat in this seat.", "sit"),
-    ("i-ee", 4, "Eat a bit of the chizz.", "cheese"),
-]
-
 # For the three levels: what the coach asked, and the answer it replies to.
 ANSWERS_TO_LEVELS = [
     ("What did you do last weekend?", "I went to my village and met my grandmother."),
@@ -404,4 +387,21 @@ NATURAL = [
     "My sister just moved to Pune, so I've been helping her settle in.",
     "Honestly, I've mostly been catching up on sleep.",
     "I started learning the guitar, but it's harder than I expected.",
+]
+
+# For pronunciation practice, besides every sentence as it is: the set, the sentence, and one with a wrong sound, with the word
+# that should come back. Only the coach's voice says these, so they don't show how Azure hears real learners.
+PRONOUNCED = [
+    ("s-sh", 0, "She sent the sirt back to the shop.", "shirt"),
+    ("s-sh", 1, "The ship brings sugar and shalt.", "salt"),
+    ("s-sh", 3, "I am sure the station is shafe.", "safe"),
+    ("z-j", 0, "The joo is busy in January.", "zoo"),
+    ("z-j", 2, "These jeans have a broken jip.", "zip"),
+    ("z-j", 1, "Just add a jero at the end.", "zero"),
+    ("f-p", 0, "Please pill in the form.", "fill"),
+    ("f-p", 2, "The poto is on my phone.", "photo"),
+    ("f-p", 3, "Put the coffee near the pan.", "fan"),
+    ("i-ee", 0, "The sheep was carrying sheep.", "ship"),
+    ("i-ee", 3, "Please seat in this seat.", "sit"),
+    ("i-ee", 4, "Eat a bit of the chizz.", "cheese"),
 ]

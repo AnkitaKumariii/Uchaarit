@@ -35,7 +35,6 @@ from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_second_take, before_listening
 from .fixes import Fix, tidy, used
 from .interview import GOODBYE, ROLES, Interview
-from .level import LEVELS, USUAL
 from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate
 from .retake import Cut, after_starting_again
@@ -95,7 +94,7 @@ class Session:
         keep_report: Callable[[Report], Awaitable[bool]] | None = None,
         interview: Interview | None = None,
         keyterms: str | None = None,
-        level: str = USUAL,
+        level: str = "",
         speed: str = "normal",
     ):
         self._browser = browser
@@ -236,13 +235,6 @@ class Session:
             self._turns.invite()
         elif command in LANGUAGES and self._state == LISTENING and not (self._again or self._rescue or self._win or self._nudge):
             await self._start_rescue(LANGUAGES[command])
-
-    def _choose(self, setting: str, choice: str) -> None:
-        """Their level or the coach's speed. It counts from the next thing the coach says."""
-        if setting == "level" and choice in LEVELS:
-            self._coach.level = LEVELS[choice]
-        elif setting == "speed" and choice in SPEEDS:
-            self._settings = self._settings.at_speed(choice)
 
     async def _time_limit(self) -> None:
         await asyncio.sleep(self._settings.max_session_seconds)
@@ -907,6 +899,13 @@ class Session:
         # Sarvam reports the end only after the silence that marks it.
         waited = time.monotonic() - self._last_speech_end + self._settings.silence_ms / 1000
         return round(waited, 1)
+
+    def _choose(self, setting: str, choice: str) -> None:
+        """Their level or the coach's speed. It counts from the next thing the coach says."""
+        if setting == "level":
+            self._coach.choose_level(choice)
+        elif setting == "speed" and choice in SPEEDS:
+            self._settings = self._settings.at_speed(choice)
 
     def _in_background(self, work) -> asyncio.Task:
         async def quietly() -> None:
