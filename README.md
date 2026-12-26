@@ -34,6 +34,10 @@ Skill" track.
 - **Say it in your language.** When you are stuck, say the thought in Hindi, Bengali, Gujarati, Kannada, Malayalam,
   Marathi, Odia, Punjabi, Tamil or Telugu. The coach gives you one simple English sentence, you say it aloud, and the
   conversation carries on.
+- **Read the coach in your language.** The icon after the coach's last words translates them. English that you are learning,
+  such as the part to fix, stays in English.
+- **A correction explained in your language.** One button under the fix says what was wrong and why, in any of the same 10
+  languages.
 - **Tomorrow's question, from today's mistake.** A mistake you put right comes back the next day in a new question. Get
   it right and it returns after 3 days, then 7, then it is learned. One spoken answer keeps your streak, and a missed day
   is covered.
@@ -94,9 +98,9 @@ Stuck?    your language ──► Saaras ──► Sarvam Translate ──► Sa
 | Sarvam product | What we use it for |
 |---|---|
 | Saaras v4 (`saaras:v4`) | Live speech to text. Verbatim mode keeps "um" and "uh", and word times give us pauses. |
-| Sarvam 105B (`sarvam-105b`, `sarvam-105b-conversations`) | The conversation, and the corrected answer |
+| Sarvam 105B (`sarvam-105b`, `sarvam-105b-conversations`) | The conversation, the corrected answer, and explaining it in your language |
 | Sarvam Prism (`sarvam-prism`) | Deciding when you have finished, and rejecting wrong corrections |
-| Sarvam Translate (`sarvam-translate:v1`) | Turning what you say in your own language into English |
+| Sarvam Translate (`sarvam-translate:v1`) | Turning what you say in your own language into English, and the coach's words into your language |
 | Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`), optional | Writing the interview questions, and topics for typed subjects. It gets only the job or the subject. Without it, Sarvam 105B writes them. |
 | Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice, also for the sentences in pronunciation practice |
 | Azure pronunciation assessment, optional | Hearing that one sound was swapped for another. It gets the sentence and the recording, and only in that practice. |

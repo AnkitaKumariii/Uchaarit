@@ -24,6 +24,8 @@ export type Delivery = {
   fillers: number
 }
 
+export type InMyLanguage = { language: string; text: string | null } // null while it is on its way, empty if it failed.
+
 export type Take = { text: string; delivery: Delivery | null; audio: string | null }
 
 export type Answer = {
@@ -34,6 +36,7 @@ export type Answer = {
   fixed?: boolean | null // Did the second take use the fix? null when they said something else.
   recalled?: boolean // They got the phrase from last time right.
   selfFixed?: boolean // They put the mistake right before they heard the answer.
+  explained?: InMyLanguage // The fix or the advice.
   advice?: string // What was missing from an interview answer.
   fix?: Fix | null // undefined while we wait, null when there is nothing to fix.
 }
@@ -54,6 +57,8 @@ type Message<T> =
   | { type: 'starters'; texts: string[] }
   | { type: 'own_language'; language: string | null; question: string } // null when they are back in English.
   | { type: 'sentence'; said: string } // What they said in their language. The coach says it in English next.
+  | { type: 'translation'; of: string; language: string; text: string } // Of the coach's last words.
+  | { type: 'explained'; number: number; language: string; text: string }
   | { type: 'retake'; spoken: boolean } // They are starting the answer again. Spoken if they said so, and did not tap.
   | { type: 'interrupted'; number: number | null } // The answer with this number goes on.
   | { type: 'report'; report: Report; kept: boolean } // Kept in their account.
@@ -67,6 +72,7 @@ export type View = {
   hint: string
   notice: string
   again: string | null // The question being answered a second time.
+  translation: (InMyLanguage & { of: string }) | null // Only shown under the words that it is of.
   language: string | null // The language they are using to get unstuck.
   said: string // What they said in it. Set while they have its English sentence to say.
   starters: string[] // Ways to begin the first answer of a new visitor.
@@ -83,6 +89,7 @@ const START: View = {
   hint: '',
   notice: '',
   again: null,
+  translation: null,
   language: null,
   said: '',
   starters: [],
@@ -137,6 +144,10 @@ function update(view: View, message: Message<Take>): View {
     }
     case 'sentence':
       return { ...view, said: message.said }
+    case 'translation': // They may have hidden it, or picked another language since.
+      return view.translation?.language === message.language ? { ...view, translation: message } : view
+    case 'explained':
+      return { ...view, answers: change(message.number, { explained: message }) }
     case 'second_take':
       return {
         ...view,
@@ -165,6 +176,11 @@ function update(view: View, message: Message<Take>): View {
     default:
       return view
   }
+}
+
+/** What the coach's part of the screen says. */
+export function coachWords({ turn, again, coach }: View): string {
+  return (turn !== 'speaking' && again) || coach
 }
 
 export function explain(error: unknown): string {
@@ -295,6 +311,17 @@ export function useConversation(onFirstAnswer: () => void) {
   const heardBoth = useCallback(() => live.current.socket?.send('heard_both'), [])
   const retake = useCallback(() => live.current.socket?.send('retake'), [])
   const sayIn = useCallback((code: string) => live.current.socket?.send(code), [])
+  /** The server knows which words are on the screen. */
+  const translate = useCallback((language: string) => {
+    setView((now) => ({ ...now, translation: { of: coachWords(now), language, text: null } }))
+    live.current.socket?.send(`translate ${language}`)
+  }, [])
+  const hideTranslation = useCallback(() => setView((now) => ({ ...now, translation: null })), [])
+  const explainIn = useCallback((number: number, language: string) => {
+    const explained = { language, text: null }
+    setView((now) => ({ ...now, answers: now.answers.map((a) => (a.number === number ? { ...a, explained } : a)) }))
+    live.current.socket?.send(`explain ${language}`)
+  }, [])
   const again = useCallback(() => {
     live.current.speaker?.stop()
     live.current.socket?.send('again')
@@ -313,5 +340,5 @@ export function useConversation(onFirstAnswer: () => void) {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, setDeaf, level }
+  return { mode, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, translate, hideTranslation, explainIn, setDeaf, level }
 }

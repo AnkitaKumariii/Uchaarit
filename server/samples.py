@@ -252,7 +252,7 @@ REASONS = [
     ("yesterday I have went to the bank", "I have went to", "I went to", r"yesterday|finished|past"),
     ("my father work in a bank", "father work in", "father works in", r"one person|singular|\bs\b|father|he\b"),
     ("I am working here since two years", "here since two years", "here for two years", r"length|how long|period|duration|starting|start"),
-    ("we discussed about the problem", "discussed about the", "discussed the", r"already|not need|needs no|without"),
+    ("we discussed about the problem", "discussed about the", "discussed the", r"already|not? need|n.t need|needs no|without"),
     ("I am having two brothers", "am having two", "have two", r"\bown|state|possess|action|right now|happening"),
     ("I can able to drive", "can able to drive", "can drive", r"already|same|twice|both|not needed"),
     ("she is best student in my class", "is best student", "is the best student", r"\bthe\b"),
@@ -376,4 +376,13 @@ PRONOUNCED = [
     ("i-ee", 0, "The sheep was carrying sheep.", "ship"),
     ("i-ee", 3, "Please seat in this seat.", "sit"),
     ("i-ee", 4, "Eat a bit of the chizz.", "cheese"),
+]
+
+# What the coach says, for the translate button. What the translation must keep in English, and what it must say once it
+# is translated back into English.
+COACH_SAYS = [
+    ("Oh, that sounds tiring! What did you do after the exam?", "", r"\bwhat\b.*\b(after|exam)"),
+    ("Let's fix one thing. You said: I have went to. How would you say that better?", "I have went to", r"\bhow\b|better"),
+    ("Which one sounds right? First: she go to. Or second: she goes to.", "she goes to", r"which"),
+    ("That's lovely. Who taught your sister to cook?", "", r"who (taught|teach).*sister"),
 ]

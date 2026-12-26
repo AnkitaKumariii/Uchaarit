@@ -30,7 +30,7 @@ from .keyterms import keyterms
 from .main import load_client
 from .opening_list import EVERYDAY
 from .openings import Deck, new_subjects
-from .own_language import LANGUAGES, Language, translate
+from .own_language import LANGUAGES, Language, translate, translate_coach
 from .questions import write_questions
 from .report import Report
 from .samples import (
@@ -41,6 +41,7 @@ from .samples import (
     ALSO_SUBJECTS,
     BRUSHED_OFF,
     CLEAR,
+    COACH_SAYS,
     FALSE_REASONS,
     INTERVIEW_ANSWERS,
     JUMBLED,
@@ -268,6 +269,49 @@ async def main(only: str) -> None:
         )
         return score(results)
 
+    async def in_their_words(code: str, text: str, kept: list[str], meant: str) -> tuple[bool, str]:
+        """Is it in their language, with the English they are learning left alone? Its meaning is checked in English again."""
+        own = sum(letter.isalpha() and not letter.isascii() for letter in text)
+        back = await translate(client, settings, text, LANGUAGES[code])
+        right = own >= 8 and all(plain(words) in plain(text) for words in kept) and re.search(meant, back, re.IGNORECASE)
+        return bool(right), f"{text}\n            {back}"
+
+    async def in_all_languages(cases: list, make) -> str:
+        few_at_once = asyncio.Semaphore(3)  # Sarvam's basic plan takes 60 requests a minute.
+
+        async def result(code: str, case: tuple) -> tuple[bool, str, str]:
+            async with few_at_once:
+                began = time.monotonic()
+                try:
+                    text, kept, meant = await make(LANGUAGES[code], case)
+                    took = time.monotonic() - began
+                    right, got = await in_their_words(code, text, kept, meant)
+                except Exception as error:
+                    return False, f"{LANGUAGES[code].name}: {case[0]}", describe(error)
+            return right, f"{LANGUAGES[code].name}, {took:.1f}s: {case[0]}", got
+
+        return score(await asyncio.gather(*(result(code, case) for code in LANGUAGES for case in cases)))
+
+    async def translating() -> str:
+        async def make(language: Language, case: tuple) -> tuple[str, list[str], str]:
+            says, kept, meant = case
+            return await translate_coach(client, settings, says, language), [kept], meant
+
+        return await in_all_languages(COACH_SAYS, make)
+
+    async def explaining_in_theirs() -> str:
+        async def make(language: Language, case: tuple) -> tuple[str, list[str], str]:
+            fix, meant = case[1:]
+            return await coach.explain_in(language, fix), [], meant
+
+        cases = [("yes", Fix(None, "Yes, I like cooking at home"), r"confiden|reassur")]
+        for answer, said, better, meant in REASONS[:4]:
+            fix = Fix(said, better)
+            fix = replace(fix, why=await coach.explain(answer, fix))
+            # Without a reason that is surely true, it only has to say what is right.
+            cases.append((f"{better}. {fix.why}", fix, meant if fix.why else ""))
+        return await in_all_languages(cases, make)
+
     async def interviewing() -> str:
         """From Gemini when there is a key. The Terminal says if it did not work and Sarvam wrote them."""
         key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -415,6 +459,8 @@ async def main(only: str) -> None:
         "45-second talk: parts, points, mistakes, best sentence (Prism, 105B)": talks,
         "45-second talk: topics for typed subjects (Gemini or 105B)": typed_topics,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
+        "The coach's words in your language (Sarvam Translate)": translating,
+        "A mistake explained in your language (105B)": explaining_in_theirs,
         "Pronunciation: which sound was swapped? (Bulbul, Azure)": pronouncing,
         "Interview questions (Gemini or 105B)": interviewing,
         "A short interview, from start to end": whole_interview,

@@ -65,6 +65,11 @@ class TurnTaker:
         """The coach has stopped talking. It is the learner's turn."""
         self._set_timer(self._hint_if_silent())
 
+    def still_reading(self) -> None:
+        """They asked for help on the screen, so give them the whole wait again before the coach helps."""
+        if not (self._speaking or self._transcript_due or self.text):
+            self.invite()
+
     def speech_started(self) -> None:
         self._speaking = True
         self._stop_timer()
