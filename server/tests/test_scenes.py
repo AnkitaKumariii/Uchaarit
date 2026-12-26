@@ -7,6 +7,8 @@ import pytest
 from server import scene_list as words
 from server.care import MESSAGE
 from server.coach import WAIT_FOR_LINE, Coach
+from server.config import SPEEDS
+from server.level import LEVELS
 from server.openings import Deck
 from server.scene import (
     DEV, ISHITA, LISTENERS, NEHA, ROHAN, ROUNDS_WITHOUT_THEM, SCENES, TURNS_EACH, Discussion, Project, Standup, exchanges, said, scene_for,
@@ -61,6 +63,17 @@ async def test_a_whole_standup():
         report = report_of(browser)
         assert report["mode"] == "standup" and not any(m["mentioned"] for m in report["mistakes"]) and report["mistakes"]
         assert {p["name"] for p in report["situation"]["parts"]} == set(Standup.asks)
+
+
+async def test_the_level_and_the_speed_count_for_everyone():
+    async with conversation(["I agree, it helps people."], mode="discussion", level="beginner", speed="slow") as (browser, sarvam):
+        await browser.until(type="state", state="listening")
+        slow = sarvam.voice_options["pace"]
+        at = await answer(browser)
+        await browser.until(after=at, type="state", state="listening")
+        assert slow == pytest.approx(SPEEDS["slow"][0] * DEV.pace)
+        prompts = [c["messages"][0]["content"] for c in sarvam.chats if "practice group discussion" in c["messages"][0]["content"]]
+        assert prompts and all(prompt.endswith(LEVELS["beginner"].others) for prompt in prompts)
 
 
 async def test_nobody_stops_them_to_correct_a_mistake():

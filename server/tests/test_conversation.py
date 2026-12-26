@@ -96,7 +96,7 @@ class Browser:
 
 
 @asynccontextmanager
-async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday", role=None, questions_delay=0.0, listener=None):
+async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday", role=None, questions_delay=0.0, listener=None, level="", speed=""):
     fake = create_fake(script)
     fake.state.fail_chat = fail_chat
     fake.state.questions_delay = questions_delay
@@ -114,6 +114,7 @@ async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail
             asked = f"?deck={DECK.shuffle}.{DECK.used}"
             asked += "&phrase" if phrase else f"&first={first}" if first else f"&role={role}" if role else ""
             asked += f"&listener={listener}" if listener else ""
+            asked += (f"&level={level}" if level else "") + (f"&speed={speed}" if speed else "")
             address = f"ws://{host}/talk/{mode}{asked}"
             headers = {"Cookie": cookie} if cookie else None
             async with websockets.connect(address, origin=f"http://{host}", additional_headers=headers) as socket:

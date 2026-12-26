@@ -11,6 +11,7 @@ import { isNew, next, streak } from './memory'
 import { NextTime } from './NextTime'
 import { Register } from './Register'
 import { RolePicker } from './Role'
+import { CoachSettings } from './Settings'
 import { SignedIn } from './SignedIn'
 import { SITUATIONS } from './situations'
 import type { Mode, Options, Situation } from './useConversation'
@@ -110,6 +111,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
               ))}
             </nav>
           )}
+          {canTalk && !registering && <CoachSettings />}
           {canTalk && choosing && <SpeakToday onChallenge={onChallenge} />}
           {!usedUp && choosing && <PractiseSounds onOpen={onSounds} />}
           {offerToSave && (

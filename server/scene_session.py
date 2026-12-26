@@ -36,7 +36,9 @@ class SceneSession(Session):
         super().__init__(browser, client, settings, "everyday", **options)
         self._mode = scene.mode
         self._scene: Scene | None = scene  # None once someone was in distress. From then on it is only the coach.
+        level = self._coach.level
         self._coach = Coach(client, settings, scene.mode, opening=scene.opening[-1].text, setting=scene.setting)
+        self._coach.level = level
 
     async def _open_conversation(self) -> None:
         self._scene.begin(self._settings.max_session_seconds)
@@ -142,7 +144,9 @@ class SceneSession(Session):
     async def _care(self, answer: Answer, words: list[Word]) -> None:
         """The others leave, and the coach stays."""
         self._scene = None
+        level = self._coach.level
         self._coach = Coach(self._client, self._settings, "everyday")
+        self._coach.level = level
         await super()._care(answer, words)
 
     async def _write_report(self) -> Report:

@@ -33,13 +33,13 @@ LEARNER = "Learner"
 class Person:
     name: str
     voice: str = ""  # Empty for the coach's own.
-    pace: float = 1.05
+    pace: float = 0.95  # Next to the speed that the learner chose for the coach.
 
 
 # Four of Bulbul's voices, two of men and two of women, so that nobody sounds like the coach or like each other.
 ROHAN = Person("Rohan", "rohan_en_recovery")
 ISHITA = Person("Ishita", "ishita_en_social")
-DEV = Person("Dev", "dev_en_conversational", pace=1.0)
+DEV = Person("Dev", "dev_en_conversational", pace=0.9)
 NEHA = Person("Neha", "neha_en_customer")
 COACH = Person("Coach")
 
@@ -246,7 +246,7 @@ class Discussion(Scene):
         self._deck = deck
         self._sides = dict(zip((ROHAN, ISHITA), random.sample(("agree", "disagree"), 2)))
         self.opening = (
-            Line(DEV, f"{deck.deal(words.DISCUSSION_HELLOS)} The topic is: {self.about} {words.RULES}"),
+            Line(DEV, f"{deck.deal(words.DISCUSSION_HELLOS)} Here is our topic. {self.about} {words.RULES}"),
         )
 
     async def next_lines(self, coach: Coach, history: list[dict]) -> AsyncIterator[Line]:

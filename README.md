@@ -18,6 +18,9 @@ Skill" track.
   without you if you stay silent. **Explain a project** to a newcomer, an expert or a busy manager, hear what they
   understood, then explain it again in thirty seconds. Nobody stops you to correct your English there. The corrections
   are on the page, and the coach says one of them at the end.
+- **You choose your level and the coach's speed**, on the start page or during a chat. Beginners get easy words, a choice of
+  two when they make a mistake, and no stop for a missing "a" or "the". Advanced learners get harder questions, and a more
+  natural way to say things that are already correct.
 - **It rarely starts the same way.** The coach picks from more than 200 questions, and each browser hears the others first
   before one comes back.
 - **It waits.** If you stop partway through a thought, it holds back and offers a few words to carry on with. If you
@@ -130,6 +133,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/retake.py` | Cuts off what they said before they started again |
 | `server/coach.py` | What the coach says, and the one fix |
 | `server/fixes.py` | Compares an answer with its corrected version |
+| `server/level.py` | What the learner's level changes. The speeds are in `server/config.py` |
 | `server/nudge.py` | Asks learners to put a mistake right themselves |
 | `server/advice.py` | What can be missing from an interview answer |
 | `server/first_win.py` | A new visitor's first question, second take and comparison |

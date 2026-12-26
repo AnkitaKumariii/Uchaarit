@@ -20,10 +20,11 @@ from .bring_back import WELCOMES, Phrase, read_phrase
 from .challenge_session import ChallengeSession
 from .chat_report import practice
 from .coach import OPENINGS
-from .config import Settings
+from .config import SPEEDS, Settings
 from .first_win import first_question
 from .interview import ROLES, Interview
 from .keyterms import keyterms
+from .level import LEVELS, USUAL
 from .limits import Limits, Refused, from_environment
 from .openings import Deck, new_subjects, opening, read_deck
 from .questions import write_questions
@@ -71,7 +72,15 @@ def create_app(
                     scene = scene_for(mode, deck, timed.last_question_at, browser.query_params.get("listener", ""))
                     terms = keyterms(account.name if account else "")
                     await SceneSession(
-                        browser, client, timed, scene, on_first_answer=count, keep_report=keep_report, keyterms=terms
+                        browser,
+                        client,
+                        timed,
+                        scene,
+                        on_first_answer=count,
+                        keep_report=keep_report,
+                        keyterms=terms,
+                        level=chosen(browser, "level", LEVELS, USUAL),
+                        speed=chosen(browser, "speed", SPEEDS, "normal"),
                     ).run()
                     return
                 phrase = await phrase_from(browser, deck)
@@ -81,9 +90,10 @@ def create_app(
                 needs = practice(await people.recent_reports(account), mode) if account else ""
                 job = browser.query_params.get("role", "") if mode == "interview" else ""
                 role = ROLES.get(job)
+                level = chosen(browser, "level", LEVELS, USUAL)
                 interview = None
                 if role:
-                    write = partial(write_questions, role.job, role.field, role.subjects, client, timed, gemini_key)
+                    write = partial(write_questions, role.job, role.field, role.subjects, client, timed, gemini_key, also=LEVELS[level].questions)
                     interview = Interview(role, write, timed.last_question_at)
                 await Session(
                     browser,
@@ -99,6 +109,8 @@ def create_app(
                     about=" ".join(filter(None, (needs, subjects))),
                     keep_report=keep_report,
                     keyterms=keyterms(account.name if account else "", job),
+                    level=level,
+                    speed=chosen(browser, "speed", SPEEDS, "normal"),
                 ).run()
         except WebSocketDisconnect:
             pass  # They left before the chat began.
@@ -138,6 +150,11 @@ def moved_app(address: str) -> FastAPI:
         return RedirectResponse(address.rstrip("/") + request.url.path)
 
     return app
+
+
+def chosen(browser: WebSocket, setting: str, choices: dict, usual: str) -> str:
+    choice = browser.query_params.get(setting, "")
+    return choice if choice in choices else usual
 
 
 async def phrase_from(browser: WebSocket, deck: Deck) -> Phrase | None:
