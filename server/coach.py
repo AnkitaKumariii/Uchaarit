@@ -83,17 +83,17 @@ Your words are spoken aloud to someone who is learning to speak English with con
 
 # They take turns. With only the rules above, nearly every reply began with "That sounds".
 _REACTIONS = (
-    ("name the one detail in their answer that you like most", "Lights on the roof, lovely."),
-    ("use a word or two that fits their mood, then a few more", "Oh no, not the cake!"),
-    ("say how you would picture it", "I can just see your grandmother laughing."),
-    ("say what it shows about them", "You really look after your friends."),
-    ("say the main thing back in your own words, as if you were surprised", "Four hours for one photo!"),
-    ("say in a few words what you think about it", "A quiet morning is worth a lot."),
+    "name the one detail in their answer that you like most",
+    "use a word or two that fits their mood, then a few words about what happened",
+    "say how you picture what they told you",
+    "say something good that their answer shows about them",
+    "say the main thing back in your own words, as if you were surprised",
+    "say in a few words what you think about it",
 )
 _HOW_TO_REACT = """
 Your next reply has two parts.
-1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}. For another chat, that
-was: "{example}" Never leave it out, and begin it with other words than your earlier replies.
+1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}.
+Use only what they told you. Never leave it out, and begin it with other words than your earlier replies.
 2. One short question.
 Never use the words "sounds", "must be", "must have", "must feel", "that's great" or "that's nice". If they asked you
 something, shared bad news, or want to stop or change the subject, answer that first, in place of this reaction.
@@ -382,8 +382,8 @@ class Coach:
                 yield move.says
                 return
             system += f"\n\n{move.follow_up}"
-        way, example = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
-        system += f"\n\n{_HOW_TO_REACT.format(way=way, example=example)}"
+        way = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
+        system += f"\n\n{_HOW_TO_REACT.format(way=way)}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
