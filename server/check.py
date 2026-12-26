@@ -176,7 +176,8 @@ async def main(only: str) -> None:
             said = "".join([piece async for piece in one.reply(answer)])
             one.remember("user", answer)
             one.remember("assistant", said)
-            results.append((not re.search(SAME_OLD, said, re.IGNORECASE), answer, said))
+            reacted = len(re.findall(r"[.!?](?=\s|$)", said)) > 1
+            results.append((reacted and not re.search(SAME_OLD, said, re.IGNORECASE), answer, said))
         return score(results)
 
     async def finding_subjects() -> str:

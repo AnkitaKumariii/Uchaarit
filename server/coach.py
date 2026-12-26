@@ -81,18 +81,22 @@ Your words are spoken aloud to someone who is learning to speak English with con
 - Ignore "um", "uh" and repeated words. The text comes from speech recognition, so a word can be wrong.
 """.strip()
 
-# One is picked for each reply. With only the rules above, nearly every reply began with "That sounds".
+# They take turns. With only the rules above, nearly every reply began with "That sounds".
 _REACTIONS = (
-    "Begin by naming the detail in their answer that interests you most.",
-    "Begin with a short word that fits their mood, such as wow, oh no, nice, really, ha or ouch.",
-    "Begin with what you think it was like for them, as a small guess.",
-    "Begin with the main thing they told you, in a few words of your own.",
-    "Begin by saying what this tells you about them, if it is something good.",
-    "Begin with what surprised you, or what you are curious about.",
+    ("name the one detail in their answer that you like most", "Lights on the roof, lovely."),
+    ("use a word or two that fits their mood, then a few more", "Oh no, not the cake!"),
+    ("say how you would picture it", "I can just see your grandmother laughing."),
+    ("say what it shows about them", "You really look after your friends."),
+    ("say the main thing back in your own words, as if you were surprised", "Four hours for one photo!"),
+    ("say in a few words what you think about it", "A quiet morning is worth a lot."),
 )
 _HOW_TO_REACT = """
-For this reply: {way} Then ask your question. Never use the words "that sounds", "sounds like", "that's great" or
-"that's nice". If they asked you something, or shared bad news, or want to stop or change the subject, answer that first.
+Your next reply has two parts.
+1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}. For another chat, that
+was: "{example}" Never leave it out, and begin it with other words than your earlier replies.
+2. One short question.
+Never use the words "sounds", "must be", "must have", "must feel", "that's great" or "that's nice". If they asked you
+something, shared bad news, or want to stop or change the subject, answer that first, in place of this reaction.
 """.strip()
 
 # For the moments when the learner is lost. The chat model often passed over a rule about them and chatted
@@ -294,6 +298,7 @@ class Coach:
         self._interview = interview
         self._mode = mode
         self._history: list[dict] = []
+        self._first_reaction = random.randrange(len(_REACTIONS))
         self.opening = opening or OPENINGS[mode]
 
     @property
@@ -377,7 +382,8 @@ class Coach:
                 yield move.says
                 return
             system += f"\n\n{move.follow_up}"
-        system += f"\n\n{_HOW_TO_REACT.format(way=random.choice(_REACTIONS))}"
+        way, example = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
+        system += f"\n\n{_HOW_TO_REACT.format(way=way, example=example)}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,

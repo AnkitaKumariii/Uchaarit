@@ -370,7 +370,7 @@ A_CHAT = [
     "I want to work in a bank after college.",
     "My uncle works there and he likes it.",
 ]
-SAME_OLD = r"\b(that|it|this) sounds\b|\bsounds (like|fun|nice|good|great|stressful)|\bthat's (great|nice)\b"
+SAME_OLD = r"\bsounds?\b|\bmust (be|have|feel)\b|\bthat's (great|nice)\b"
 
 # In an everyday chat about their weekend. The coach should stay with that, and pick a subject of its own only for the second kind.
 STAYS = ["We played cricket near the lake.", "It was good.", "My brother cooked for us and everything was burnt."]
