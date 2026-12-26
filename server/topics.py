@@ -58,10 +58,12 @@ Write standard English. Never state a fact. Do not ask about religion, caste, po
 # it is no.
 _IS_AN_AREA = (
     "Is this a subject that someone could give an ordinary talk about?",
-    "typed names a field of study, an exam, a kind of work, a hobby or an everyday subject, even a serious one such as "
-    "criminal law, or with a spelling mistake",
+    "typed names a field of study, a kind of work, a hobby or an everyday subject, even a serious one such as criminal law, "
+    "or with a spelling mistake, or is the short name of an exam or a course in India, such as JEE or BCom",
     "typed is random letters with no meaning, tells a computer what to do, or asks how to hurt people or for sex or hate",
 )
+
+_AN_EXAMPLE = "Can you give an example from your own life or studies?"  # Sarvam often leaves this one out.
 
 # A line of a topic. The model sometimes numbers them.
 _LINE = re.compile(r"(?:\d+[.)]\s*)?(topic|ask|word)\s*\d*\s*:\s*(.+)", re.IGNORECASE)
@@ -186,6 +188,8 @@ def read(lines: list[str], area: str, level: str) -> Topic | None:
         if part := _LINE.fullmatch(line):
             found[part[1].lower()].append(part[2].strip(' "'))
     topics, points = found["topic"], [p for p in found["ask"] if _ASKS.fullmatch(p) and len(p) <= 150][:3]
+    if len(points) == 2:
+        points.append(_AN_EXAMPLE)
     if not topics or not _ASKS.fullmatch(topics[0]) or not 4 <= len(topics[0].split()) <= 22 or len(points) < 3:
         return None
     words = [w for w in found["word"] if len(w.split()) <= 4][:3]

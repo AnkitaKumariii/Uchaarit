@@ -26,8 +26,7 @@ PARTS = {
     "ending": (
         "Does the talk have an ending?",
         "the last sentence of talk sums up or closes it, such as so that is why I think so, in short, or thank you",
-        "talk stops partway through a thought, or its last sentence only adds one more point, step, reason, detail or example, "
-        "such as also he should",
+        "talk stops partway through a thought, or right after one more reason, detail or example",
     ),
 }
 
@@ -36,6 +35,14 @@ You get numbered sentences from a short talk by someone who is learning to speak
 strongest: clear, specific and about the topic? Reply with its number alone.
 """.strip()
 SHORTEST_BEST, LONGEST_BEST = 5, 35  # Words.
+
+
+# Prism takes a last sentence such as "Also he should call the police." for an ending.
+_ONE_MORE = re.compile(r"(and |um,? |uh,? )*(also|another|secondly|thirdly)\b", re.IGNORECASE)
+
+
+def stops_on_one_more(talk: str) -> bool:
+    return bool(_ONE_MORE.match(re.split(r"[.!?।]\s+", talk.strip())[-1]))
 
 
 def covers(point: str) -> tuple[str, str, str]:

@@ -10,7 +10,7 @@ from sarvamai import AsyncSarvamAI
 from .advice import ADVICE, Advice
 from .bring_back import GOT_IT_RIGHT, QUESTION_PROMPT, Phrase
 from .chat_report import SAME_FACTS, STRONGER_PROMPT, WHY_PROMPT, Mistake, explained
-from .challenge import BEST_SENTENCE, PARTS, covers, sentences_of
+from .challenge import BEST_SENTENCE, PARTS, covers, sentences_of, stops_on_one_more
 from .chatlog import note
 from .config import Settings
 from .fixes import (
@@ -491,12 +491,16 @@ class Coach:
         """Which parts of a good short talk it has, and which of the points it covers."""
         parts, covered = await self.chances_in_talk(topic, points, talk)
         note("TALK", f"parts: {parts}, points: {covered}")
-        enough = self._settings.sure_it_is_there
-        return [part for part, chance in parts.items() if chance >= enough], [n for n, c in enumerate(covered) if c >= enough]
+        return (
+            [part for part, chance in parts.items() if chance >= self._settings.sure_it_is_there],
+            [n for n, chance in enumerate(covered) if chance >= self._settings.sure_it_is_covered],
+        )
 
     async def chances_in_talk(self, topic: str, points: list[str], talk: str) -> tuple[dict[str, float], list[float]]:
         asked = PARTS | {f"covers_{number}": covers(point) for number, point in enumerate(points)}
         chances = await self._judge({"topic": topic, "talk": without_fillers(talk)}, **asked)
+        if stops_on_one_more(talk):
+            chances["ending"] = 0.0
         return {part: chances[part] for part in PARTS}, [chances[f"covers_{number}"] for number in range(len(points))]
 
     async def best_sentence(self, topic: str, talk: str, mistakes: list[Fix]) -> str:

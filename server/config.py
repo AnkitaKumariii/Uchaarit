@@ -89,7 +89,8 @@ class Settings:
 
     # The 45-second challenge. See challenge.py. The time counts sound, so a slow connection takes nothing from it.
     challenge_seconds: int = 45
-    sure_it_is_there: float = 0.5  # At least this chance that a talk has a part, such as an example, or a key point.
+    sure_it_is_there: float = 0.5  # At least this chance that a talk has a part, such as an example.
+    sure_it_is_covered: float = 0.3  # The same for a key point. Live, those covered got 0.43 or more, and others 0.16 or less.
     wait_for_topic: float = 6.0  # For each source of a topic about an area that they typed.
 
     # Silence that closes one piece of speech. This is not the end of the

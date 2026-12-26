@@ -274,7 +274,8 @@ async def main(only: str) -> None:
         for (name, talk, parts, covered), (had, points) in zip(TALKS, found):
             got = had | dict(enumerate(points))
             for part, chance in got.items():
-                right = (chance >= settings.sure_it_is_there) == (part in parts or part in covered)
+                enough = settings.sure_it_is_there if part in had else settings.sure_it_is_covered
+                right = (chance >= enough) == (part in parts or part in covered)
                 results.append((right, f"{name}, {part}", f"{chance:.2f}, should be {'there' if part in parts or part in covered else 'missing'}"))
         lines = []
         for name, talk, _, _ in TALKS:

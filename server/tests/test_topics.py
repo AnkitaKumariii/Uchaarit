@@ -120,9 +120,11 @@ async def test_sarvam_gets_a_second_try_unless_it_is_down():
 def test_numbered_lines_and_requests_are_read_but_not_facts():
     numbered = TOPIC.replace("Ask: Which part is the hardest?", "2. Ask 1: Describe the hardest part.")
     assert read(numbered.splitlines(), "nursing", EASY).points[0] == "Describe the hardest part."
-    assert read(TOPIC.replace("Which part is the hardest?", "Nurses work 12 hours.").splitlines(), "nursing", EASY) is None
+    assert read(TOPIC.replace("Which part is the hardest?", "Nurses work 12 hours.").splitlines(), "nursing", EASY).points[0] == "Why do people choose it?"
 
 
 def test_a_topic_with_missing_parts_is_not_used():
-    assert read(TOPIC.replace("Ask: Why do people choose it?\n", "").splitlines(), "nursing", EASY) is None
+    two = TOPIC.replace("Ask: Why do people choose it?\n", "")
+    assert len(read(two.splitlines(), "nursing", EASY).points) == 3  # An example can always be asked for.
+    assert read(two.replace("Ask: Have you met a good nurse?\n", "").splitlines(), "nursing", EASY) is None
     assert read(["Topic: Nursing", "Ask: a?", "Ask: b?", "Ask: c?"], "nursing", EASY) is None
