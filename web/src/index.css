@@ -255,6 +255,7 @@ nav {
 
 .goals span {
   color: var(--soft);
+  text-align: right;
 }
 
 .roles {
@@ -620,6 +621,23 @@ select {
   display: grid;
   gap: 0.4rem;
   color: var(--soft);
+}
+
+/* Practising pronunciation */
+
+.say .target {
+  text-decoration: underline;
+  text-decoration-color: var(--soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.say .unclear {
+  color: var(--green);
+}
+
+.extra {
+  min-height: 2.6rem;
 }
 
 /* The report and the progress page */

@@ -14,7 +14,8 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
-from . import chatlog, registration, topics
+from . import chatlog, pronunciation, registration, topics
+from .azure import Azure
 from .bring_back import Phrase, read_phrase
 from .challenge_session import ChallengeSession
 from .chat_report import practice
@@ -38,11 +39,13 @@ def create_app(
     limits: Limits | None = None,
     people: Registration | None = None,
     gemini_key: str = "",
+    azure: Azure | None = None,
 ) -> FastAPI:
     limits = limits or Limits()
     app = FastAPI(title="Uchaarit", docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(registration.routes(people))
     app.include_router(topics.routes(client, settings, gemini_key))
+    app.include_router(pronunciation.routes(client, settings, azure))
 
     @app.websocket("/talk/{mode}")
     async def talk(browser: WebSocket, mode: str) -> None:
@@ -151,7 +154,7 @@ def _app() -> FastAPI:
         return moved_app(address)
     client = load_client()  # It also reads the .env file.
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    return create_app(client, *from_environment(), registration.from_environment(), gemini_key)
+    return create_app(client, *from_environment(), registration.from_environment(), gemini_key, pronunciation.from_environment())
 
 
 def __getattr__(name: str):

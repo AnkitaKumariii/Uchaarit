@@ -64,6 +64,21 @@ if [ "${GEMINI:-on}" != off ]; then
   fi
 fi
 
+# Optional: Azure checks pronunciation. AZURE=off leaves the practice out.
+if [ "${AZURE:-on}" != off ]; then
+  if ! { saved uchaarit-azure-speech-key && saved uchaarit-azure-speech-region; }; then
+    echo "Next are two values for pronunciation practice. To leave it out, just press Enter."
+  fi
+  if { saved uchaarit-azure-speech-key || ask uchaarit-azure-speech-key "your Azure Speech key" '^[A-Za-z0-9]{32,}$'; } &&
+     { saved uchaarit-azure-speech-region ||
+       ask uchaarit-azure-speech-region "its region, such as centralindia" '^[a-z]+[a-z0-9]*$'; }; then
+    secrets+=(uchaarit-azure-speech-key uchaarit-azure-speech-region)
+    env_secrets+=",AZURE_SPEECH_KEY=uchaarit-azure-speech-key:latest,AZURE_SPEECH_REGION=uchaarit-azure-speech-region:latest"
+  else
+    echo "Pronunciation practice stays off."
+  fi
+fi
+
 # This keeps today's talking time, so that a restart does not reset the daily limit.
 gcloud storage buckets describe "gs://$bucket" >/dev/null 2>&1 ||
   gcloud storage buckets create "gs://$bucket" --location "$region" --uniform-bucket-level-access --public-access-prevention

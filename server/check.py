@@ -15,7 +15,9 @@ from dataclasses import replace
 
 from sarvamai import RealtimeAudioInput, RealtimeConfigUpdate, RealtimeEnd, RealtimeError, RealtimeTranscriptFinal
 
+from . import pronunciation
 from .advice import ADVICE
+from .azure import assess
 from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
@@ -43,6 +45,7 @@ from .samples import (
     OWN_LANGUAGE,
     OWN_LANGUAGE_MEANT,
     PHRASES,
+    PRONOUNCED,
     RANDOM,
     SEEN,
     SHORT,
@@ -302,6 +305,26 @@ async def main(only: str) -> None:
         made = await asyncio.gather(*(topic(a, LEVELS[n % 3]) for n, a in enumerate(TYPED + NOT_TYPED)))
         return score(made + await asyncio.gather(*(allowed(a) for a in ALSO_SUBJECTS + ALSO_NOT)))
 
+    async def pronouncing() -> str:
+        """The coach's voice says each sentence as it is, and once with a word changed as people often change it."""
+        azure = pronunciation.from_environment()
+        if not azure:
+            return "no Azure key, so this practice is off"
+        results = []
+        for name, number, said, wanted in PRONOUNCED:  # One at a time, which is all that the free plan allows.
+            sentence = pronunciation.SENTENCES[name][number]
+
+            async def text():
+                yield said or sentence.text
+
+            sound = to_16k(b"".join([chunk async for chunk in speak(client, settings, text())]))
+            words = await assess(azure, sentence.text, sound, settings.mic_rate, settings.wait_for_azure)
+            place = pronunciation.judge(sentence, words, settings.clear_word)["word"]
+            got = sentence.words[place] if place is not None else None
+            scores = ", ".join(f"{w.word} {w.score:.0f}" for w in words) or "nothing heard"
+            results.append((bool(words) and got == wanted, said or sentence.text, f"{got or 'all clear'}, should be {wanted or 'all clear'}. {scores}"))
+        return score(results)
+
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
@@ -321,6 +344,7 @@ async def main(only: str) -> None:
         "45-second talk: parts, points, mistakes, best sentence (Prism, 105B)": talks,
         "45-second talk: topics for typed subjects (Gemini or 105B)": typed_topics,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
+        "Pronunciation: which word was not clear? (Bulbul, Azure)": pronouncing,
         "Interview questions (Gemini or 105B)": interviewing,
         "A short interview, from start to end": whole_interview,
     }

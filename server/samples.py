@@ -328,3 +328,18 @@ WHOLE_ANSWERS = [
         "played cards. The trip back was good, but the train was two hours late.",
     ),
 ]
+
+# For pronunciation practice: the set, the sentence, what is said instead of it, and the word that should come back.
+# Only the coach's voice says these, so they show if Azure hears a wrong sound, and not how it hears real learners.
+PRONOUNCED = [
+    ("v-w", 0, "", None),
+    ("s-sh", 0, "", None),
+    ("long-short", 1, "", None),
+    ("silent", 0, "", None),
+    ("interview", 0, "", None),
+    ("v-w", 1, "Wear a warm west in this weather.", "vest"),
+    ("s-sh", 1, "The sip brings sugar and salt.", "ship"),
+    ("z-j", 0, "The joo is busy in January.", "zoo"),
+    ("f-p", 2, "The poto is on my phone.", "photo"),
+    ("together", 1, "My iskool starts in spring.", "school"),
+]

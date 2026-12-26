@@ -9,6 +9,8 @@ import { OwnLanguage } from './OwnLanguage'
 import { Progress } from './Progress'
 import type { Report as Made } from './reports'
 import { Report } from './Report'
+import { Sounds } from './Pronunciation'
+import type { SoundSet } from './sounds'
 import { Start } from './Start'
 import { useReports } from './useReports'
 import { type Answer, type Result, type Turn, type View, useConversation } from './useConversation'
@@ -35,6 +37,7 @@ export default function App() {
   const saved = useReports(people.account?.email)
   const [page, setPage] = useState<'start' | 'progress' | Made>('start')
   const [challenge, setChallenge] = useState<{ topic?: Topic } | null>(null)
+  const [sounds, setSounds] = useState<SoundSet[] | null>(null)
   const [seen, setSeen] = useState<Made | null>(null) // The last chat's report, once they have moved on.
 
   if (!talk.mode) {
@@ -67,6 +70,7 @@ export default function App() {
         </>
       )
     }
+    if (sounds) return <Sounds sets={sounds} onLeave={() => setSounds(null)} />
     if (challenge)
       return (
         <Challenge
@@ -110,6 +114,7 @@ export default function App() {
         }}
         onStart={talk.start}
         onChallenge={(topic) => setChallenge({ topic })}
+        onSounds={setSounds}
       />
     )
   }

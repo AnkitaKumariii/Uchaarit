@@ -38,6 +38,8 @@ Skill" track.
   Prepare with key points and useful words, or start right away. The coach stays silent while you speak. Then see whether
   you had a clear point, a reason, an example and an ending, and which key points you covered. Speak on it again and
   compare both takes. There is also a new topic every day, the same for everyone.
+- **Pronunciation practice.** Pick a sound, such as V and W, hear a sentence and say it. If one word was not clear, the coach
+  says it slowly and you try again. There is no score, and nobody has to change their accent. It needs an Azure key.
 - **A report after every chat.** It shows your best moment, the mistakes the coach noticed but did not mention, one of
   your answers said better, and how you spoke. For people who are signed in it is saved, the next chats practise the
   mistakes that keep coming back, and a progress page compares you only with your own first chats. There is no score.
@@ -92,7 +94,8 @@ Stuck?    your language ──► Saaras ──► Sarvam Translate ──► Sa
 | Sarvam Prism (`sarvam-prism`) | Deciding when you have finished, and rejecting wrong corrections |
 | Sarvam Translate (`sarvam-translate:v1`) | Turning what you say in your own language into English |
 | Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`), optional | Writing the interview questions, and topics for typed subjects. It gets only the job or the subject. Without it, Sarvam 105B writes them. |
-| Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice |
+| Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice, also for the sentences in pronunciation practice |
+| Azure pronunciation assessment, optional | Finding a word that was not clear. It gets the sentence and the recording, and only in that practice. |
 
 The fix is found by comparing your answer with its corrected version in code. The model does not get to describe your
 mistake, so it cannot quote one you did not make.
@@ -120,6 +123,9 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/topics.py` | Picks a topic, or gets one for a subject that someone typed |
 | `server/challenge.py` | What makes a good short talk |
 | `server/challenge_session.py` | Runs one challenge: two takes and the report |
+| `server/pronunciation.py` | Pronunciation practice: the voice, the check, and which word to work on |
+| `server/pronunciation_list.py` | Its sentences and tips |
+| `server/azure.py` | Asks Azure how clear each word was |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/chat_report.py` | The report after a chat, and what the next chat should practise |
@@ -138,6 +144,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `web/src/Report.tsx` | The report on screen |
 | `web/src/Progress.tsx` | The progress page. `web/src/reports.ts` does its sums |
 | `web/src/Challenge.tsx` | The 45-second challenge on screen |
+| `web/src/Pronunciation.tsx` | Pronunciation practice on screen |
 | `web/src/account.ts` | Keeps them in step with an account |
 | `web/privacy.html` | What we keep, for visitors |
 
@@ -190,6 +197,20 @@ To stop using it on Google Cloud Run, run `GEMINI=off bash deploy.sh your-projec
 may be used to improve Google's products, so we send only the job and a few
 subjects, or the subject that someone typed.
 
+### Turn on pronunciation practice
+
+This is optional. Without a key, the page does not offer it.
+
+1. In the [Azure portal](https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices), create a **Speech**
+   resource. Choose the region **Central India** and the pricing tier **Free F0**.
+2. Open the resource, then **Keys and Endpoint**. Copy **KEY 1** and the **Location/Region**, such as `centralindia`.
+3. On Google Cloud Run, run `bash deploy.sh your-project-id` and paste both when it asks. On Render, add them as
+   `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` under **Environment**. On your computer, put them in `.env`, then try them
+   with `bash start.sh check pronunciation`.
+
+The free plan has 5 hours of sound a month and checks one recording at a time. The app sends at most 30 minutes a day. You
+can change both in `server/config.py`. To turn it off on Google Cloud Run, run `AZURE=off bash deploy.sh your-project-id`.
+
 ### With Google Cloud Run
 
 `deploy.sh` puts the app in Mumbai, wakes faster and keeps the daily total. It needs a Google Cloud project with billing
@@ -204,7 +225,8 @@ turned on.
    bash deploy.sh your-project-id
    ```
 
-3. Paste your Sarvam key when it asks, then the two values for registration and a Gemini key. Press Enter to leave one out.
+3. Paste your Sarvam key when it asks, then the two values for registration, a Gemini key and the two values from
+   Azure. Press Enter to leave one out.
    They are kept in Google's Secret Manager, not in the code.
 4. It prints the public address at the end. For registration, add that address to **Authorized JavaScript origins** in
    your [Google client](https://console.cloud.google.com/auth/clients).
