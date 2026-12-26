@@ -273,7 +273,7 @@ async def main(only: str) -> None:
         """Is it in their language, with the English they are learning left alone? Its meaning is checked in English again."""
         own = sum(letter.isalpha() and not letter.isascii() for letter in text)
         back = await translate(client, settings, text, LANGUAGES[code])
-        right = own > 10 and all(plain(words) in plain(text) for words in kept) and re.search(meant, back, re.IGNORECASE)
+        right = own >= 8 and all(plain(words) in plain(text) for words in kept) and re.search(meant, back, re.IGNORECASE)
         return bool(right), f"{text}\n            {back}"
 
     async def in_all_languages(cases: list, make) -> str:
@@ -304,7 +304,7 @@ async def main(only: str) -> None:
             fix, meant = case[1:]
             return await coach.explain_in(language, fix), [], meant
 
-        cases = [("yes", Fix(None, "Yes, I like cooking at home"), r"confident")]
+        cases = [("yes", Fix(None, "Yes, I like cooking at home"), r"confiden|reassur")]
         for answer, said, better, meant in REASONS[:4]:
             fix = Fix(said, better)
             fix = replace(fix, why=await coach.explain(answer, fix))

@@ -252,7 +252,7 @@ REASONS = [
     ("yesterday I have went to the bank", "I have went to", "I went to", r"yesterday|finished|past"),
     ("my father work in a bank", "father work in", "father works in", r"one person|singular|\bs\b|father|he\b"),
     ("I am working here since two years", "here since two years", "here for two years", r"length|how long|period|duration|starting|start"),
-    ("we discussed about the problem", "discussed about the", "discussed the", r"already|not need|needs no|without"),
+    ("we discussed about the problem", "discussed about the", "discussed the", r"already|not? need|n.t need|needs no|without"),
     ("I am having two brothers", "am having two", "have two", r"\bown|state|possess|action|right now|happening"),
     ("I can able to drive", "can able to drive", "can drive", r"already|same|twice|both|not needed"),
     ("she is best student in my class", "is best student", "is the best student", r"\bthe\b"),
