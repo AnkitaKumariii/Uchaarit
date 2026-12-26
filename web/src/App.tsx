@@ -11,6 +11,7 @@ import type { Report as Made } from './reports'
 import { Report } from './Report'
 import { Sounds } from './Pronunciation'
 import type { SoundSet } from './sounds'
+import { CoachSettings } from './Settings'
 import { Start } from './Start'
 import { useReports } from './useReports'
 import { type Answer, type Result, type Turn, type View, useConversation } from './useConversation'
@@ -151,9 +152,20 @@ export default function App() {
         <p className="status" role="status">
           {listening ? yourTurn(view) : STATUS[view.turn]}
         </p>
-        <button className="end" onClick={talk.end}>
-          End chat
-        </button>
+        <div className="controls">
+          <button popoverTarget="settings" aria-label="Settings">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M2 6h9m5 0h2M2 14h2m5 0h9" />
+              <circle cx="13.5" cy="6" r="2.5" />
+              <circle cx="6.5" cy="14" r="2.5" />
+            </svg>
+          </button>
+          <button onClick={talk.end}>End chat</button>
+        </div>
+        <div id="settings" popover="auto">
+          <CoachSettings onChange={talk.choose} />
+          <p className="small">Changes start with the coach's next words.</p>
+        </div>
       </header>
 
       <section className="stage">

@@ -30,11 +30,12 @@ from .chat_report import Report, asked_in, write
 from .care import MESSAGE, needs_care
 from .chatlog import MicMeter, note
 from .coach import Coach
-from .config import Settings
+from .config import SPEEDS, Settings
 from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_second_take, before_listening
 from .fixes import Fix, tidy, used
 from .interview import GOODBYE, ROLES, Interview
+from .level import LEVELS, USUAL
 from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate
 from .retake import Cut, after_starting_again
@@ -94,6 +95,8 @@ class Session:
         keep_report: Callable[[Report], Awaitable[bool]] | None = None,
         interview: Interview | None = None,
         keyterms: str | None = None,
+        level: str = USUAL,
+        speed: str = "normal",
     ):
         self._browser = browser
         self._client = client
@@ -103,6 +106,8 @@ class Session:
         self._role = interview.role.name if interview and interview.role is not ROLES["any"] else ""  # For the report.
         about = join(first.about if first else "", about)
         self._coach = Coach(client, settings, mode, first.opening if first else opening, about, interview)
+        self._choose("level", level)
+        self._choose("speed", speed)
         self._turns = TurnTaker(
             settings.patience,
             chance_finished=self._chance_finished,
@@ -201,6 +206,10 @@ class Session:
 
     async def _obey(self, command: str) -> None:
         note("PAGE", command[:200])
+        setting, _, choice = command.partition(":")
+        if choice:
+            self._choose(setting, choice)
+            return
         if command == "done":
             self._hurry = True
         if command == "end":
@@ -227,6 +236,13 @@ class Session:
             self._turns.invite()
         elif command in LANGUAGES and self._state == LISTENING and not (self._again or self._rescue or self._win or self._nudge):
             await self._start_rescue(LANGUAGES[command])
+
+    def _choose(self, setting: str, choice: str) -> None:
+        """Their level or the coach's speed. It counts from the next thing the coach says."""
+        if setting == "level" and choice in LEVELS:
+            self._coach.level = LEVELS[choice]
+        elif setting == "speed" and choice in SPEEDS:
+            self._settings = self._settings.at_speed(choice)
 
     async def _time_limit(self) -> None:
         await asyncio.sleep(self._settings.max_session_seconds)
@@ -412,7 +428,8 @@ class Session:
             if isinstance(stop, Advice):
                 yield stop.asks
             elif stop:
-                yield stop.words
+                stop.choosing = self._coach.level.offers_choice
+                yield join("Let's fix one thing." if stop.choosing else "", stop.words)
             else:
                 async for piece in reply:
                     yield piece
@@ -846,7 +863,7 @@ class Session:
         await asyncio.wait([self._explaining(answer)])
         fix = answer.fix
         note("FIX", f"shown: {fix.as_dict()}" if fix else "nothing shown")
-        await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None)
+        await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None, small=bool(answer.mistakes))
 
     async def _check_recall(self, answer: Answer, fixing: asyncio.Task) -> None:
         """Checks each answer until one gets the phrase from last time right."""

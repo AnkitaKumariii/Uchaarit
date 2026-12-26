@@ -27,6 +27,7 @@ from .fixes import (
     without_fillers,
 )
 from .interview import LAST_WORDS, REACTION, WAIT, Interview, Move
+from .level import LEVELS, USUAL
 from .own_language import SIMPLE_PROMPT, to_simplify
 
 log = logging.getLogger(__name__)
@@ -216,6 +217,26 @@ Answer: okay bye
 Sentence: SAME
 """.strip()
 
+_NATURAL_PROMPT = """
+You coach someone who already speaks English well. You get a question and their spoken answer, which has no
+mistakes. If a fluent speaker would clearly put it another way, write that way.
+
+- Change only what sounds stiff, plain or translated, such as "I took a decision to" or "very very big".
+- Keep every fact and feeling, and add none. Keep who did what.
+- One spoken sentence, no longer than theirs by more than 3 words. Standard English that people anywhere would
+  understand, with no slang.
+- Reply SAME if their answer already sounds natural. Many do.
+
+Reply with the sentence alone, or SAME.
+""".strip()
+
+# For Prism: the question, when it is yes, and when it is no.
+_MORE_NATURAL = (
+    "A teacher offered a fluent learner another way to say a correct sentence. Is better worth learning?",
+    "better is clearly more natural or more precise than answer, and fluent speakers really say it that way",
+    "answer was already just as natural, or better only swaps in a synonym, is stiffer, or sounds odd",
+)
+
 _WHY_PROMPT = """
 You are an English teacher. Someone who is learning to speak English made a mistake, and you tell them exactly
 why it is wrong: the rule of English that it breaks, and the word in their sentence that the rule is about.
@@ -277,6 +298,7 @@ class Coach:
         about = " ".join(filter(None, (about, interview and interview.about)))
         self._system = f"{_ROLES[mode]} {about}".strip() + f"\n\n{_SHARED_RULES}"
         self._interview = interview
+        self.level = LEVELS[USUAL]  # The learner can change it at any time.
         self._mode = mode
         self._history: list[dict] = []
         self.opening = opening or OPENINGS[mode]
@@ -352,7 +374,7 @@ class Coach:
         if not asked_already and not await self.makes_sense(answer):
             yield f"{I_HEARD}{without_fillers(answer).rstrip(' .?!')}. What do you mean by that?"
             return
-        system = self._system
+        system = join_lines(self._system, self.level.talk)
         if self._interview:
             if self._interview.must_wait(self._history):
                 yield f"{WAIT} "
@@ -489,15 +511,18 @@ class Coach:
         return await self._think(SIMPLE_PROMPT, to_simplify(question, started, said, translation), max_tokens=80)
 
     async def improve(self, question: str, answer: str) -> tuple[Fix | None, list[Fix]]:
-        """The one thing worth saying better, which is a mistake if there is one, or a fuller short answer.
-        Then every mistake, for the report."""
+        """The one thing worth saying better, which is a mistake if there is one, a fuller short answer, or for
+        advanced learners a more natural way. Then every mistake, for the report."""
         if spelled_out(question, answer) or not await self.makes_sense(answer):
             return None, []
         if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
             mistakes, fuller = await self.mistakes(question, answer), None
         else:
             mistakes, fuller = await asyncio.gather(self.mistakes(question, answer), self._fuller(question, answer))
-        return (mistakes[0] if mistakes else fuller), mistakes
+        fix = self.level.worth_saying(mistakes) or fuller
+        if not mistakes and not fix and self.level.polishes:
+            fix = await self._more_natural(question, answer)
+        return fix, mistakes
 
     async def explain(self, answer: str, fix: Fix) -> str:
         """The rule that the mistake breaks, in one simple sentence. Empty if it may not be true, because a wrong rule
@@ -611,6 +636,23 @@ class Coach:
         note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}')
         return Fix(None, text, chance=chance) if chance >= self._settings.sure_of_fuller else None
 
+    async def _more_natural(self, question: str, answer: str) -> Fix | None:
+        """Only for an answer that is short enough to say again."""
+        if not self._settings.short_answer < len(tidy(answer).split()) <= LONGEST_SPOKEN or answer.rstrip().endswith("?"):
+            return None
+        text = standard(await self._think(_NATURAL_PROMPT, _asked(question, answer), max_tokens=80))
+        if text.upper().startswith("SAME") or tidy(text).lower() == tidy(answer).lower():
+            return None
+        natural, same = await self.chances_natural(question, answer, text)
+        note("FIX", f'more natural: "{text}", chance it is: {natural:.2f}, chance it means the same: {same:.2f}')
+        sure = natural >= self._settings.sure_of_natural and same >= self._settings.sure_of_same_facts
+        return Fix(None, text, chance=natural) if sure else None
+
+    async def chances_natural(self, question: str, answer: str, better: str) -> tuple[float, float]:
+        state = {"question": question, "answer": without_fillers(answer), "better": better}
+        chances = await self._judge(state, natural=_MORE_NATURAL, same=SAME_FACTS)
+        return chances["natural"], chances["same"]
+
     async def _correct(self, question: str, answer: str) -> str:
         corrected = await self._think(_CORRECT_PROMPT, _asked(question, answer), max_tokens=600)
         return standard(since_to_for(corrected))
@@ -688,6 +730,10 @@ async def without_brush_off(words: AsyncIterator[str]) -> AsyncIterator[str]:
     async for piece in words:
         if piece:
             yield piece
+
+
+def join_lines(*parts: str) -> str:
+    return "\n\n".join(part for part in parts if part)
 
 
 def _only_polite(answer: str) -> bool:

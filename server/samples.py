@@ -377,3 +377,31 @@ PRONOUNCED = [
     ("i-ee", 3, "Please seat in this seat.", "sit"),
     ("i-ee", 4, "Eat a bit of the chizz.", "cheese"),
 ]
+
+# For the three levels: what the coach asked, and the answer it replies to.
+ANSWERS_TO_LEVELS = [
+    ("What did you do last weekend?", "I went to my village and met my grandmother."),
+    ("What is your job like?", "I work in a shop. It is very busy in the evening."),
+    ("What do you do when you are free?", "I like watching cricket with my brother."),
+    ("What are you studying?", "I am studying computers in college, and the exams are difficult."),
+    ("How was your day?", "Not good. I missed my bus and I was late."),
+    ("What did you eat today?", "My mother made rice and fish curry."),
+]
+
+# Correct answers, for advanced learners. The first list sounds stiff or translated, and the second is natural.
+STIFF = [
+    "I took a decision to stay at home for the weekend.",
+    "My work is having a very very big importance for me.",
+    "I did a party with my friends for celebrating my new job.",
+    "It is giving me happiness when I cook food for my family.",
+    "The reason for my tiredness is that I slept at a late hour.",
+    "I made the finishing of my project before the final date.",
+]
+NATURAL = [
+    "I've been looking for a new job since March.",
+    "We went hiking last weekend, and it poured the whole way.",
+    "I'm trying to read a bit every night before bed.",
+    "My sister just moved to Pune, so I've been helping her settle in.",
+    "Honestly, I've mostly been catching up on sleep.",
+    "I started learning the guitar, but it's harder than I expected.",
+]

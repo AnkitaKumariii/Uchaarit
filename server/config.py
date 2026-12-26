@@ -1,6 +1,6 @@
 """Every number and model name worth tuning lives here."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,11 @@ class Patience:
     wait_for_transcript: float = 3.0
 
 
+# How fast the coach speaks, which learners choose. The second number is for a sentence they are about to say themselves.
+# Bulbul takes 0.5 to 2. At 1.1, this voice says about 206 words a minute.
+SPEEDS = {"slow": (0.85, 0.7), "normal": (1.1, 0.8), "fast": (1.3, 0.9)}
+
+
 @dataclass(frozen=True)
 class Settings:
     listen_model: str = "saaras:v4"
@@ -40,8 +45,8 @@ class Settings:
     question_model: str = "gemini-3.5-flash-lite"  # Only with a Gemini key. See questions.py.
 
     voice: str = "aparna_en_edtech"  # Sarvam's first pick for an English tutor.
-    voice_pace: float = 1.1
-    slow_pace: float = 0.8  # For a sentence they are about to say themselves.
+    voice_pace: float = SPEEDS["normal"][0]
+    slow_pace: float = SPEEDS["normal"][1]
     voice_starts_at: int = 30  # Letters Bulbul waits for before it speaks. The least it takes; its default is 50.
 
     # How sure Prism must be that a fix is needed and right before we show it (0 to 1).
@@ -54,6 +59,9 @@ class Settings:
     # The same, that an answer said better in the report has nothing they did not say. High, because the report can do
     # without it. In our few tests, good versions scored 0.94 or more, and a subtly wrong one 0.87.
     sure_of_same_facts: float = 0.9
+
+    # For advanced learners: at least this chance that another way to say a correct sentence is clearly more natural.
+    sure_of_natural: float = 0.75
 
     # Answers of 2 to this many words are checked for making sense. Below this chance, the coach asks what
     # they meant. In our tests, jumbled answers scored 0.39 or less, and clear ones 0.84 or more.
@@ -120,3 +128,7 @@ class Settings:
     max_session_seconds: int = 10 * 60
 
     patience: Patience = field(default_factory=Patience)
+
+    def at_speed(self, speed: str) -> "Settings":
+        voice, slow = SPEEDS[speed]
+        return replace(self, voice_pace=voice, slow_pace=slow)

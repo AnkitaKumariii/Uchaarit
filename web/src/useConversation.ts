@@ -4,6 +4,7 @@ import { nextCard } from './deck'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import type { Report } from './reports'
 import type { Role } from './roles'
+import { type Settings, settings } from './settings'
 import { Tape } from './tape'
 import type { Goal } from './Welcome'
 
@@ -36,6 +37,7 @@ export type Answer = {
   selfFixed?: boolean // They put the mistake right before they heard the answer.
   advice?: string // What was missing from an interview answer.
   fix?: Fix | null // undefined while we wait, null when there is nothing to fix.
+  small?: boolean // There was a mistake. Without a fix, it was too small for this learner's level.
 }
 
 type ServerTake = Omit<Take, 'audio'> & { clip: { start: number; end: number } | null }
@@ -44,7 +46,7 @@ type Message<T> =
   | { type: 'state'; state: Turn }
   | { type: 'coach' | 'you' | 'hint' | 'notice'; text: string }
   | { type: 'answer'; number: number; take: T; reply_seconds: number | null }
-  | { type: 'fix'; number: number; fix: Fix | null }
+  | { type: 'fix'; number: number; fix: Fix | null; small: boolean }
   | { type: 'recalled'; number: number }
   | { type: 'nudge'; number: number } // The coach asks them to fix it. The page must not show the answer yet.
   | { type: 'nudged'; number: number; right: boolean }
@@ -120,7 +122,7 @@ function update(view: View, message: Message<Take>): View {
       }
     }
     case 'fix':
-      return { ...view, answers: change(message.number, { fix: message.fix }) }
+      return { ...view, answers: change(message.number, { fix: message.fix, small: message.small }) }
     case 'recalled':
       return { ...view, answers: change(message.number, { recalled: true }) }
     case 'nudge':
@@ -239,7 +241,7 @@ export function useConversation(onFirstAnswer: () => void) {
       }
 
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-      const asked = new URLSearchParams({ deck: nextCard() })
+      const asked = new URLSearchParams({ deck: nextCard(), ...settings() })
       if (phrase) asked.set('phrase', '')
       else if (goal) asked.set('first', goal)
       if (role) asked.set('role', role)
@@ -295,6 +297,7 @@ export function useConversation(onFirstAnswer: () => void) {
   const heardBoth = useCallback(() => live.current.socket?.send('heard_both'), [])
   const retake = useCallback(() => live.current.socket?.send('retake'), [])
   const sayIn = useCallback((code: string) => live.current.socket?.send(code), [])
+  const choose = useCallback((setting: keyof Settings, choice: string) => live.current.socket?.send(`${setting}:${choice}`), [])
   const again = useCallback(() => {
     live.current.speaker?.stop()
     live.current.socket?.send('again')
@@ -313,5 +316,5 @@ export function useConversation(onFirstAnswer: () => void) {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, setDeaf, level }
+  return { mode, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, choose, setDeaf, level }
 }

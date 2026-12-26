@@ -58,11 +58,11 @@ _ALWAYS_HERE = (
 
 
 async def write_questions(
-    job: str, field: str, subjects: tuple[str, ...], client: AsyncSarvamAI, settings: Settings, gemini_key: str = ""
+    job: str, field: str, subjects: tuple[str, ...], client: AsyncSarvamAI, settings: Settings, gemini_key: str = "", also: str = ""
 ) -> list[str]:
-    """Different ones each time, because the subjects are picked at random. Never fails."""
+    """Different ones each time, because the subjects are picked at random. Never fails. Also is one more rule."""
     first, second, third = random.sample(subjects, 3)
-    prompt = _PROMPT.format(count=HOW_MANY, job=job, first=first, second=second, third=third)
+    prompt = _PROMPT.format(count=HOW_MANY, job=job, first=first, second=second, third=third) + (f"\n- {also}" if also else "")
     sources = [("Sarvam", _ask_sarvam(client, settings, prompt))]
     if gemini_key:
         sources.insert(0, ("Gemini", ask_gemini(gemini_key, settings, prompt, "questions", settings.wait_for_questions)))
