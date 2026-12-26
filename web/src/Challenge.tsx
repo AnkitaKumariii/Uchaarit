@@ -14,13 +14,14 @@ const NEARLY = 10 // Seconds left when it is time for the ending.
 
 type Props = {
   today?: Topic // They took the topic of the day.
+  counts: boolean // A whole talk counts for their New Year challenge.
   onFirstTalk: () => void
   onLeave: () => void
   afterReport: (result: Result) => ReactNode
 }
 
 /** Speak on one topic for 45 seconds, see a report, and speak on it once more. */
-export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
+export function Challenge({ today, counts, onFirstTalk, onLeave, afterReport }: Props) {
   const [topic, setTopic] = useState<Topic | null>(today ?? null)
   const [choice, setChoice] = useState(lastChoice)
   const [swapped, setSwapped] = useState(false)
@@ -167,6 +168,7 @@ export function Challenge({ today, onFirstTalk, onLeave, afterReport }: Props) {
                   : 'You get 15 seconds to think, then 45 seconds to speak.'}{' '}
                 Your browser may ask for the microphone.
               </p>
+              {counts && <p className="small">Go on for the full 45 seconds, and today counts for your New Year challenge.</p>}
               <div className="ready">
                 {!swapped && (
                   <button

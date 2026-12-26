@@ -20,11 +20,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport import requests
 from google.oauth2 import id_token
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from starlette.requests import HTTPConnection
 
 from .accounts import CHALLENGES_A_DAY, CHATS_A_DAY, SIGNED_IN_DAYS, Account, Accounts, Unavailable
 from .chat_report import RECENT, Report
+from .new_year import LONGEST_NAME, offer
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +72,15 @@ class Registration:
             await self.accounts.count_challenge(account.google_id)
         except Unavailable as error:
             log.error("Could not count the challenge: %s", error)
+
+    async def count_whole_talk(self, account: Account) -> dict | None:
+        """For the New Year challenge. Returns how it is going, or None if they are not in it."""
+        try:
+            run = await self.accounts.add_new_year_day(account.google_id)
+            return run and run.describe(self.accounts.today())
+        except Unavailable as error:
+            log.error("Could not count the day: %s", error)
+            return None
 
     async def recent_reports(self, account: Account) -> list[Report]:
         try:
@@ -133,6 +143,10 @@ class Progress(BaseModel):
     days: Annotated[list[Count], Field(max_length=8)] = []
 
 
+class Shoutout(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=LONGEST_NAME)] | None  # None takes it back.
+
+
 class SignIn(BaseModel):
     credential: str
     adult: Literal[True]
@@ -149,6 +163,7 @@ def routes(registration: Registration | None) -> APIRouter:
                 "free_challenges": FREE_CHALLENGES,
                 "chats_a_day": CHATS_A_DAY,
                 "challenges_a_day": CHALLENGES_A_DAY,
+                "new_year": offer(registration.accounts.today()),
             },
             "account": account
             and {
@@ -157,6 +172,7 @@ def routes(registration: Registration | None) -> APIRouter:
                 "chats_left": account.chats_left,
                 "challenges_left": account.challenges_left,
                 "progress": account.progress,
+                "new_year": account.new_year and account.new_year.describe(registration.accounts.today()),
             },
         }
 
@@ -218,6 +234,23 @@ def routes(registration: Registration | None) -> APIRouter:
     async def save_progress(progress: Progress, account: SignedIn) -> None:
         try:
             await accounts.save_progress(account.google_id, progress.model_dump())
+        except Unavailable as error:
+            raise failed(error)
+
+    @router.post("/new-year", dependencies=ours, status_code=204)
+    async def join_new_year(account: SignedIn) -> None:
+        try:
+            await accounts.join_new_year(account.google_id)
+        except Unavailable as error:
+            raise failed(error)
+
+    @router.put("/new-year/shoutout", dependencies=ours, status_code=204)
+    async def shoutout(sent: Shoutout, account: SignedIn) -> None:
+        """Only for those who finished, and only with the name they chose. They can take it back."""
+        if not account.new_year or not account.new_year.finished:
+            raise HTTPException(409)
+        try:
+            await accounts.set_shoutout(account.google_id, sent.name)
         except Unavailable as error:
             raise failed(error)
 

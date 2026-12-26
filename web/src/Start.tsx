@@ -11,6 +11,7 @@ import { Face } from './People'
 import { freeChallengesUsed, freeChatsUsed, notNow, saidNotNow } from './freeChats'
 import { isNew, next, streak } from './memory'
 import { Mascot } from './Mascot'
+import { NewYear } from './NewYear'
 import { NextTime } from './NextTime'
 import { Register } from './Register'
 import { RolePicker } from './Role'
@@ -35,6 +36,7 @@ type Props = {
 export function Start({ message, people, keeping, onNotNow, onProgress, onStart, onChallenge, onSounds }: Props) {
   const { registration, account, watch } = people
   const [registering, setRegistering] = useState(keeping)
+  const [joining, setJoining] = useState(false) // They want to join the New Year challenge once they are signed in.
   const [pickingRole, setPickingRole] = useState(false)
   const [situation, setSituation] = useState<Situation | null>(null)
   const [skipped, setSkipped] = useState(saidNotNow)
@@ -60,6 +62,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
     onNotNow()
     setSkipped(true)
     setRegistering(false)
+    setJoining(false)
   }
 
   return (
@@ -99,8 +102,9 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
             <Register
               registration={registration}
               usedUp={usedUp}
-              onSignIn={people.signIn}
-              onBack={usedUp ? undefined : later}
+              joining={joining}
+              onSignIn={joining ? people.signInAndJoin : people.signIn}
+              onBack={usedUp && !registering ? undefined : later}
             />
           ) : doneToday ? (
             <h2>You've used all your chats for today. Come back tomorrow!</h2>
@@ -125,6 +129,20 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
           )}
           {choosing && (
             <div className="extras">
+              {registration && (
+                <NewYear
+                  key={account?.email}
+                  offer={registration.new_year}
+                  run={account?.new_year ?? null}
+                  name={account?.name ?? ''}
+                  onJoin={() => {
+                    if (account) return void people.joinNewYear()
+                    setJoining(true)
+                    setRegistering(true)
+                  }}
+                  onShoutout={people.setShoutout}
+                />
+              )}
               {challengesLeft > 0 ? (
                 <SpeakToday onChallenge={onChallenge} />
               ) : (

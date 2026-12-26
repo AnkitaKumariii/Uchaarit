@@ -11,7 +11,7 @@ export function SignedIn({ name, email, onSignOut, onDelete }: Props) {
       <p>{email}</p>
       {deleting ? (
         <>
-          <p>This deletes your account, reports, streak and phrases for good.</p>
+          <p>This deletes your account, reports, streak, phrases and New Year challenge for good.</p>
           <div>
             <button className="quiet warn" onClick={onDelete}>
               Delete it

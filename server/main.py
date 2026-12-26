@@ -131,7 +131,9 @@ def create_app(
             if account and not account.challenges_left:
                 await browser.send_json({"type": "problem", "text": CHALLENGES_DONE})
             else:
-                await ChallengeSession(browser, client, settings, limits, count, keep_report, account.name if account else "").run()
+                whole_talk = partial(people.count_whole_talk, account) if account else None
+                name = account.name if account else ""
+                await ChallengeSession(browser, client, settings, limits, count, keep_report, name, whole_talk).run()
             await browser.close()
         except (WebSocketDisconnect, RuntimeError):
             pass  # They left.

@@ -33,9 +33,9 @@ function loadGoogle(): Promise<Google> {
   return loading
 }
 
-type Props = { registration: Registration; usedUp: boolean; onSignIn: (credential: string) => void; onBack?: () => void }
+type Props = { registration: Registration; usedUp: boolean; joining: boolean; onSignIn: (credential: string) => void; onBack?: () => void }
 
-export function Register({ registration, usedUp, onSignIn, onBack }: Props) {
+export function Register({ registration, usedUp, joining, onSignIn, onBack }: Props) {
   const [adult, setAdult] = useState(false)
   const [failed, setFailed] = useState(false)
   const button = useRef<HTMLDivElement>(null)
@@ -59,9 +59,15 @@ export function Register({ registration, usedUp, onSignIn, onBack }: Props) {
 
   return (
     <section className="register" aria-labelledby="register">
-      <h2 id="register">{usedUp ? `You've used your ${registration.free_chats} free chats` : 'Keep your progress'}</h2>
+      <h2 id="register">
+        {joining
+          ? 'Sign in to join the New Year challenge'
+          : usedUp
+            ? `You've used your ${registration.free_chats} free chats`
+            : 'Keep your progress'}
+      </h2>
       <p>
-        {usedUp ? 'Register to keep talking. ' : ''}It's free. You get {registration.chats_a_day} chats and{' '}
+        {joining ? 'We count your days in your account. ' : usedUp ? 'Register to keep talking. ' : ''}It's free. You get {registration.chats_a_day} chats and{' '}
         {registration.challenges_a_day} short challenges every day, and your reports, streak and phrases stay with you on any device.
       </p>
       <label>
