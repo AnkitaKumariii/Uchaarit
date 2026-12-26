@@ -42,6 +42,7 @@ class Settings:
     voice: str = "aparna_en_edtech"  # Sarvam's first pick for an English tutor.
     voice_pace: float = 1.1
     slow_pace: float = 0.8  # For a sentence they are about to say themselves.
+    voice_starts_at: int = 30  # Letters Bulbul waits for before it speaks. The least it takes; its default is 50.
 
     # How sure Prism must be that a fix is needed and right before we show it (0 to 1).
     # In our tests, right fixes scored 0.85 or more.

@@ -24,6 +24,7 @@ from .config import Settings
 from .delivery import Word, measure
 from .chat_report import Mistake
 from .interview import GOODBYE, ROLES, Interview
+from .keyterms import keyterms
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
 from .questions import write_questions
@@ -64,6 +65,8 @@ from .turns import breaks_off
 from .voice import speak
 
 LEVELS = (EASY, MEDIUM, HARD)
+NAMES = "My name is Shubham Kshirsagar. I know Tally, and I have filed GST and TDS returns."
+SOONER = ("That sounds like a lot of hard work.", "What did you like most about it?", "Tell me one thing you learned.")
 SENTENCE = "Um, yesterday I have went to, uh, my college. Then I was meeting my friends."
 
 
@@ -89,6 +92,31 @@ async def main(only: str) -> None:
             raise RuntimeError("needs the voice check to pass first")
         heard, words = await transcribe(client, settings, audio)
         return f"heard: {heard}\n      delivery: {measure(words)}"
+
+    async def hearing_names() -> str:
+        """The same sound without the words to listen out for, and with them. Read both, because they can differ each time."""
+        async def text():
+            yield NAMES
+
+        sound = b"".join([chunk async for chunk in speak(client, settings, text())])
+        without, _ = await transcribe(client, settings, sound)
+        having, _ = await transcribe(client, settings, sound, terms=keyterms("Shubham Kshirsagar", "accounts"))
+        return f"said:    {NAMES}\n      without: {without}\n      with:    {having}"
+
+    async def starting_sooner() -> str:
+        """How long the coach's voice takes to start, when the words come in pieces as they do in a chat."""
+        async def text():
+            for sentence in SOONER:
+                yield f"{sentence} "
+                await asyncio.sleep(0.3)
+
+        lines = []
+        for letters in (50, settings.voice_starts_at) * 3:
+            started = time.monotonic()
+            async for _ in speak(client, replace(settings, voice_starts_at=letters), text()):
+                lines.append(f"waiting for {letters} letters: first sound after {time.monotonic() - started:.2f}s")
+                break
+        return "\n      ".join(lines)
 
     async def talking() -> str:
         started, first, reply = time.monotonic(), None, ""
@@ -332,6 +360,8 @@ async def main(only: str) -> None:
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
+        "Hearing names and short forms (Saaras)": hearing_names,
+        "How soon the voice starts (Bulbul)": starting_sooner,
         "Talking (105B Conversations)": talking,
         "Talking about the coach": replying,
         "Is it finished? (Prism)": judging,
@@ -372,7 +402,7 @@ def score(results: list[tuple[bool, str, str]]) -> str:
     return text
 
 
-async def transcribe(client, settings: Settings, audio: bytes, language: Language | None = None) -> tuple[str, list[Word]]:
+async def transcribe(client, settings: Settings, audio: bytes, language: Language | None = None, terms: str | None = None) -> tuple[str, list[Word]]:
     texts, words = [], []
     rate = 16_000
     async with client.speech_to_text_realtime_streaming.connect(
@@ -381,6 +411,7 @@ async def transcribe(client, settings: Settings, audio: bytes, language: Languag
         mode="verbatim",
         stream_type="fast",
         timestamp_granularity="word",
+        keyterms=terms,
         encoding="linear16",
         sample_rate=str(rate),
         silence_duration_ms=str(settings.silence_ms),
