@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { Mode } from './useConversation'
+import { type Role, RolePicker } from './Role'
+import type { Mode, Options } from './useConversation'
 
 // The server has the first question and the starters for each, in server/first_win.py.
 export type Goal = 'campus' | 'first-job' | 'job-switch' | 'everyday'
@@ -12,8 +13,13 @@ const GOALS: { goal: Goal; name: string; mode: Mode }[] = [
 ]
 
 /** For someone who has never answered here: what they are preparing for, then why the microphone is needed. */
-export function Welcome({ onStart }: { onStart: (mode: Mode, goal: Goal) => void }) {
+export function Welcome({ onStart }: { onStart: (mode: Mode, options: Options) => void }) {
   const [chosen, setChosen] = useState<(typeof GOALS)[number] | null>(null)
+  const [role, setRole] = useState<Role>()
+  const back = () => {
+    setChosen(null)
+    setRole(undefined)
+  }
 
   if (!chosen)
     return (
@@ -30,16 +36,18 @@ export function Welcome({ onStart }: { onStart: (mode: Mode, goal: Goal) => void
       </>
     )
 
+  if (chosen.mode === 'interview' && !role) return <RolePicker onPick={setRole} onBack={back} />
+
   return (
     <>
       <h2>Start with one easy question</h2>
       <p>Answer it, get one thing to say better, and say it again. Then hear the difference. It takes about 90 seconds.</p>
       <p className="small">The coach needs your microphone to hear you, so your browser will ask for it next.</p>
       <div className="ready">
-        <button className="main" autoFocus onClick={() => onStart(chosen.mode, chosen.goal)}>
+        <button className="main" autoFocus onClick={() => onStart(chosen.mode, { goal: chosen.goal, role })}>
           Tap to speak
         </button>
-        <button className="quiet" onClick={() => setChosen(null)}>
+        <button className="quiet" onClick={back}>
           Back
         </button>
       </div>

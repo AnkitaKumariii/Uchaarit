@@ -53,6 +53,17 @@ else
   echo "Registration stays off."
 fi
 
+# Optional: Gemini writes the interview questions. GEMINI=off leaves it out, and then Sarvam writes them.
+if [ "${GEMINI:-on}" != off ]; then
+  saved uchaarit-gemini-api-key || echo "Next is a Gemini key, for interview questions. To let Sarvam write them, just press Enter."
+  if saved uchaarit-gemini-api-key || ask uchaarit-gemini-api-key "your Gemini key" '^[A-Za-z0-9._-]{20,}$'; then
+    secrets+=(uchaarit-gemini-api-key)
+    env_secrets+=",GEMINI_API_KEY=uchaarit-gemini-api-key:latest"
+  else
+    echo "Sarvam will write the interview questions."
+  fi
+fi
+
 # This keeps today's talking time, so that a restart does not reset the daily limit.
 gcloud storage buckets describe "gs://$bucket" >/dev/null 2>&1 ||
   gcloud storage buckets create "gs://$bucket" --location "$region" --uniform-bucket-level-access --public-access-prevention

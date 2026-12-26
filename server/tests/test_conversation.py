@@ -91,9 +91,10 @@ class Browser:
 
 
 @asynccontextmanager
-async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday"):
+async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday", role=None, questions_delay=0.0):
     fake = create_fake(script)
     fake.state.fail_chat = fail_chat
+    fake.state.questions_delay = questions_delay
     async with serve(fake) as sarvam_port:
         client = AsyncSarvamAI(
             api_subscription_key="test",
@@ -105,7 +106,7 @@ async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail
         )
         async with serve(create_app(client, settings, limits, people)) as port:
             host = f"127.0.0.1:{port}"
-            asked = "?phrase" if phrase else f"?first={first}" if first else ""
+            asked = "?phrase" if phrase else f"?first={first}" if first else f"?role={role}" if role else ""
             address = f"ws://{host}/talk/{mode}{asked}"
             headers = {"Cookie": cookie} if cookie else None
             async with websockets.connect(address, origin=f"http://{host}", additional_headers=headers) as socket:

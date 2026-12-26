@@ -7,6 +7,7 @@ Bulbul says a sentence full of "um" and pauses, then Saaras listens to it.
 
 import asyncio
 import base64
+import os
 import re
 import sys
 import time
@@ -19,10 +20,13 @@ from .bring_back import Phrase
 from .coach import Coach
 from .config import Settings
 from .delivery import Word, measure
+from .interview import GOODBYE, ROLES, Interview
 from .main import load_client
 from .own_language import LANGUAGES, Language, translate
+from .questions import write_questions
 from .report import Report
 from .samples import (
+    A_SALES_INTERVIEW,
     ABOUT_THE_COACH,
     ADDED_ANSWERS,
     BRUSHED_OFF,
@@ -193,6 +197,37 @@ async def main(only: str) -> None:
         )
         return score(results)
 
+    async def interviewing() -> str:
+        """From Gemini when there is a key. The Terminal says if it did not work and Sarvam wrote them."""
+        key = os.getenv("GEMINI_API_KEY", "").strip()
+        lines = ["asking Gemini first" if key else "no Gemini key, so asking Sarvam"]
+        for name in ("sales", "software"):
+            role, started = ROLES[name], time.monotonic()
+            questions = await write_questions(role.job, role.field, role.subjects, client, settings, key)
+            lines += [f"{role.name}, after {time.monotonic() - started:.1f}s:", *(f"      {q}" for q in questions)]
+        return "\n      ".join(lines)
+
+    async def whole_interview() -> str:
+        """In writing, with two planned questions, so that it is short."""
+        role = ROLES["sales"]
+
+        async def write() -> list[str]:
+            return (await write_questions(role.job, role.field, role.subjects, client, settings))[:2]
+
+        interview = Interview(role, write, settings.last_question_at)
+        await interview.prepare(settings.max_session_seconds)
+        interviewer = Coach(client, settings, "interview", interview=interview)
+        interviewer.remember("assistant", interviewer.opening)
+        lines = []
+        for answer in A_SALES_INTERVIEW:
+            said = "".join([piece async for piece in interviewer.reply(answer)])
+            interviewer.remember("user", answer)
+            interviewer.remember("assistant", said)
+            lines.append(f"{answer}\n            {said}")
+            if said.endswith(GOODBYE):
+                return "\n      ".join(lines)
+        raise RuntimeError("\n      ".join(["it did not come to an end", *lines]))
+
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
@@ -207,6 +242,8 @@ async def main(only: str) -> None:
         "Their own fix, right or not? (Prism)": trying,
         "What is missing from an interview answer? (Prism)": advising,
         "Say it in your language (Saaras, Sarvam Translate, 105B)": own_language,
+        "Interview questions (Gemini or 105B)": interviewing,
+        "A short interview, from start to end": whole_interview,
     }
     report = Report("check")
     for name, check in checks.items():
