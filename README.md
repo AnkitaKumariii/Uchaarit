@@ -23,7 +23,7 @@ Skill" track.
 - **You fix it first.** The coach says back what you said and asks how you would say it better. If you are stuck, it offers
   a choice of two, and only then the answer. It lets at least every second answer go on without stopping.
 - **It tells you why.** When you needed help with a mistake, and at the first fix of your very first chat, the coach also
-  says the exact rule behind it. The reason is on screen for every mistake.
+  says the exact rule behind it. The reason is also on screen. Prism checks that it is true first.
 - **Help with the answer itself**, in interview practice: one real example, what you did yourself, or how it ended. The
   coach asks for the one thing that is missing.
 - **A second take.** Say the same answer again, then play both takes and compare your pauses. The coach tells you

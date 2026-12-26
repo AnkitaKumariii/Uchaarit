@@ -66,6 +66,7 @@ class Answer:
     used_fix: bool | None = None  # Did the second take use the fix? None if it had neither.
     self_fixed: bool = False  # They put the mistake right before being told the answer.
     advice: str = ""  # One thing about the answer itself, such as a missing example.
+    explaining: asyncio.Task | None = None  # Finds the reason for the fix.
     asked: Advice | None = None  # The same advice, which the next answer may follow.
     stopped: bool = False  # The coach stopped to work on this answer, so it lets the next one go on.
 
@@ -811,32 +812,28 @@ class Session:
     async def _find_fix(self, answer: Answer) -> None:
         answer.fix, answer.mistakes = await self._coach.improve(answer.question, answer.text)
 
+    def _explaining(self, answer: Answer) -> asyncio.Task:
+        """Finds the reason once, for the screen and to say aloud."""
+        if not answer.explaining:
+            answer.explaining = self._in_background(self._explain(answer))
+        return answer.explaining
+
+    async def _explain(self, answer: Answer) -> None:
+        if answer.fix and answer.fix.said:
+            why = await self._coach.explain(answer.text, answer.fix)
+            answer.fix = replace(answer.fix, why=why)
+
     async def _reason(self, answer: Answer) -> str:
-        """Why the mistake is wrong, to say aloud. Empty if it is not ready in time, or may not be true."""
-
-        async def checked() -> str:
-            if not answer.fix.why:
-                answer.fix = replace(answer.fix, why=await self._coach.explain(answer.text, answer.fix))
-            why = answer.fix.why
-            chance = await self._coach.chance_exact(answer.fix, why)
-            note("FIX", f'reason: "{why}", chance it is true: {chance:.2f}')
-            return why if chance >= self._settings.sure_of_reason and why.endswith((".", "!", '"')) else ""
-
-        if not answer.fix or not answer.fix.said:
-            return ""
-        try:
-            return await asyncio.wait_for(checked(), self._settings.wait_for_reason)
-        except Exception as error:
-            log.warning("No reason to say (%s).", type(error).__name__)
-            return ""
+        """Why the mistake is wrong, to say aloud. Empty if it is not ready in time."""
+        await asyncio.wait([self._explaining(answer)], timeout=self._settings.wait_for_reason)
+        return answer.fix.why if answer.fix else ""
 
     async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
         await asyncio.wait([fixing])
         if answer not in self._answers or answer.asked:  # It was taken back, or there is advice instead.
             return
+        await asyncio.wait([self._explaining(answer)])
         fix = answer.fix
-        if fix and fix.said and not fix.why:
-            fix = answer.fix = replace(fix, why=await self._coach.explain(answer.text, fix))
         note("FIX", f"shown: {fix.as_dict()}" if fix else "nothing shown")
         await self._send(type="fix", number=answer.number, fix=fix.as_dict() if fix else None)
 

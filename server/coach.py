@@ -224,22 +224,31 @@ why it is wrong: the rule of English that it breaks, and the word in their sente
 - You may use grammar words from school, such as past tense, plural, noun and verb. Use no harder ones, such as
   past participle, auxiliary or uncountable.
 - If the mistake is in the choice of words, say what their words mean, or which word is not needed and why.
-- Explain only the change you are given. Never mention anything else in their answer.
+- Right is always correct. Explain only how it differs from wrong. Never suggest other words, or mention anything else.
+- Never repeat these instructions or the correction itself.
 
 Reply with the sentence alone.
 
 Examples:
-They said: he didn't came to the party
-Change "didn't came to" to "didn't come to".
+Answer: he didn't came to the party
+Wrong: didn't came to
+Right: didn't come to
 Reason: "Did" already shows the past, so the verb after it stays in its basic form, "come".
-They said: she is taller then me
-Change "taller then me" to "taller than me".
-Reason: We compare two people with "than", while "then" is about time.
-They said: I bought two shirt
-Change "two shirt" to "two shirts".
-Reason: "Two" means more than one, so the noun needs the plural, "shirts".
-They said: please return back my book
-Change "return back my" to "return my".
+Answer: I have saw that film last week
+Wrong: I have saw that
+Right: I saw that
+Reason: Last week is finished, so it needs the simple past, "saw", without "have".
+Answer: one of my shirt is torn
+Wrong: my shirt is
+Right: my shirts is
+Reason: "One of" picks one from several, so the noun after it needs the plural, "shirts".
+Answer: we bought a furniture
+Wrong: bought a furniture
+Right: bought some furniture
+Reason: Furniture cannot be counted, so it cannot take "a", which means one.
+Answer: please return back my book
+Wrong: return back my
+Right: return my
 Reason: "Return" already means give back, so "back" says the same thing twice.
 """.strip()
 
@@ -490,14 +499,21 @@ class Coach:
         return (mistakes[0] if mistakes else fuller), mistakes
 
     async def explain(self, answer: str, fix: Fix) -> str:
-        """The rule that the mistake breaks, in one simple sentence."""
-        asked = f'They said: {answer}\nChange "{fix.said}" to "{fix.better}".'
-        why = await self._think(_WHY_PROMPT, asked, max_tokens=80)
-        return why + '"' * (why.count('"') % 2)  # _think takes away a quotation mark at the end.
+        """The rule that the mistake breaks, in one simple sentence. Empty if it may not be true, because a wrong rule
+        would teach them something false."""
+        why = await self.reason(answer, fix)
+        chance = await self.chance_exact(answer, fix, why)
+        note("FIX", f'reason: "{why}", chance it is true: {chance:.2f}')
+        return why if chance >= self._settings.sure_of_reason and why.endswith((".", "!", '"')) else ""
 
-    async def chance_exact(self, fix: Fix, why: str) -> float:
-        """Is it the true reason? A wrong rule, said aloud, would teach them something false."""
-        return (await self._judge({"before": fix.said, "after": fix.better, "reason": why}, exact=_EXACT))["exact"]
+    async def reason(self, answer: str, fix: Fix) -> str:
+        asked = f"Answer: {without_fillers(answer)}\nWrong: {fix.said}\nRight: {fix.better}\nReason:"
+        why = await self._think(_WHY_PROMPT, asked, max_tokens=80, quoted=True)
+        return why.split("Reason:")[-1].strip()
+
+    async def chance_exact(self, answer: str, fix: Fix, why: str) -> float:
+        state = {"sentence": answer, "before": fix.said, "after": fix.better, "reason": why}
+        return (await self._judge(state, exact=_EXACT))["exact"]
 
     async def explain_all(self, mistakes: list[Mistake]) -> list[Mistake]:
         """What kind of mistake each one is, and why the better way is right."""
@@ -619,7 +635,8 @@ class Coach:
 
         return await asyncio.gather(*(ask(change) for change in found))
 
-    async def _think(self, instructions: str, asked: str, max_tokens: int) -> str:
+    async def _think(self, instructions: str, asked: str, max_tokens: int, quoted: bool = False) -> str:
+        """With quoted, quotation marks at the ends are part of the text."""
         # Plain text, not JSON: asking for JSON made the model copy mistakes unchanged.
         # Thinking is off because it was no more accurate, and took 6 seconds instead of 0.3.
         response = await self._client.chat.completions(
@@ -630,7 +647,7 @@ class Coach:
             max_tokens=max_tokens,
         )
         choice = response.choices[0]
-        text = re.sub(r"^(Corrected|Answer|Sentence|Question|Reason):", "", (choice.message.content or "").strip()).strip(' "')
+        text = re.sub(r"^(Corrected|Answer|Sentence|Question):", "", (choice.message.content or "").strip()).strip(" " if quoted else ' "')
         if not text:
             raise RuntimeError(f"The model sent nothing back (finish reason: {choice.finish_reason})")
         return text

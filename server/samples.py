@@ -254,11 +254,17 @@ REASONS = [
     ("I am working here since two years", "here since two years", "here for two years", r"length|how long|period|duration|starting|start"),
     ("we discussed about the problem", "discussed about the", "discussed the", r"already|not need|needs no|without"),
     ("I am having two brothers", "am having two", "have two", r"\bown|state|possess|action|right now|happening"),
-    ("I can able to drive", "can able to drive", "can drive", r"already|same|twice|both"),
+    ("I can able to drive", "can able to drive", "can drive", r"already|same|twice|both|not needed"),
     ("she is best student in my class", "is best student", "is the best student", r"\bthe\b"),
     ("he gave me an advice", "me an advice", "me some advice", r"count|\ban\b"),
     ("I am good in maths", "good in maths", "good at maths", r"\bat\b"),
     ("one of my friend is a doctor", "my friend is", "my friends is", r"plural|more than one|several|group|many"),
+    # Apart from the examples in the instructions, like the ones above that they do not cover.
+    ("she don't like coffee", "she don't like", "she doesn't like", r"\bshe\b|one person|singular"),
+    ("I am agree with you", "am agree with", "agree with", r"verb|\bam\b"),
+    ("I look forward to meet you", "to meet you", "to meeting you", r"-?ing|look forward|\bto\b"),
+    ("he is more taller than me", "is more taller", "is taller", r"already|twice|-er|more"),
+    ("I and my friend went there on last Sunday", "there on last", "there last", r"\blast\b"),
 ]
 # Reasons that must never be said aloud.
 FALSE_REASONS = [

@@ -72,10 +72,11 @@ async def test_picking_the_right_one_also_gets_the_reason():
         assert sarvam.speech[-1] == f"Yes, that's right: I went. {WHY} {REPLY}"
 
 
-async def test_a_reason_that_may_be_false_is_not_said():
+async def test_a_reason_that_may_be_false_is_not_said_or_shown():
     async with conversation([SAID], ASKING) as (browser, sarvam):
         sarvam.reason_is_true = False
         asked = await browser.until(after=await answer(browser), type="coach", text=NUDGE.words)
+        assert browser.log[await browser.until(type="fix")]["fix"]["why"] == ""
         await browser.until(after=asked, type="state", state="listening")
         await browser.socket.send("skip")
         await browser.until(after=asked, type="coach", text=REPLY)

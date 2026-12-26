@@ -262,12 +262,12 @@ async def main(only: str) -> None:
 
     async def reasons() -> str:
         fixes = [Fix(said, better) for _, said, better, _ in REASONS]
-        whys = await asyncio.gather(*(coach.explain(answer, fix) for (answer, *_), fix in zip(REASONS, fixes)))
-        texts = [(fix, why, wanted) for fix, why, (*_, wanted) in zip(fixes, whys, REASONS)]
-        texts += [(Fix(said, better), why, None) for said, better, why in FALSE_REASONS]
-        chances = await asyncio.gather(*(coach.chance_exact(fix, why) for fix, why, _ in texts))
+        whys = await asyncio.gather(*(coach.reason(answer, fix) for (answer, *_), fix in zip(REASONS, fixes)))
+        texts = [(answer, fix, why, wanted) for fix, why, (answer, *_, wanted) in zip(fixes, whys, REASONS)]
+        texts += [(said, Fix(said, better), why, None) for said, better, why in FALSE_REASONS]
+        chances = await asyncio.gather(*(coach.chance_exact(*text) for *text, _ in texts))
         results = []
-        for (fix, why, wanted), chance in zip(texts, chances):
+        for (_, fix, why, wanted), chance in zip(texts, chances):
             said = chance >= settings.sure_of_reason
             right = said and bool(re.search(wanted, why, re.IGNORECASE)) if wanted else not said
             results.append((right, f"{fix.said} -> {fix.better}", f"{chance:.2f}, should be {'said' if wanted else 'left out'}. {why}"))
