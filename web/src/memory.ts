@@ -23,6 +23,7 @@ const KEY = 'uchaarit-memory'
 const EMPTY: Progress = { phrases: [], streak: 0, lastDay: 0 }
 const DAYS_UNTIL_NEXT = [3, 7] // After it is right once, then twice. After the third time it is learned.
 const MOST_PHRASES = 20
+const LONGEST = 100 // Letters. The server takes no longer phrase, see server/bring_back.py.
 const COVERED = 2 // Days since the last chat that keep the streak: one missed day is covered.
 
 export function today(now = new Date()): number {
@@ -122,9 +123,12 @@ export function bringBack({ said, better, aloud }: Phrase): string {
 
 const same = (a: { better: string }, b: { better: string }) => a.better.toLowerCase() === b.better.toLowerCase()
 
-/** Keep a mistake for tomorrow. A fuller way to say a short answer is not a mistake, so it does not come back. */
-export function remember({ said, better, aloud }: Pick<Fix, 'said' | 'better' | 'aloud'>, mode: Talk, days = 1) {
-  if (!said) return
+/** Keep a mistake for tomorrow, or a more natural way to say something. A fuller way to say a short answer does not
+ *  come back. */
+export function remember(fix: Pick<Fix, 'better' | 'aloud'> & Partial<Fix>, mode: Talk, days = 1) {
+  const { better, aloud } = fix
+  const said = fix.said || fix.instead_of
+  if (!said || Math.max(said.length, better.length) > LONGEST) return
   const phrase = { said, better, aloud, mode, due: today() + days, recalled: 0 }
   save({ phrases: [...load().phrases.filter((p) => !same(p, phrase)), phrase].slice(-MOST_PHRASES) })
 }

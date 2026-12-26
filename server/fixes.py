@@ -65,6 +65,7 @@ class Fix:
     why: str = ""
     chance: float = 1.0  # How sure Prism was that it is right.
     aloud: str = ""  # What the coach says: the whole answer put right, or the part that changed.
+    instead_of: str = ""  # Their correct answer, when better is a more natural way to say it.
 
     def spoken(self, way: int = 0) -> str:
         """The way is any number, so that the coach does not begin each one with the same words."""
@@ -73,7 +74,13 @@ class Fix:
         return f"{CORRECTED[way % len(CORRECTED)]}: {self.aloud or self.better}."
 
     def as_dict(self) -> dict:
-        return {"said": self.said, "better": self.better, "why": self.why, "aloud": self.aloud or self.better}
+        return {
+            "said": self.said,
+            "better": self.better,
+            "why": self.why,
+            "aloud": self.aloud or self.better,
+            "instead_of": self.instead_of,
+        }
 
 
 def changes(answer: str, corrected: str) -> list[Change]:

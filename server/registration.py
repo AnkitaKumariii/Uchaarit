@@ -23,14 +23,15 @@ from google.oauth2 import id_token
 from pydantic import BaseModel, Field
 from starlette.requests import HTTPConnection
 
-from .accounts import CHATS_A_DAY, SIGNED_IN_DAYS, Account, Accounts, Unavailable
+from .accounts import CHALLENGES_A_DAY, CHATS_A_DAY, SIGNED_IN_DAYS, Account, Accounts, Unavailable
 from .chat_report import RECENT, Report
 
 log = logging.getLogger(__name__)
 
-FREE_CHATS = 3  # The page counts these, in web/src/freeChats.ts.
+FREE_CHATS = FREE_CHALLENGES = 3  # The page counts these, in web/src/freeChats.ts.
 COOKIE = "session"
 DAY_DONE = f"That's your {CHATS_A_DAY} chats for today. Please come back tomorrow!"
+CHALLENGES_DONE = f"That's your {CHALLENGES_A_DAY} challenges for today. Please come back tomorrow!"
 TRY_AGAIN = "That did not work. Please try again in a minute."
 
 
@@ -64,6 +65,12 @@ class Registration:
             await self.accounts.count_chat(account.google_id)
         except Unavailable as error:
             log.error("Could not count the chat: %s", error)
+
+    async def count_challenge(self, account: Account) -> None:
+        try:
+            await self.accounts.count_challenge(account.google_id)
+        except Unavailable as error:
+            log.error("Could not count the challenge: %s", error)
 
     async def recent_reports(self, account: Account) -> list[Report]:
         try:
@@ -135,12 +142,19 @@ def routes(registration: Registration | None) -> APIRouter:
 
     def describe(account: Account | None) -> dict:
         return {
-            "registration": {"client_id": registration.client_id, "free_chats": FREE_CHATS, "chats_a_day": CHATS_A_DAY},
+            "registration": {
+                "client_id": registration.client_id,
+                "free_chats": FREE_CHATS,
+                "free_challenges": FREE_CHALLENGES,
+                "chats_a_day": CHATS_A_DAY,
+                "challenges_a_day": CHALLENGES_A_DAY,
+            },
             "account": account
             and {
                 "name": account.name,
                 "email": account.email,
                 "chats_left": account.chats_left,
+                "challenges_left": account.challenges_left,
                 "progress": account.progress,
             },
         }

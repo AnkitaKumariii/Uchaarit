@@ -67,6 +67,7 @@ class Answer:
     second: Delivery | None = None  # How the second take went.
     used_fix: bool | None = None  # Did the second take use the fix? None if it had neither.
     self_fixed: bool = False  # They put the mistake right before being told the answer.
+    chose_fix: bool = False  # They picked the right one of two.
     advice: str = ""  # One thing about the answer itself, such as a missing example.
     explaining: asyncio.Task | None = None  # Finds the reason for the fix.
     asked: Advice | None = None  # The same advice, which the next answer may follow.
@@ -658,6 +659,7 @@ class Session:
                 nudge.choosing = True
                 return
             answer.self_fixed = right and not nudge.choosing
+            answer.chose_fix = right and nudge.choosing
             self._nudge = None
             self._coach.remember("user", answer.text)
             await self._send(type="nudged", number=answer.number, right=answer.self_fixed)

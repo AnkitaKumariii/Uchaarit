@@ -176,3 +176,11 @@ test('forgetting while signed in is saved to the account too', () => {
   assert.equal(isNew(), true)
   assert.equal(unsaved(), true)
 })
+
+test('a more natural way comes back too, but not a fuller answer or a long one', () => {
+  const natural = { ...fix, said: null, better: 'I usually wake up early.', instead_of: 'I am in the habit of waking up early' }
+  remember(natural, 'everyday')
+  remember({ ...natural, better: 'I just slept today.', instead_of: '' }, 'everyday')
+  remember({ ...natural, better: 'x'.repeat(101) }, 'everyday')
+  assert.deepEqual(progress().phrases.map((p) => [p.said, p.better]), [[natural.instead_of, natural.better]])
+})

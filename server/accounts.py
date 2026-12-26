@@ -1,4 +1,4 @@
-"""Accounts, kept in a Postgres database: who someone is, their progress and how many chats they had today.
+"""Accounts, kept in a Postgres database: who someone is, their progress and how many chats and challenges they had today.
 
 Their reports are kept too, see chat_report.py. No voice and no conversations are.
 """
@@ -21,6 +21,7 @@ from .limits import today_in_india
 log = logging.getLogger(__name__)
 
 CHATS_A_DAY = 3
+CHALLENGES_A_DAY = 3  # Of 45 seconds. They are short, so they do not use up a chat.
 SIGNED_IN_DAYS = 90
 MOST_REPORTS = 60  # The oldest make room for new ones.
 PATIENCE = 5  # Seconds to wait for the database.
@@ -40,6 +41,7 @@ create table if not exists accounts (
     chat_day date,
     chats int not null default 0
 );
+alter table accounts add column if not exists challenges int not null default 0;
 create table if not exists sign_ins (
     token_hash text primary key,
     google_id text not null references accounts on delete cascade,
@@ -68,6 +70,7 @@ class Account:
     email: str
     progress: dict | None
     chats_left: int  # Today.
+    challenges_left: int = CHALLENGES_A_DAY
 
 
 def hashed(token: str) -> str:
@@ -104,7 +107,8 @@ class Accounts:
 
     async def find(self, token: str) -> Account | None:
         rows = await self._run(
-            """select google_id, name, email, progress, case when chat_day = $2 then chats else 0 end as chats
+            """select google_id, name, email, progress, case when chat_day = $2 then chats else 0 end as chats,
+                case when chat_day = $2 then challenges else 0 end as challenges
             from accounts join sign_ins using (google_id)
             where token_hash = $1 and since > now() - make_interval(days => $3)""",
             hashed(token), self._today(), SIGNED_IN_DAYS,
@@ -113,16 +117,32 @@ class Accounts:
             return None
         row = rows[0]
         progress = json.loads(row["progress"]) if row["progress"] else None
-        return Account(row["google_id"], row["name"], row["email"], progress, max(0, CHATS_A_DAY - row["chats"]))
+        return Account(
+            row["google_id"],
+            row["name"],
+            row["email"],
+            progress,
+            chats_left=max(0, CHATS_A_DAY - row["chats"]),
+            challenges_left=max(0, CHALLENGES_A_DAY - row["challenges"]),
+        )
 
     async def save_progress(self, google_id: str, progress: dict) -> None:
         await self._run("update accounts set progress = $2 where google_id = $1", google_id, json.dumps(progress))
 
     async def count_chat(self, google_id: str) -> None:
+        await self._count(google_id, chats=1)
+
+    async def count_challenge(self, google_id: str) -> None:
+        await self._count(google_id, challenges=1)
+
+    async def _count(self, google_id: str, chats: int = 0, challenges: int = 0) -> None:
+        """Both start again from zero on a new day."""
         await self._run(
-            """update accounts set chat_day = $2, chats = case when chat_day = $2 then chats + 1 else 1 end
+            """update accounts set chat_day = $2,
+                chats = $3 + case when chat_day = $2 then chats else 0 end,
+                challenges = $4 + case when chat_day = $2 then challenges else 0 end
             where google_id = $1""",
-            google_id, self._today(),
+            google_id, self._today(), chats, challenges,
         )
 
     async def save_report(self, google_id: str, report: Report) -> None:

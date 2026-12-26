@@ -33,13 +33,14 @@ export type Report = {
   answers: number
   speech: Speech | null
   best: {
-    kind: 'self_fixed' | 'used_fix' | 'recalled' | 'fewer_pauses'
+    kind: 'self_fixed' | 'used_fix' | 'chose_fix' | 'recalled' | 'fewer_pauses'
     said: string
     better: string
     first: number
     second: number
   } | null
   mistakes: Mistake[]
+  natural?: { said: string; better: string }[] // More natural ways to say what was already correct.
   stronger: { question: string; said: string; better: string } | null
   advice: { question: string; advice: string }[]
   recalled: string

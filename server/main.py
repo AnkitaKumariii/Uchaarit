@@ -28,7 +28,7 @@ from .level import LEVELS, USUAL
 from .limits import Limits, Refused, from_environment
 from .openings import Deck, new_subjects, opening, read_deck
 from .questions import write_questions
-from .registration import DAY_DONE, Registration, same_site
+from .registration import CHALLENGES_DONE, DAY_DONE, Registration, same_site
 from .scene import SCENES, scene_for
 from .scene_session import SceneSession
 from .session import Session
@@ -125,11 +125,11 @@ def create_app(
             return
         await browser.accept()
         account = await people.for_chat(browser) if people else None
-        count = partial(people.count_chat, account) if account else None
+        count = partial(people.count_challenge, account) if account else None
         keep_report = partial(people.keep_report, account) if account else None
         try:
-            if account and not account.chats_left:
-                await browser.send_json({"type": "problem", "text": DAY_DONE})
+            if account and not account.challenges_left:
+                await browser.send_json({"type": "problem", "text": CHALLENGES_DONE})
             else:
                 await ChallengeSession(browser, client, settings, limits, count, keep_report, account.name if account else "").run()
             await browser.close()

@@ -3,8 +3,8 @@ import { onChange, type Progress, progress, saved, sync, unsaved } from './memor
 
 /** Signing in, and keeping what this browser remembers in step with the account. See server/registration.py. */
 
-export type Registration = { client_id: string; free_chats: number; chats_a_day: number }
-type Account = { name: string; email: string; chats_left: number; progress: Progress | null }
+export type Registration = { client_id: string; free_chats: number; free_challenges: number; chats_a_day: number; challenges_a_day: number }
+type Account = { name: string; email: string; chats_left: number; challenges_left: number; progress: Progress | null }
 // Without registration everything is open: it is turned off, or the database is down.
 type Look = { registration: Registration | null; account: Account | null }
 
