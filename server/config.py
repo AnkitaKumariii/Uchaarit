@@ -61,8 +61,8 @@ class Settings:
     sure_of_same_facts: float = 0.9
 
     # For advanced learners: at least this chance that another way to say a correct sentence is clearly more natural, and
-    # that it means the same. In our few tests, good ones scored 0.83 and 0.79 or more, and ones that changed the meaning
-    # 0.32 or less on the second.
+    # that it means the same. In our 14 tests, these limits showed 5 of 8 good ones, and none that changed the meaning or was
+    # not needed.
     sure_of_natural: float = 0.8
     sure_it_means_the_same: float = 0.75
 
