@@ -81,19 +81,20 @@ Your words are spoken aloud to someone who is learning to speak English with con
 - Ignore "um", "uh" and repeated words. The text comes from speech recognition, so a word can be wrong.
 """.strip()
 
-# They take turns. With only the rules above, nearly every reply began with "That sounds".
+# They take turns. With only the rules above, nearly every reply began with "That sounds". Without an example, it only
+# repeats their words. The examples are about odd things, because it once said a more general one to somebody.
 _REACTIONS = (
-    "name the one detail in their answer that you like most",
-    "use a word or two that fits their mood, then a few words about what happened",
-    "say how you picture what they told you",
-    "say something good that their answer shows about them",
-    "say the main thing back in your own words, as if you were surprised",
-    "say in a few words what you think about it",
+    ("say what you like about one detail", "Our parrot sings in the shower.", "A singing parrot is the best alarm clock."),
+    ("use a word or two that fits their mood, then a little more", "I dropped the wedding cake.", "Oh no, not the cake!"),
+    ("say how you picture it", "My uncle danced on the table.", "I can just see the plates jumping."),
+    ("say something good that it shows about them", "I repaired my aunt's radio.", "You are clever with your hands."),
+    ("say a small, light opinion of your own", "I wear two different socks.", "Matching socks are too serious anyway."),
 )
 _HOW_TO_REACT = """
 Your next reply has two parts.
-1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}.
-Use only what they told you. Never leave it out, and begin it with other words than your earlier replies.
+1. A reaction, as one short sentence of 2 to 8 words that is not a question. This time, {way}. In another chat, someone
+said: "{said}" There, the reaction was: "{reaction}" Write a new one that fits what they told you now, and add nothing that
+they did not tell you. Never only repeat their words, never leave it out, and begin it with other words than before.
 2. One short question.
 Never use the words "sounds", "must be", "must have", "must feel", "that's great" or "that's nice". If they asked you
 something, shared bad news, or want to stop or change the subject, answer that first, in place of this reaction.
@@ -382,8 +383,8 @@ class Coach:
                 yield move.says
                 return
             system += f"\n\n{move.follow_up}"
-        way = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
-        system += f"\n\n{_HOW_TO_REACT.format(way=way)}"
+        way, said, reaction = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
+        system += f"\n\n{_HOW_TO_REACT.format(way=way, said=said, reaction=reaction)}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
