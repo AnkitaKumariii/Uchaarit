@@ -93,6 +93,7 @@ class Session:
         first: FirstQuestion | None = None,
         on_first_answer: Callable[[], Awaitable[None]] | None = None,
         about: str = "",
+        way: int = 0,
         keep_report: Callable[[Report], Awaitable[bool]] | None = None,
         interview: Interview | None = None,
         keyterms: str | None = None,
@@ -121,6 +122,7 @@ class Session:
         self._sending = asyncio.Lock()
         self._mic = MicMeter()
         self._mode = mode
+        self._way = way  # Any number. It moves on with each answer, so that corrections are not all worded the same.
         self._hurry = False  # They pressed "I'm done".
         self._tapped = False  # The same, until their next turn. See _deaf.
         self._near = Nearness(settings.faint, settings.faint_hold, settings.mic_rate)
@@ -472,6 +474,7 @@ class Session:
 
         async def correction() -> str:
             nonlocal stop
+            way = self._way + answer.number
             checks = [fixing, recalling, advising, following]
             await asyncio.wait(checks, timeout=self._settings.wait_for_fix)
             praise = "Well done, you got last time's phrase right." if answer.recalled else ""
@@ -480,8 +483,8 @@ class Session:
             if advising.done():
                 stop = advising.result()
             if not stop and may_stop and self._settings.ask_first and worth_asking(answer.fix):
-                stop = Nudge(answer.fix, answer.text, answer.number)
-            return praise if stop else join(praise, answer.fix.spoken() if answer.fix else "")
+                stop = Nudge(answer.fix, answer.text, answer.number, way=way)
+            return praise if stop else join(praise, answer.fix.spoken(way) if answer.fix else "")
 
         async def next_words(reply: AsyncIterator[str]) -> AsyncIterator[str]:
             if isinstance(stop, Advice):

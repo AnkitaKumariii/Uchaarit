@@ -8,6 +8,7 @@ points are questions, not facts.
 import logging
 import random
 import re
+from dataclasses import replace
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Request
@@ -19,6 +20,7 @@ from .chatlog import note
 from .config import Settings
 from .interview import ROLES
 from .limits import today_in_india
+from .openings import Deck, read_deck
 from .questions import ask_gemini, reason
 from .registration import same_site
 from .topic_list import EASY, HARD, MEDIUM, TOPICS
@@ -108,9 +110,11 @@ LISTED = {
 }
 
 
-def pick(area: str, level: str, besides: str = "") -> Topic:
-    """A random one that is not the one they have just seen."""
-    return random.choice([_topic(area, level, n) for n, (text, *_) in enumerate(TOPICS[area][level]) if text != besides])
+def pick(area: str, level: str, deck: Deck, besides: str = "") -> Topic:
+    """The next of a shuffled list, so that all have their turn. It is never the one they have just seen."""
+    topics_here = [_topic(area, level, n) for n in range(len(TOPICS[area][level]))]
+    topic = deck.deal(tuple(topics_here))
+    return topic if topic.text != besides else replace(deck, used=deck.used + 1).deal(tuple(topics_here))
 
 
 def of_the_day(day: date) -> Topic:
@@ -209,6 +213,7 @@ class Wanted(BaseModel):
     area: str = Field(min_length=2, max_length=40)
     level: str = Field(pattern=f"^({EASY}|{MEDIUM}|{HARD})$")
     besides: str = Field(default="", max_length=200)
+    deck: str = Field(default="", max_length=20)  # See openings.py.
 
 
 def routes(client: AsyncSarvamAI, settings: Settings, gemini_key: str = "", today=today_in_india) -> APIRouter:
@@ -224,7 +229,7 @@ def routes(client: AsyncSarvamAI, settings: Settings, gemini_key: str = "", toda
         if not same_site(request):
             raise HTTPException(403)
         if wanted.area in TOPICS:
-            return pick(wanted.area, wanted.level, wanted.besides)
+            return pick(wanted.area, wanted.level, read_deck(wanted.deck), wanted.besides)
         area = re.sub(r'["<>{}]', " ", wanted.area)
         area = " ".join(area.split())
         if needs_care(area):

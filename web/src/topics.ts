@@ -1,3 +1,4 @@
+import { nextCard } from './deck'
 import type { ChallengeTake } from './reports'
 import { ROLES } from './roles'
 
@@ -65,10 +66,11 @@ export async function findTopic(choice: Choice, besides = ''): Promise<Topic> {
   } catch {
     // They choose again next time.
   }
+  const listed = AREAS.some(({ area }) => area === choice.area)
   const answer = await fetch('/topics', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...choice, besides }),
+    body: JSON.stringify({ ...choice, besides, deck: listed ? nextCard(`-${choice.area}-${choice.level}`) : '' }),
   }).catch(() => null)
   if (answer?.ok) return answer.json()
   const detail = answer?.status === 422 ? (await answer.json()).detail : null
