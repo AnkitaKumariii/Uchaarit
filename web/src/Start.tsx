@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { useAccount } from './account'
+import { PractiseSounds } from './Pronunciation'
+import type { SoundSet } from './sounds'
 import { SpeakToday } from './SpeakToday'
 import type { Topic } from './topics'
 import { Example } from './Example'
@@ -20,9 +22,10 @@ type Props = {
   onProgress: () => void
   onStart: (mode: Mode, options?: Options) => void
   onChallenge: (topic?: Topic) => void
+  onSounds: (sets: SoundSet[]) => void
 }
 
-export function Start({ message, people, keeping, onNotNow, onProgress, onStart, onChallenge }: Props) {
+export function Start({ message, people, keeping, onNotNow, onProgress, onStart, onChallenge, onSounds }: Props) {
   const { registration, account, watch } = people
   const [registering, setRegistering] = useState(keeping)
   const [pickingRole, setPickingRole] = useState(false)
@@ -93,6 +96,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
             </nav>
           )}
           {canTalk && !registering && !pickingRole && <SpeakToday onChallenge={onChallenge} />}
+          {!usedUp && !registering && !pickingRole && <PractiseSounds onOpen={onSounds} />}
           {offerToSave && (
             <section className="invite" aria-label="Save your streak">
               <p>Save your streak and your reports, and see how your English changes. It's free.</p>
