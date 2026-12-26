@@ -27,12 +27,13 @@ export function NextTime({ onTry, onForget }: { onTry?: (phrase: Phrase) => void
       </div>
       <div className="choices">
         {phrase && onTry && (
-          <button className="main" onClick={() => onTry(phrase)}>
+          <button className="main" data-feel="happy" onClick={() => onTry(phrase)}>
             Try it now
           </button>
         )}
         <button
           className="quiet"
+          data-feel="worried"
           onClick={() => {
             forget()
             onForget()
