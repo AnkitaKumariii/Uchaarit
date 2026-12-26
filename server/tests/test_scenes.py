@@ -38,7 +38,7 @@ def report_of(browser) -> dict:
 async def test_a_whole_standup():
     script = ["Yesterday I have went to the client.", "Today I will write the report.", "By noon, I think.", "I would call the client."]
     async with conversation(script, mode="standup") as (browser, sarvam):
-        sarvam.missing = {"next", "in_the_way"}
+        sarvam.missing = {"next", "in_the_way", "in_the_way_or_not"}
         at = await answer(browser)
         assert [name for name, _ in spoken(browser)][:3] == ["Neha", "Rohan", "Neha"]
         assert sarvam.voices[:3] == [NEHA.voice, ROHAN.voice, NEHA.voice]
@@ -60,7 +60,7 @@ async def test_a_whole_standup():
         assert "I have went" in last and sarvam.voices[-1] == SETTINGS.voice
         report = report_of(browser)
         assert report["mode"] == "standup" and not any(m["mentioned"] for m in report["mistakes"]) and report["mistakes"]
-        assert {p["name"] for p in report["situation"]["parts"]} == set(Standup.parts)
+        assert {p["name"] for p in report["situation"]["parts"]} == set(Standup.asks)
 
 
 async def test_nobody_stops_them_to_correct_a_mistake():

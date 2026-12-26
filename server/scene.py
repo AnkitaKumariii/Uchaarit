@@ -85,7 +85,10 @@ class Scene(ABC):
     async def done(self, coach: Coach, history: list[dict]) -> dict[str, bool]:
         """Which parts of a good one the learner had, for the report."""
         chances = await coach.chances({"conversation": exchanges(history)}, self.parts)
-        return {part: chances[part] >= coach.sure_it_is_there for part in self.parts}
+        return self.there(chances, coach.sure_it_is_there)
+
+    def there(self, chances: dict[str, float], enough: float) -> dict[str, bool]:
+        return {part: chance >= enough for part, chance in chances.items()}
 
     async def _missing(self, coach: Coach, history: list[dict]) -> list[str]:
         try:
@@ -128,9 +131,15 @@ class Standup(Scene):
             "the learner only talks about what is already done, or about problems",
         ),
         "in_the_way": (
-            "In conversation, does the learner say whether something is in their way?",
-            "the learner names a problem, something they wait for or help they need, or says that nothing is in their way",
-            "the learner says nothing about problems, waiting or help",
+            "In conversation, does the learner mention a problem with their work?",
+            "something is missing, late, broken or not working, someone does not answer, or the learner waits or needs help",
+            "the learner mentions no problem, and nothing that they wait for",
+        ),
+        # Asked apart, because Prism was unsure about one question that had both.
+        "in_the_way_or_not": (
+            "In conversation, does the learner say that they have no problem?",
+            "the learner says that nothing is in their way, or answers no when asked about problems",
+            "the learner does not say that all is fine",
         ),
     }
     asks = {
@@ -148,6 +157,11 @@ class Standup(Scene):
         )
         self._hard_question = deck.deal(words.HARD_QUESTIONS)
         self._deck = deck
+
+    def there(self, chances: dict[str, float], enough: float) -> dict[str, bool]:
+        found = super().there(chances, enough)
+        nothing_is = found.pop("in_the_way_or_not")
+        return found | {"in_the_way": found["in_the_way"] or nothing_is}
 
     async def next_lines(self, coach: Coach, history: list[dict]) -> AsyncIterator[Line]:
         got_it = _next(words.GOT_IT, self._deck, history)
@@ -215,9 +229,9 @@ class Discussion(Scene):
             "the learner only says that they agree or disagree, or states a view with nothing behind it",
         ),
         "answered": (
-            "In conversation, does the learner answer a point that another person made?",
-            "the learner agrees with, disagrees with or adds to something that someone else said",
-            "the learner only gives their own points, as if nobody else had spoken",
+            "In conversation, does the learner respond to another student's own argument?",
+            "another student gave a reason or an opinion, and the learner agrees with it, disagrees with it or adds to it",
+            "the learner only agrees or disagrees with the topic itself, or only gives their own points",
         ),
     }
     SUMMED_UP: Question = (
@@ -360,14 +374,14 @@ class Project(Scene):
             "the learner only says what it is or how it was made",
         ),
         "own_part": (
-            "In conversation, does the learner say what they did themselves?",
-            "the learner names something that they did personally, such as I built, I wrote or I planned",
-            "the learner only says what we or the team did, or only describes the project",
+            "In conversation, does the learner say what they did personally?",
+            "the learner names something that I did, such as I built, I wrote, I called or my part was",
+            "the learner only says what we or the team did, such as we made it, or only describes the project",
         ),
         "how": (
-            "In conversation, does the learner say how the project works or how it was done?",
-            "the learner describes steps, main parts or a way of doing it",
-            "the learner only names the project or says what it is for",
+            "In conversation, does the learner explain how the project works?",
+            "the learner tells what happens in it, one step after another, or what its parts do",
+            "the learner only says what it is, what it is for, who worked on which part, or how it ended",
         ),
         "result": (
             "In conversation, does the learner say how the project turned out?",

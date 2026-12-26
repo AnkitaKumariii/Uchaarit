@@ -310,7 +310,7 @@ async def main(only: str) -> None:
         async def play(mode: str, answers: list[str], listener: str = "") -> str:
             scene = scene_for(mode, Deck(), settings.last_question_at, listener)
             scene.begin(settings.max_session_seconds)
-            one = Coach(client, settings, mode, setting=scene.setting)
+            one = Coach(client, settings, mode, scene.opening[-1].text, setting=scene.setting)
             lines, slowest = [], 0.0
 
             def speaks(line: Line) -> None:
@@ -338,16 +338,17 @@ async def main(only: str) -> None:
         return "\n      ".join([await one for one in plays])  # One at a time, to stay under Sarvam's limit.
 
     async def scene_parts() -> str:
-        async def found(mode: str, asked: str, answer: str) -> dict[str, float]:
+        async def found(mode: str, asked: str, answer: str) -> tuple[dict[str, float], dict[str, bool]]:
             history = [{"role": "assistant", "content": asked, "name": "Rohan"}, {"role": "user", "content": answer}]
-            return await coach.chances({"conversation": exchanges(history)}, SCENES[mode].parts)
+            chances = await coach.chances({"conversation": exchanges(history)}, SCENES[mode].parts)
+            return chances, scene_for(mode, Deck(), 0).there(chances, settings.sure_it_is_there)
 
-        chances = await asyncio.gather(*(found(*sample[:3]) for sample in SCENE_PARTS))
+        parts = await asyncio.gather(*(found(*sample[:3]) for sample in SCENE_PARTS))
         return score(
             [
-                ((chance >= settings.sure_it_is_there) == (part in there), f"{part}: {answer}", f"{chance:.2f}, should be {'there' if part in there else 'missing'}")
-                for (_, _, answer, there), got in zip(SCENE_PARTS, chances)
-                for part, chance in got.items()
+                (heard == (part in there), f"{part}: {answer}", f"should be {'there' if part in there else 'missing'}. { {p: round(c, 2) for p, c in chances.items()} }")
+                for (_, _, answer, there), (chances, got) in zip(SCENE_PARTS, parts)
+                for part, heard in got.items()
             ]
         )
 
