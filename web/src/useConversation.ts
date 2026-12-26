@@ -72,12 +72,12 @@ export type View = {
   hint: string
   notice: string
   again: string | null // The question being answered a second time.
+  translation: (InMyLanguage & { of: string }) | null // Only shown under the words that it is of.
   language: string | null // The language they are using to get unstuck.
   said: string // What they said in it. Set while they have its English sentence to say.
   starters: string[] // Ways to begin the first answer of a new visitor.
   comparing: boolean // The coach waits while they listen to both takes.
   retaking: 'tapped' | 'spoken' | null // They took back what they had said, and have not begun again.
-  translation: (InMyLanguage & { of: string }) | null // Only shown under the words that it is of.
   nudge: number | null // The answer whose mistake they are putting right themselves.
   answers: Answer[]
 }
@@ -89,12 +89,12 @@ const START: View = {
   hint: '',
   notice: '',
   again: null,
+  translation: null,
   language: null,
   said: '',
   starters: [],
   comparing: false,
   retaking: null,
-  translation: null,
   nudge: null,
   answers: [],
 }
