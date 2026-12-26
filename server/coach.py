@@ -223,7 +223,8 @@ Someone who already speaks English well wants to sound more natural. You get a q
 Write the answer as a fluent speaker would most likely say it in a conversation.
 
 - Change the words that sound stiff, heavy or translated, and leave the rest as it is.
-- Keep every fact and feeling, and add none. Keep who did what.
+- Keep every fact and feeling, and add none. Keep who did what, and the tense: never turn "I like" into "I've been
+  liking". The question is only there to help you understand the answer.
 - One spoken sentence, about as long as theirs or shorter. Standard English that people anywhere would understand,
   with no slang.
 - If a fluent speaker would say it just as they did, repeat their answer exactly.
@@ -387,7 +388,7 @@ class Coach:
         if not asked_already and not await self.makes_sense(answer):
             yield f"{I_HEARD}{without_fillers(answer).rstrip(' .?!')}. What do you mean by that?"
             return
-        system = join_lines(self._system, self.level.rules(len(self._history) // 2))
+        system = self._system
         if self._interview:
             if self._interview.must_wait(self._history):
                 yield f"{WAIT} "
@@ -401,7 +402,8 @@ class Coach:
         stream = await self._client.chat.completions(
             model=self._settings.talk_model,
             messages=[
-                {"role": "system", "content": system},
+                # The level comes last, because the model follows the last rules best.
+                {"role": "system", "content": join_lines(system, self.level.rules(len(self._history) // 2))},
                 *self._recent_history(),
                 {"role": "user", "content": answer},
             ],
@@ -658,7 +660,7 @@ class Coach:
             return None
         natural, same = await self.chances_natural(question, answer, text)
         note("FIX", f'more natural: "{text}", chance it is: {natural:.2f}, chance it means the same: {same:.2f}')
-        sure = natural >= self._settings.sure_of_natural and same >= self._settings.sure_of_same_facts
+        sure = natural >= self._settings.sure_of_natural and same >= self._settings.sure_it_means_the_same
         return Fix(None, text, chance=natural) if sure else None
 
     async def natural_way(self, question: str, answer: str) -> str:

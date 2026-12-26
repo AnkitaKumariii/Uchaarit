@@ -60,8 +60,11 @@ class Settings:
     # without it. In our few tests, good versions scored 0.94 or more, and a subtly wrong one 0.87.
     sure_of_same_facts: float = 0.9
 
-    # For advanced learners: at least this chance that another way to say a correct sentence is clearly more natural.
-    sure_of_natural: float = 0.75
+    # For advanced learners: at least this chance that another way to say a correct sentence is clearly more natural, and
+    # that it means the same. In our few tests, good ones scored 0.83 and 0.79 or more, and ones that changed the meaning
+    # 0.32 or less on the second.
+    sure_of_natural: float = 0.8
+    sure_it_means_the_same: float = 0.75
 
     # Answers of 2 to this many words are checked for making sense. Below this chance, the coach asks what
     # they meant. In our tests, jumbled answers scored 0.39 or less, and clear ones 0.84 or more.
