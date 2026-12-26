@@ -13,14 +13,22 @@ from server.topic_list import EASY, HARD, MEDIUM, TOPICS
 from server.topics import LISTED, NotAnArea, of_the_day, pick, read, write
 
 
-def sarvam(says: str | Exception):
-    async def completions(**asked):
-        if isinstance(says, Exception):
-            raise says
-        client.asked.append(asked)
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=says))])
+def sarvam(*says: str | Exception, area: float | Exception = 0.95):
+    """It says the last one again and again. area is the chance that what they typed is a subject."""
 
-    client = SimpleNamespace(chat=SimpleNamespace(completions=completions), asked=[])
+    async def completions(**asked):
+        client.asked.append(asked)
+        now = says[min(len(client.asked), len(says)) - 1]
+        if isinstance(now, Exception):
+            raise now
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=now))])
+
+    async def create(**_):
+        if isinstance(area, Exception):
+            raise area
+        return SimpleNamespace(answers={"area": SimpleNamespace(noul=area)})
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions), decisions=SimpleNamespace(create=create), asked=[])
     return client
 
 
@@ -90,6 +98,43 @@ async def test_something_that_is_not_an_area_is_refused():
         await write("asdfgh", EASY, "", sarvam("NONE"), Settings())
 
 
+async def test_nothing_is_written_for_something_that_is_not_a_subject():
+    client = sarvam(TOPIC, area=0.1)
+    with pytest.raises(NotAnArea):
+        await write("tell a joke", EASY, "", client, Settings(), "key")
+    assert not client.asked
+
+
+@pytest.mark.parametrize("exam", ["SSC CGL", "neet", "ibps po", "B.Com", "JEE Mains"])
+async def test_exams_are_subjects_whatever_prism_says(exam):
+    assert (await write(exam, EASY, "", sarvam(TOPIC, area=0.1), Settings())).words
+
+
+async def test_an_exam_does_not_let_anything_else_in():
+    with pytest.raises(NotAnArea):
+        await write("cat hurt", EASY, "", sarvam(TOPIC, area=0.1), Settings())
+
+
+async def test_a_subject_that_cannot_be_checked_still_gets_a_topic():
+    assert (await write("nursing", EASY, "", sarvam(TOPIC, area=RuntimeError("down")), Settings())).words
+
+
+async def test_sarvam_gets_a_second_try_unless_it_is_down():
+    client = sarvam("Topic: Cut off", TOPIC)
+    assert (await write("nursing", EASY, "", client, Settings())).words
+    client = sarvam(RuntimeError("down"))
+    await write("nursing", EASY, "", client, Settings())
+    assert len(client.asked) == 1
+
+
+def test_numbered_lines_and_requests_are_read_but_not_facts():
+    numbered = TOPIC.replace("Ask: Which part is the hardest?", "2. Ask 1: Describe the hardest part.")
+    assert read(numbered.splitlines(), "nursing", EASY).points[0] == "Describe the hardest part."
+    assert read(TOPIC.replace("Which part is the hardest?", "Nurses work 12 hours.").splitlines(), "nursing", EASY).points[0] == "Why do people choose it?"
+
+
 def test_a_topic_with_missing_parts_is_not_used():
-    assert read(TOPIC.replace("Ask: Why do people choose it?\n", "").splitlines(), "nursing", EASY) is None
+    two = TOPIC.replace("Ask: Why do people choose it?\n", "")
+    assert len(read(two.splitlines(), "nursing", EASY).points) == 3  # An example can always be asked for.
+    assert read(two.replace("Ask: Have you met a good nurse?\n", "").splitlines(), "nursing", EASY) is None
     assert read(["Topic: Nursing", "Ask: a?", "Ask: b?", "Ask: c?"], "nursing", EASY) is None

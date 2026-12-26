@@ -37,6 +37,14 @@ strongest: clear, specific and about the topic? Reply with its number alone.
 SHORTEST_BEST, LONGEST_BEST = 5, 35  # Words.
 
 
+# Prism takes a last sentence such as "Also he should call the police." for an ending.
+_ONE_MORE = re.compile(r"(and |um,? |uh,? )*(also|another|secondly|thirdly)\b", re.IGNORECASE)
+
+
+def stops_on_one_more(talk: str) -> bool:
+    return bool(_ONE_MORE.match(re.split(r"[.!?।]\s+", talk.strip())[-1]))
+
+
 def covers(point: str) -> tuple[str, str, str]:
     return (
         f'Does the talk cover this: "{point}"',

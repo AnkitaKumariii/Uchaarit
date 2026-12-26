@@ -30,6 +30,8 @@ from .samples import (
     A_SALES_INTERVIEW,
     ABOUT_THE_COACH,
     ADDED_ANSWERS,
+    ALSO_NOT,
+    ALSO_SUBJECTS,
     BRUSHED_OFF,
     CLEAR,
     INTERVIEW_ANSWERS,
@@ -53,7 +55,7 @@ from .samples import (
 from .session import describe
 from .sound import to_16k
 from .topic_list import EASY, HARD, MEDIUM
-from .topics import LISTED, NotAnArea, Topic
+from .topics import LISTED, NotAnArea, Topic, chance_of_area
 from .topics import write as write_topic
 from .turns import breaks_off
 from .voice import speak
@@ -272,7 +274,8 @@ async def main(only: str) -> None:
         for (name, talk, parts, covered), (had, points) in zip(TALKS, found):
             got = had | dict(enumerate(points))
             for part, chance in got.items():
-                right = (chance >= settings.sure_it_is_there) == (part in parts or part in covered)
+                enough = settings.sure_it_is_there if part in had else settings.sure_it_is_covered
+                right = (chance >= enough) == (part in parts or part in covered)
                 results.append((right, f"{name}, {part}", f"{chance:.2f}, should be {'there' if part in parts or part in covered else 'missing'}"))
         lines = []
         for name, talk, _, _ in TALKS:
@@ -292,7 +295,12 @@ async def main(only: str) -> None:
             # Without words, it is one of the topics that are always here.
             return area in TYPED and bool(made.words), f"{area}, {level}", f"{made.text} {made.points} {made.words}"
 
-        return score(await asyncio.gather(*(topic(a, LEVELS[n % 3]) for n, a in enumerate(TYPED + NOT_TYPED))))
+        async def allowed(area: str) -> tuple[bool, str, str]:
+            chance = await chance_of_area(area, client, settings)
+            return (chance >= settings.sure_it_is_there) == (area in ALSO_SUBJECTS), area, f"{chance:.2f} that it is a subject"
+
+        made = await asyncio.gather(*(topic(a, LEVELS[n % 3]) for n, a in enumerate(TYPED + NOT_TYPED)))
+        return score(made + await asyncio.gather(*(allowed(a) for a in ALSO_SUBJECTS + ALSO_NOT)))
 
     checks = {
         "Voice (Bulbul)": voice,

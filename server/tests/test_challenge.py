@@ -12,7 +12,7 @@ from sarvamai import AsyncSarvamAI
 from sarvamai.environment import SarvamAIEnvironment
 
 from server.care import MESSAGE
-from server.challenge import sentences_of
+from server.challenge import sentences_of, stops_on_one_more
 from server.challenge_session import TOO_LITTLE
 from server.fixes import Fix
 from server.limits import BUSY, Limits
@@ -162,3 +162,8 @@ async def test_the_page_can_ask_for_topics():
         assert (await page.post("/topics", json={"area": "I want to die", "level": "easy"})).json()["detail"] == MESSAGE
         foreign = await page.post("/topics", json={"area": "bank", "level": "hard"}, headers={"Origin": "https://evil.test"})
         assert foreign.status_code == 403
+
+
+def test_one_more_point_is_not_an_ending():
+    assert stops_on_one_more("He should call the bank. Also he should never share OTP again.")
+    assert not stops_on_one_more("It is also cheap. So that is why I like it.")
