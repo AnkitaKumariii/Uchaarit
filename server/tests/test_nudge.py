@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from server.advice import ADVICE
-from server.coach import I_HEARD
+from server.coach import DO_YOU_MEAN
 from server.fixes import CORRECTED, Fix, used
 from server.nudge import ASKS, Nudge, worth_asking
 from server.openings import opening
@@ -172,7 +172,7 @@ def test_every_way_to_ask_says_the_mistake_and_never_the_answer():
     for way in range(len(ASKS)):
         nudge = replace(NUDGE, way=way)
         assert "I have went" in nudge.words and "I went" not in nudge.words
-        assert not nudge.words.startswith(I_HEARD)  # The coach would think it had asked what they meant.
+        assert not nudge.words.startswith(DO_YOU_MEAN)  # The coach would think it had asked what they meant.
         assert replace(nudge, choosing=True).words.endswith("First: I went. Or second: I have went.")
         assert nudge.praise().endswith(": I went.") and nudge.tell().endswith(": Yesterday I went to college.")
     assert len({replace(NUDGE, way=way).words for way in range(len(ASKS))}) == len(ASKS)

@@ -23,7 +23,7 @@ type Props = {
 const NOTHING_SHOWN: Record<Doubt, string> = {
   '': 'Nothing to fix there.',
   unchecked: 'This answer could not be checked.',
-  unclear: 'Some words were not clear, so this answer was not checked.',
+  unclear: 'I could not follow that one, but thank you for trying. Say it in any words you know.',
   unsure: 'Something here may not be right, but the coach is not sure how to fix it.',
 }
 
@@ -46,7 +46,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
         {fix ? (
           <div>
             <p className="fix">
-              {fix.said ? <s>{fix.said}</s> : 'You could say:'} <mark>{fix.better}</mark>
+              {fix.said ? <s>{fix.said}</s> : fix.guess ? 'I think you mean:' : 'You could say:'} <mark>{fix.better}</mark>
             </p>
             <p className="small">
               {second && fixed ? 'You said it the better way this time.' : selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}

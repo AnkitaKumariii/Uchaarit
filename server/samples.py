@@ -565,3 +565,29 @@ NO_MISTAKES = [
     ("Why were you late?", "the bus didn't come on time"),
     ("What are you thinking about?", "my exams, they start next week"),
 ]
+
+# Beginners' answers in broken words, with what the coach's guess must keep. None if there is nothing to go on.
+BROKEN = [
+    ("What do you do in the evening?", "Study drink", r"study|drink"),
+    ("What did you do yesterday?", "yesterday market vegetable", r"market"),
+    ("What did you do yesterday?", "me go home sleep", r"home|sle[ep]"),
+    ("Tell me about your family.", "father shop mother home", r"father|mother"),
+    ("Tell me about yourself.", "name Ravi study college", r"Ravi|stud"),
+    ("How was your day?", "day good work many", r"good|work"),
+    ("Why were you late?", "bus late rain", r"bus|rain"),
+    ("What do you like to eat?", "like chicken rice mother", r"chicken|rice"),
+    ("What do you want to be?", "want teacher children", r"teach"),
+    ("What do you do on Sunday?", "cricket friend ground", r"cricket"),
+    ("Who is your best friend?", "friend Rahul school same", r"Rahul|school"),
+    ("Why do you want this job?", "job money family help", r"money|help"),
+    ("What was hard about your project?", "database error many time", r"error|database"),
+    ("What will you do tomorrow?", "tomorrow exam read", r"exam"),
+    ("How do you feel?", "I good", r"good"),
+    ("Where do you live?", "village near river", r"village|river"),
+    ("What are you good at?", "computer typing fast", r"typ|computer"),
+    ("What did you eat today?", "eat right dal", r"rice|dal"),
+    ("What do you think of our chat?", "your bad communication", r"communicat"),
+    ("Do you have a pet?", "dog have small", r"dog"),
+    ("What is your brother like?", "of the running blue", None),
+    ("What do you usually cook?", "yeno yeah", None),
+]

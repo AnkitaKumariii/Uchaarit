@@ -136,14 +136,24 @@ _EXAMPLE = _HELPER.format(
     reply="No problem. You could say, I love Diwali because my whole family comes home. Or shall we talk about something else?",
 )
 
+# When their words are too broken to guess at. "What do you mean?" only asks a weak speaker for more English.
+_NOT_CLEAR = _HELPER.format(
+    moment=(
+        "They tried to answer, but you could not follow it. Thank them for trying. Then make the same question easier "
+        "with two simple choices. Never ask what they meant, and never say that they were wrong or not clear."
+    ),
+    question="Which festival means the most to you, and why?",
+    reply="Thanks for trying. Let me make it easier. Which one do you enjoy more, Holi or Diwali?",
+)
+
 _LOST = re.compile(
     r"(\bnot|n't|\bcannot) understand( you| that| it| (the|your) question)?\W*$|\bsamajh (nahi|nahin|nai)\b|समझ (नहीं|नही)",
     re.IGNORECASE,
 )
 _STUCK = re.compile(r"\b(do not|don't|dont) (really )?know( what to say| the answer)?\W*$|\bno idea\W*$", re.IGNORECASE)
-# For words that are jumbled. Saying them back shows that the coach listened, and lets the learner notice a
-# word that was heard wrong. "I didn't catch that" felt like being ignored.
-I_HEARD = "I heard: "
+# For broken words, such as "study drink". Asked, not told, because it is a guess and a word may be heard wrong.
+DO_YOU_MEAN = "Do you mean: "
+SAY_IT = "If yes, say it like that. If not, try again in any words."
 _BRUSH_OFF = re.compile(r"\bI (didn't|did not) (quite |really )?(catch|get|understand|hear)\b", re.IGNORECASE)
 SAY_THE_WORD = "Sorry, I don't catch single letters well. Could you say the whole word?"
 WAIT_FOR_QUESTION = 4  # Seconds. After this, the usual opening is better than more silence.
@@ -220,6 +230,40 @@ _HAS_MISTAKE = (
     "so a teacher would correct it",
     "it is correct in spoken standard English, even if it is short, informal, only part of a sentence, or has a restart "
     "or a repeated word",
+)
+
+_GUESS_PROMPT = """
+Someone who is just starting to speak English answered a question in broken words. Some words are missing, and one
+may be heard wrong. Write the one short, simple sentence that they most probably wanted to say.
+
+- Use their words, and the question, to work it out. Join them with the small words that are missing.
+- If a word makes no sense there, use a word that sounds like it and fits the question.
+- Never add a person, a place, a reason or a feeling that they did not mention.
+- At most 10 easy words, said by them, as in "I ..." or "My ...". Not a question, unless they asked one.
+- Reply NONE only if their words give you no idea at all.
+
+Reply with the sentence alone, or NONE.
+
+Examples:
+Question: What do you do on Sunday?
+Answer: Sunday sleep movie
+Sentence: On Sunday, I sleep and watch a movie.
+Question: How do you go to college?
+Answer: bus go friend
+Sentence: I go by bus with my friend.
+Question: What did you eat today?
+Answer: morning eat right
+Sentence: I ate rice in the morning.
+Question: What is your brother like?
+Answer: the of blue then
+Sentence: NONE
+""".strip()
+
+# For Prism: the question, when it is yes, and when it is no.
+_COULD_MEAN = (
+    "A beginner answered in broken English, and a teacher guessed the whole sentence. Is guess probably what they meant?",
+    "guess fits the question, uses the ideas in answer, and adds only small words, or puts right a word that was heard wrong",
+    "guess has an idea that is not in answer, leaves out most of answer, or does not fit the question",
 )
 
 _FULLER_PROMPT = """
@@ -369,6 +413,7 @@ class Coach:
         self._history: list[dict] = []
         self._first_reaction = random.randrange(len(_REACTIONS))
         self.opening = opening or OPENINGS[mode]
+        self._guessing: tuple[str, asyncio.Task[Fix | None]] | None = None  # The last answer that needed a guess.
 
     def choose_level(self, name: str) -> None:
         """An unknown name changes nothing."""
@@ -444,10 +489,31 @@ class Coach:
             return await self._think(instructions, f"{self._setting}\nQuestion: {question}", max_tokens=100)
         if spelled_out(self.last_question, answer):
             return SAY_THE_WORD
-        asked_already = self.last_question.startswith(I_HEARD)  # Once is enough. After that, go along with it.
-        if not asked_already and not await self.makes_sense(answer):
-            return f"{I_HEARD}{without_fillers(answer).rstrip(' .?!')}. What do you mean by that?"
-        return ""
+        asked_already = DO_YOU_MEAN in self.last_question  # Once is enough. After that, go along with it.
+        if asked_already or await self.makes_sense(answer):
+            return ""
+        if guess := await self.guess(self.last_question, answer):
+            return f"{DO_YOU_MEAN}{guess.better.rstrip(' .?!')}? {SAY_IT}"
+        return await self._think(_NOT_CLEAR, f"{self._setting}\nQuestion: {self.last_question}", max_tokens=100)
+
+    async def guess(self, question: str, answer: str) -> Fix | None:
+        """What broken words probably mean. The page and the coach's voice both need it, so it is only made once."""
+        if not self._guessing or self._guessing[0] != answer:
+            self._guessing = answer, asyncio.create_task(self._guess(question, answer))
+        return await asyncio.shield(self._guessing[1])  # One of the two may be stopped while the other goes on.
+
+    async def _guess(self, question: str, answer: str) -> Fix | None:
+        try:
+            text = standard(await self._think(_GUESS_PROMPT, _asked(question, answer), max_tokens=60))
+            if text.upper().startswith("NONE") or plain(text) == plain(answer):
+                return None
+            state = {"question": question, "answer": without_fillers(answer), "guess": text}
+            chance = (await self._judge(state, meant=_COULD_MEAN))["meant"]
+        except Exception as error:
+            log.warning("Could not guess what they meant (%s).", type(error).__name__)
+            return None
+        note("FIX", f'perhaps they meant: "{text}", chance: {chance:.2f}')
+        return Fix(None, text, chance=chance, guess=True) if chance >= self._settings.sure_of_guess else None
 
     async def line(self, instructions: str, so_far: str, name: str) -> str:
         """What someone in a situation says next. Empty if the model failed, was cut off or wrote a speech."""
@@ -585,6 +651,9 @@ class Coach:
 
     async def starter(self, question: str, answer: str) -> str:
         """A few words to help a stuck learner carry on."""
+        if DO_YOU_MEAN in question:
+            guess = question.split(DO_YOU_MEAN)[1].split("?")[0].split()
+            return " ".join(guess[: max(1, min(3, len(guess) - 1))]) + "..."
         response = await self._client.chat.completions(
             model=self._settings.talk_model,
             messages=[
@@ -593,8 +662,11 @@ class Coach:
                     "content": (
                         "An English learner is stuck while speaking. Give only the first 3 to 6 words of "
                         "a simple sentence they could say next, ending with three dots. If they have "
-                        "started an answer, continue it. Stop before the fact itself, so that they fill it in: "
-                        '"I mostly worked with..." and not "I mostly worked with Java...".'
+                        "started an answer, continue it. It must fit the question. Stop before the fact itself, so that "
+                        "they fill it in.\n"
+                        "Question: What do you do after dinner?\nSo far: (nothing yet)\nAfter dinner, I usually...\n"
+                        "Question: What was your last project about?\nSo far: (nothing yet)\nMy last project was about...\n"
+                        "Question: Why do you like your town?\nSo far: I like it\nbecause it has..."
                     ),
                 },
                 {
@@ -615,8 +687,11 @@ class Coach:
 
     async def improve(self, question: str, answer: str) -> Improved:
         """The fix is a mistake if there is one, a fuller short answer, or for advanced learners a more natural way."""
-        if spelled_out(question, answer) or not await self.makes_sense(answer):
+        if spelled_out(question, answer):
             return Improved(doubt=UNCLEAR)
+        if not await self.makes_sense(answer):
+            guess = await self.guess(question, answer)
+            return Improved(guess, doubt="" if guess else UNCLEAR)
         if len(tidy(answer).split()) > self._settings.short_answer or _only_polite(answer):
             (mistakes, unsure), fuller = await self._find_mistakes(question, answer), None
         else:
@@ -624,7 +699,9 @@ class Coach:
                 self._find_mistakes(question, answer), self._fuller(question, answer)
             )
         fix = self.level.worth_saying(mistakes) or fuller
-        if not mistakes and not fix and not unsure and self.level.polishes:
+        if not fix and unsure:
+            fix = await self.guess(question, answer)
+        elif not mistakes and not fix and self.level.polishes:
             fix = await self._more_natural(question, answer)
         return Improved(fix, mistakes, UNSURE if unsure else "")
 
@@ -648,7 +725,9 @@ class Coach:
     async def explain_in(self, language: Language, fix: Fix) -> str:
         """The correction, explained in their own language. The reason was already checked in English."""
         better = tidy(fix.aloud or fix.better)
-        if not fix.said:
+        if fix.guess:
+            teacher = f'I think you wanted to say: "{better}".'
+        elif not fix.said:
             teacher = f'Your answer was right. A whole sentence sounds more confident: "{better}".'
         else:
             teacher = fix.why or f'The right way to say it is "{better}".'

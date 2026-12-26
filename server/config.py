@@ -72,10 +72,11 @@ class Settings:
     sure_of_natural: float = 0.8
     sure_it_means_the_same: float = 0.75
 
-    # Answers of 2 to this many words are checked for making sense. Below this chance, the coach asks what
-    # they meant. In our tests, jumbled answers scored 0.39 or less, and clear ones 0.84 or more.
+    # Answers of 2 to this many words are checked for making sense. Below this chance, the coach says
+    # what they probably meant and asks if that is right. In our tests, jumbled answers scored 0.39 or less, and clear ones 0.84 or more.
     sense_check: int = 5
     sure_of_sense: float = 0.5
+    sure_of_guess: float = 0.5  # At least this chance that it is what they meant.
 
     # How sure Prism must be that they got last time's mistake right. In our tests it never praised a wrong answer,
     # but it missed one right answer in six.
