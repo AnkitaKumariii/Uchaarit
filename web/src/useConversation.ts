@@ -291,6 +291,7 @@ export function useConversation(onFirstAnswer: () => void) {
   }, [stop])
   const done = useCallback(() => live.current.socket?.send('done'), [])
   const skip = useCallback(() => live.current.socket?.send('skip'), [])
+  const heardBoth = useCallback(() => live.current.socket?.send('heard_both'), [])
   const retake = useCallback(() => live.current.socket?.send('retake'), [])
   const sayIn = useCallback((code: string) => live.current.socket?.send(code), [])
   const again = useCallback(() => {
@@ -311,5 +312,5 @@ export function useConversation(onFirstAnswer: () => void) {
 
   useEffect(() => () => stop(), [stop])
 
-  return { mode, view, ending, result, start, end, done, retake, again, skip, sayIn, setDeaf, level }
+  return { mode, view, ending, result, start, end, done, retake, again, skip, heardBoth, sayIn, setDeaf, level }
 }

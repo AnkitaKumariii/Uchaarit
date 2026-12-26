@@ -32,7 +32,7 @@ from .chatlog import MicMeter, note
 from .coach import Coach
 from .config import Settings
 from .delivery import Delivery, Word, clip, measure
-from .first_win import ENOUGH_WORDS, FirstQuestion, ask_for_second_take, compare
+from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_second_take, before_listening
 from .fixes import Fix, tidy, used
 from .interview import GOODBYE, ROLES, Interview
 from .nudge import Nudge, worth_asking
@@ -139,6 +139,7 @@ class Session:
         self._nudge: Nudge | None = None  # The mistake they are putting right themselves. See nudge.py.
         self._over = asyncio.Event()  # Set it to end the chat with a report.
         self._win: Answer | None = None  # The first win's answer, until the coach asks about it.
+        self._what_changed = ""  # What the coach says once they have heard both tries.
 
     @property
     def answers(self) -> list[Answer]:
@@ -210,6 +211,8 @@ class Session:
             await self._start_again(self._answers[-1])
         elif command == "skip" and self._win and self._state == LISTENING:
             await self._end_first_win(self._win)
+        elif command == "heard_both" and self._win and not self._again and self._state == LISTENING:
+            await self._end_first_win(self._win, lead=self._what_changed)
         elif command == "skip" and self._again and self._state == LISTENING:
             await self._start_again(None)
         elif command == "skip" and self._nudge and self._state == LISTENING:
@@ -585,8 +588,8 @@ class Session:
         await asyncio.wait([fixing], timeout=self._settings.wait_for_first_fix)
         return bool(answer.fix) or len(answer.text.split()) >= ENOUGH_WORDS
 
-    async def _end_first_win(self, answer: Answer) -> None:
-        """They have heard both takes, or skipped the second. Now the coach asks about what they said."""
+    async def _end_first_win(self, answer: Answer, lead: str = "") -> None:
+        """They have heard both takes, or skipped them. The coach says the lead, then asks about what they said."""
         await cancel(self._speech)
         self._turns.clear()
         self._win = self._again = None
@@ -597,8 +600,11 @@ class Session:
         async def reply_begins() -> None:
             self._coach.remember("user", answer.text)
 
+        async def what_changed() -> str:
+            return lead
+
         self._speech = asyncio.create_task(
-            self._say(self._coach.reply(answer.text), before_first_sound=reply_begins)
+            self._say(self._coach.reply(answer.text), before_first_sound=reply_begins, say_first=what_changed)
         )
 
     # --- The second take ---------------------------------------------------
@@ -640,7 +646,9 @@ class Session:
                 if other := await self._coach.mistake(answer.question, text):
                     fix, right = other, False
             if first_win:
-                yield compare(reaction_to(fix, right), answer.delivery, measure(words))
+                second = measure(words)
+                self._what_changed = after_listening(fix, right, answer.delivery, second)
+                yield before_listening(reaction_to(fix, right), answer.delivery, second)
             else:
                 yield after_second_take(fix, right, self._coach.last_question)
 
@@ -938,7 +946,7 @@ def reaction_to(fix: Fix | None, fixed: bool | None) -> str:
 
 def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> str:
     """A reaction, then back to the question that was waiting."""
-    reaction = reaction_to(fix, fixed) or "Thank you. Now you can compare both takes."
+    reaction = reaction_to(fix, fixed) or "Thank you. You can play both below, before and after."
     return f"{reaction} Let's carry on. {asked_in(last_words)}".strip()
 
 
