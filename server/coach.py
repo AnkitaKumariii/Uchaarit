@@ -82,11 +82,10 @@ Your words are spoken aloud to someone who is learning to speak English with con
 """.strip()
 
 # They take turns. With only the rules above, nearly every reply began with "That sounds". Without an example, it only
-# repeats their words. The examples are about odd things, because it once said a more general one to somebody.
+# repeats their words. It has said an example to somebody, so without_wrong_start() leaves those out.
 _REACTIONS = (
     ("say what you like about one detail", "Our parrot sings in the shower.", "A singing parrot is the best alarm clock."),
     ("use a word or two that fits their mood, then a little more", "I dropped the wedding cake.", "Oh no, not the cake!"),
-    ("say how you picture it", "My uncle danced on the table.", "I can just see the plates jumping."),
     ("say something good that it shows about them", "I repaired my aunt's radio.", "You are clever with your hands."),
     ("say a small, light opinion of your own", "I wear two different socks.", "Matching socks are too serious anyway."),
 )
@@ -96,8 +95,9 @@ Your next reply has two parts.
 said: "{said}" There, the reaction was: "{reaction}" Write a new one that fits what they told you now, and add nothing that
 they did not tell you. Never only repeat their words, never leave it out, and begin it with other words than before.
 2. One short question.
-Never use the words "sounds", "must be", "must have", "must feel", "that's great" or "that's nice". If they asked you
-something, shared bad news, or want to stop or change the subject, answer that first, in place of this reaction.
+Never use the words "sounds", "must be", "must have", "must feel", "that's great" or "that's nice". You cannot see
+them. If they asked you something, asked for something such as a joke, shared bad news, or want to stop or change the
+subject, do that first, in place of this reaction.
 """.strip()
 
 # For the moments when the learner is lost. The chat model often passed over a rule about them and chatted
@@ -398,7 +398,7 @@ class Coach:
             **options,
         )
         words = (chunk.choices[0].delta.content or "" async for chunk in stream if chunk.choices)
-        async for piece in without_brush_off(words):
+        async for piece in without_wrong_start(words):
             yield piece
 
     async def _reaction(self, move: Move, answer: str) -> str:
@@ -696,13 +696,15 @@ ENDING = 7  # Words.
 _TAG = re.compile(r"[ ,]+(you know|yaar|na|right)$", re.IGNORECASE)
 
 
-async def without_brush_off(words: AsyncIterator[str]) -> AsyncIterator[str]:
-    """Drop a first sentence such as "I didn't catch that". The model sometimes says it although a rule forbids it."""
+async def without_wrong_start(words: AsyncIterator[str]) -> AsyncIterator[str]:
+    """Drop a first sentence such as "I didn't catch that", or one of our example reactions. The model sometimes says
+    them although a rule forbids it."""
     first = left_out = ""
     async for piece in words:
         first += piece
         if end := re.search(r"[.!?]\s", first):
-            if not _BRUSH_OFF.search(first[: end.end()]):
+            start = first[: end.end()]
+            if not _BRUSH_OFF.search(start) and not any(reaction in start for _, _, reaction in _REACTIONS):
                 break
             left_out, first = first[: end.end()], first[end.end() :]
             note("COACH", f'left out: "{left_out}"')

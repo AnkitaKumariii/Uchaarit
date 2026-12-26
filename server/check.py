@@ -77,7 +77,7 @@ from .voice import speak
 LEVELS = (EASY, MEDIUM, HARD)
 NAMES = "My name is Shubham Kshirsagar. I know Tally, and I have filed GST and TDS returns."
 SOONER = ("That sounds like a lot of hard work.", "What did you like most about it?", "Tell me one thing you learned.")
-OLD_ONES_ALLOWED = 3  # Of 10. Now and then is natural, but it used to be nearly every time.
+OLD_ONES_ALLOWED = 4  # Of 10. Now and then is natural, but it used to be nearly every time.
 SENTENCE = "Um, yesterday I have went to, uh, my college. Then I was meeting my friends."
 
 

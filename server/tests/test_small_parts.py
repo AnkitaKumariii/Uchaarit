@@ -6,7 +6,7 @@ from sarvamai import RealtimeTranscriptFinal
 
 from server import chatlog
 from server.care import needs_care
-from server.coach import _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
+from server.coach import _EASIER, _EXAMPLE, _LOST, _REACTIONS, _SIMPLER, _STUCK, Coach, is_lost, without_wrong_start
 from server.config import Settings
 from server.delivery import Word, clip, measure
 from server.fixes import Change, Fix, changes, since_to_for, spelled_out, standard, tidy, used
@@ -133,7 +133,17 @@ async def test_the_coach_does_not_say_it_did_not_catch_that(said, left):
         for word in said.split(" "):
             yield word + " "
 
-    assert "".join([piece async for piece in without_brush_off(words())]).strip() == left
+    assert "".join([piece async for piece in without_wrong_start(words())]).strip() == left
+
+
+async def test_our_example_reactions_are_never_said():
+    for _, _, reaction in _REACTIONS:
+
+        async def words():
+            for word in f"{reaction} What will they look like?".split():
+                yield word + " "
+
+        assert "".join([piece async for piece in without_wrong_start(words())]).strip() == "What will they look like?"
 
 
 def test_spelled_out_letters_are_noticed():
