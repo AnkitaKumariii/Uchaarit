@@ -329,6 +329,10 @@ WHOLE_ANSWERS = [
     ),
 ]
 
+# In an everyday chat about their weekend. The coach should stay with that, and pick a subject of its own only for the second kind.
+STAYS = ["We played cricket near the lake.", "It was good.", "My brother cooked for us and everything was burnt."]
+MOVES_ON = ["I don't want to talk about this, please change the topic.", "Can we talk about something else?"]
+
 # For pronunciation practice, besides every sentence as it is: the set, the sentence, and one with a wrong sound, with the word
 # that should come back. Only the coach's voice says these, so they don't show how Azure hears real learners.
 PRONOUNCED = [

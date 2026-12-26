@@ -1,12 +1,12 @@
 """The first 90 seconds: a question, one fix, a second take, both takes, then the chat goes on."""
 
-from server.coach import OPENINGS
 from server.delivery import Delivery
 from server.first_win import BOTH_TAKES, FIRST_QUESTIONS, ask_for_second_take, compare
 from server.fixes import Fix
-from server.tests.test_conversation import conversation
+from server.first_win import first_question
+from server.tests.test_conversation import DECK, EVERYDAY, conversation
 
-FIRST = FIRST_QUESTIONS["everyday"]
+FIRST = first_question("everyday", DECK)
 REPLY = "That sounds fun. What did you do there?"
 
 
@@ -14,6 +14,12 @@ async def answer(browser, after=0):
     ready = await browser.until(after=after, type="state", state="listening")
     await browser.speak()
     return ready
+
+
+def test_the_first_question_fits_the_goal():
+    assert first_question("nonsense", DECK) is None
+    for goal, first in FIRST_QUESTIONS.items():
+        assert first_question(goal, DECK).question == first.question
 
 
 async def test_from_the_first_question_to_the_usual_chat():
@@ -93,7 +99,7 @@ async def test_carrying_on_over_the_coach_takes_the_answer_back():
 
 async def test_an_unknown_goal_is_a_usual_chat():
     async with conversation([], first="nonsense") as (browser, _):
-        await browser.until(type="coach", text=OPENINGS["everyday"])
+        await browser.until(type="coach", text=EVERYDAY)
         assert not [m for m in browser.log if m["type"] == "starters"]
 
 

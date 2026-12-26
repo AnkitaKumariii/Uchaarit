@@ -3,7 +3,7 @@
 import asyncio
 
 from server.care import MESSAGE
-from server.tests.test_conversation import conversation
+from server.tests.test_conversation import EVERYDAY, conversation
 
 HINDI = "तबीयत खराब थी इसलिए नहीं जा पाया"
 ENGLISH = "I was sick, so I could not go."
@@ -28,7 +28,7 @@ async def test_they_get_a_sentence_and_the_conversation_goes_on():
         assert (said["number"], said["take"]["text"]) == (1, ENGLISH)
         assert sarvam.switches == [("hi-IN", "codemix"), ("en-IN", "verbatim")]
         talk = [c for c in sarvam.chats if c.get("stream")][-1]["messages"]
-        assert talk[1]["content"].startswith("Hi, I'm your English coach")  # Still the question they were stuck on.
+        assert talk[1]["content"] == EVERYDAY  # Still the question they were stuck on.
         assert talk[2]["content"] == ENGLISH
 
 

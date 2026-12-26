@@ -78,7 +78,7 @@ async def test_a_reply_that_was_thrown_away_changes_nothing():
 
     interview = Interview(SALES, write, last_question_at=100)
     await interview.prepare(300)
-    history = [{"role": "assistant", "content": interview.opening}]
+    history = [{"role": "assistant", "content": "Tell me about yourself."}]
     first = await interview.next_move(history)
     assert first == await interview.next_move(history)
     history += [{"role": "user", "content": "I am from Pune."}, {"role": "assistant", "content": FOLLOW_UP}]

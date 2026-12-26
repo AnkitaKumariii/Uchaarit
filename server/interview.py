@@ -142,10 +142,6 @@ class Interview:
     def __init__(self, role: Role, write: Callable[[], Awaitable[list[str]]], last_question_at: float):
         self.role = role
         self.about = _ABOUT.format(job=role.job)
-        self.opening = (
-            "Hello, thanks for coming in. Give me a moment to get your questions ready. "
-            "While I do that, tell me a little about yourself."
-        )
         self._write = write
         self._last_question_at = last_question_at
         self._ends = float("inf")

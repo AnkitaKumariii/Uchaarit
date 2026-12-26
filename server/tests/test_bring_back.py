@@ -2,12 +2,11 @@
 
 import json
 
-from server.bring_back import read_phrase
-from server.coach import OPENINGS
-from server.tests.test_conversation import conversation
+from server.bring_back import WELCOMES, read_phrase
+from server.tests.test_conversation import DECK, EVERYDAY, conversation
 
 PHRASE = json.dumps({"said": "I have went", "better": "I went", "aloud": "I went home"})
-WELCOME = "Welcome back. Last time we practised: I went home. Where did you go last weekend?"
+WELCOME = f"{DECK.deal(WELCOMES).format(phrase='I went home')} Where did you go last weekend?"
 PRAISE = "Well done, you got last time's phrase right."
 
 
@@ -37,12 +36,12 @@ async def test_the_same_mistake_again_is_corrected_and_not_praised():
 
 async def test_the_usual_opening_is_used_when_there_is_no_question():
     async with conversation([], phrase=PHRASE, fail_chat=True) as (browser, _):
-        await browser.until(type="coach", text=OPENINGS["everyday"])
+        await browser.until(type="coach", text=EVERYDAY)
 
 
 async def test_the_usual_opening_is_used_when_the_page_sends_nonsense():
     async with conversation([], phrase="hello") as (browser, _):
-        await browser.until(type="coach", text=OPENINGS["everyday"])
+        await browser.until(type="coach", text=EVERYDAY)
 
 
 def test_only_a_short_phrase_is_read():

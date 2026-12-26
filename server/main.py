@@ -16,14 +16,15 @@ from sarvamai import AsyncSarvamAI
 
 from . import chatlog, pronunciation, registration, topics
 from .azure import Azure
-from .bring_back import Phrase, read_phrase
+from .bring_back import WELCOMES, Phrase, read_phrase
 from .challenge_session import ChallengeSession
 from .chat_report import practice
 from .coach import OPENINGS
 from .config import Settings
-from .first_win import FIRST_QUESTIONS
+from .first_win import first_question
 from .interview import ROLES, Interview
 from .limits import Limits, Refused, from_environment
+from .openings import Deck, new_subjects, opening, read_deck
 from .questions import write_questions
 from .registration import DAY_DONE, Registration, same_site
 from .session import Session
@@ -61,10 +62,12 @@ def create_app(
             if account and not account.chats_left:
                 raise Refused(DAY_DONE)
             async with limits.chat(settings.max_session_seconds) as seconds:
-                phrase = await phrase_from(browser)
-                first = FIRST_QUESTIONS.get(browser.query_params.get("first", ""))
+                deck = read_deck(browser.query_params.get("deck", ""))
+                phrase = await phrase_from(browser, deck)
+                first = first_question(browser.query_params.get("first", ""), deck)
                 timed = replace(settings, max_session_seconds=seconds)
                 needs = practice(await people.recent_reports(account), mode) if account else ""
+                subjects = new_subjects(deck) if mode == "everyday" else ""
                 role = ROLES.get(browser.query_params.get("role", "")) if mode == "interview" else None
                 interview = None
                 if role:
@@ -75,11 +78,12 @@ def create_app(
                     client,
                     timed,
                     mode,
+                    opening(mode, deck, getting_questions=interview is not None),
                     phrase=phrase,
                     first=first,
                     on_first_answer=count,
                     interview=interview,
-                    practice=needs,
+                    about=" ".join(filter(None, (needs, subjects))),
                     keep_report=keep_report,
                 ).run()
         except WebSocketDisconnect:
@@ -122,15 +126,16 @@ def moved_app(address: str) -> FastAPI:
     return app
 
 
-async def phrase_from(browser: WebSocket) -> Phrase | None:
+async def phrase_from(browser: WebSocket, deck: Deck) -> Phrase | None:
     """A page with a phrase to practise says so in its address, then sends it first. The phrase itself is not
     in the address, because servers keep addresses in their logs."""
     if "phrase" not in browser.query_params:
         return None
     try:
-        return read_phrase(await asyncio.wait_for(browser.receive_text(), WAIT_FOR_PHRASE))
+        phrase = read_phrase(await asyncio.wait_for(browser.receive_text(), WAIT_FOR_PHRASE))
     except (asyncio.TimeoutError, KeyError):  # Nothing came, or it was sound.
         return None
+    return phrase and replace(phrase, hello=deck.deal(WELCOMES))
 
 
 def load_client() -> AsyncSarvamAI:

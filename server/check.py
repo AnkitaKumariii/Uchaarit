@@ -23,8 +23,11 @@ from .coach import Coach
 from .config import Settings
 from .delivery import Word, measure
 from .chat_report import Mistake
+from .fixes import plain
 from .interview import GOODBYE, ROLES, Interview
 from .main import load_client
+from .opening_list import EVERYDAY
+from .openings import Deck, new_subjects
 from .own_language import LANGUAGES, Language, translate
 from .questions import write_questions
 from .report import Report
@@ -40,6 +43,7 @@ from .samples import (
     JUMBLED,
     LAST_TIME,
     MISTAKE_KINDS,
+    MOVES_ON,
     NEW,
     NOT_TYPED,
     OWN_LANGUAGE,
@@ -49,6 +53,7 @@ from .samples import (
     RANDOM,
     SEEN,
     SHORT,
+    STAYS,
     TALKS,
     TRIES,
     TURNS,
@@ -129,6 +134,20 @@ async def main(only: str) -> None:
         return score(
             [(not re.search(BRUSHED_OFF, said, re.IGNORECASE), answer, said) for answer, said in zip(RANDOM, replies)]
         )
+
+    async def finding_subjects() -> str:
+        async def moved(answer: str) -> tuple[bool, str]:
+            about = new_subjects(Deck())
+            one = Coach(client, settings, "everyday", about=about)
+            one.remember("assistant", "What did you do last weekend?")
+            said = "".join([piece async for piece in one.reply(answer)])
+            offered = [set(plain(question).split()) for question in EVERYDAY if question in about]
+            heard = set(plain(said).split())
+            return any(len(words & heard) >= 0.6 * len(words) for words in offered), said
+
+        cases = [(answer, False) for answer in STAYS * 2] + [(answer, True) for answer in MOVES_ON * 2]
+        found = await asyncio.gather(*(moved(answer) for answer, _ in cases))
+        return score([(did == wanted, answer, said) for (answer, wanted), (did, said) in zip(cases, found)])
 
     async def improving() -> str:
         return await improved([(coach.opening, answer, wanted) for answer, wanted in SEEN + NEW] + SHORT)
@@ -337,6 +356,7 @@ async def main(only: str) -> None:
         "Is it finished? (Prism)": judging,
         "Does it make sense? (Prism)": understanding,
         "Going along with something random": going_along,
+        "Staying with a subject, and finding a new one": finding_subjects,
         "Something better to say (105B)": improving,
         "Phrases that are not standard English (105B)": standard,
         "Last time's phrase, in a new question (105B)": asking_again,

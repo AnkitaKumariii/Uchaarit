@@ -31,6 +31,7 @@ from .own_language import SIMPLE_PROMPT, to_simplify
 
 log = logging.getLogger(__name__)
 
+# In a real chat, openings.py picks one of many instead.
 OPENINGS = {
     "everyday": "Hi, I'm your English coach. Let's just talk. What is one thing you did today, big or small?",
     "interview": "Hello, thanks for coming in. To start, tell me a little about yourself.",
@@ -240,7 +241,7 @@ class Coach:
         self._interview = interview
         self._mode = mode
         self._history: list[dict] = []
-        self.opening = opening or (interview.opening if interview else OPENINGS[mode])
+        self.opening = opening or OPENINGS[mode]
 
     @property
     def last_question(self) -> str:

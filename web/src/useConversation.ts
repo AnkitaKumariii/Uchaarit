@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Level, Mic, Speaker } from './audio'
+import { nextCard } from './deck'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import type { Report } from './reports'
 import type { Role } from './roles'
@@ -238,7 +239,7 @@ export function useConversation(onFirstAnswer: () => void) {
       }
 
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-      const asked = new URLSearchParams()
+      const asked = new URLSearchParams({ deck: nextCard() })
       if (phrase) asked.set('phrase', '')
       else if (goal) asked.set('first', goal)
       if (role) asked.set('role', role)
