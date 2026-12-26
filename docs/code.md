@@ -82,5 +82,5 @@ To edit the screen with live reload, keep `bash start.sh` running and, in a seco
 | `web/src/Progress.tsx` | The progress page. `web/src/reports.ts` does its sums |
 | `web/src/Challenge.tsx` | The 45-second challenge on screen |
 | `web/src/Pronunciation.tsx` | Pronunciation practice on screen |
-| `web/src/account.ts` | Keeps them in step with an account |
+| `web/src/account.ts` | Keeps the phrases and the streak in step with an account |
 | `web/privacy.html` | What we keep, for visitors |
