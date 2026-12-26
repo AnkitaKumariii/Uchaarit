@@ -19,6 +19,8 @@ Skill" track.
   start again as it replies, it stops and adds your new words to the same answer.
 - **You can retake an answer.** If you hear yourself go wrong, press "Retake" or say "let me start again". What you said so
   far is forgotten, and the coach hears only the new answer.
+- **People talking behind you** don't become part of your answer if they are much fainter than you, and "I'm done" ends your
+  answer even if they keep talking. Someone as loud as you still sounds like you to it.
 - **You can interrupt it.** Say "wait", or just start talking. "Okay" and "hmm" don't stop it.
 - **One thing to say better after each answer:** a mistake put right, such as "I have went" → "I went", or a fuller way to
   say a very short answer. Good sentences are left alone.
@@ -115,6 +117,7 @@ comes back, it is sent to the server and Sarvam for that chat. The API key stays
 | `server/config.py` | Every setting: waiting times, voice, models |
 | `server/session.py` | Runs one live conversation |
 | `server/turns.py` | Decides when you have finished |
+| `server/nearness.py` | Tells your voice from fainter ones further away |
 | `server/retake.py` | Cuts off what they said before they started again |
 | `server/coach.py` | What the coach says, and the one fix |
 | `server/fixes.py` | Compares an answer with its corrected version |
