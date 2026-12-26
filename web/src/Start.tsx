@@ -4,6 +4,7 @@ import { PractiseSounds } from './Pronunciation'
 import type { SoundSet } from './sounds'
 import { SpeakToday } from './SpeakToday'
 import type { Topic } from './topics'
+import { Briefing } from './Briefing'
 import { Example } from './Example'
 import { freeChatsUsed, notNow, saidNotNow } from './freeChats'
 import { isNew, next, streak } from './memory'
@@ -12,7 +13,8 @@ import { Register } from './Register'
 import { RolePicker } from './Role'
 import { CoachSettings } from './Settings'
 import { SignedIn } from './SignedIn'
-import type { Mode, Options } from './useConversation'
+import { SITUATIONS } from './situations'
+import type { Mode, Options, Situation } from './useConversation'
 import { Welcome } from './Welcome'
 
 type Props = {
@@ -30,6 +32,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
   const { registration, account, watch } = people
   const [registering, setRegistering] = useState(keeping)
   const [pickingRole, setPickingRole] = useState(false)
+  const [situation, setSituation] = useState<Situation | null>(null)
   const [skipped, setSkipped] = useState(saidNotNow)
   const [, setForgotten] = useState(false)
   useEffect(watch, [watch]) // This page also opens after each chat, so the number of chats left is right.
@@ -40,6 +43,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
   const canTalk = !usedUp && !doneToday
   const canRegister = freeLeft !== null && !usedUp && !registering
   const offerToSave = canRegister && !skipped && freeChatsUsed() > 0 && streak().days > 0
+  const choosing = !registering && !pickingRole && !situation
   const comesBack = next() !== undefined || streak().days > 0
 
   const later = () => {
@@ -88,17 +92,28 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
             <Welcome onStart={onStart} />
           ) : pickingRole ? (
             <RolePicker onPick={(role) => onStart('interview', { role })} onBack={() => setPickingRole(false)} />
+          ) : situation ? (
+            <Briefing
+              situation={situation}
+              onStart={(options) => onStart(situation, options)}
+              onBack={() => setSituation(null)}
+            />
           ) : (
             <nav aria-label="Choose a conversation">
               <button className="main" onClick={() => onStart('everyday')}>
                 Everyday chat
               </button>
               <button onClick={() => setPickingRole(true)}>Job interview</button>
+              {(Object.keys(SITUATIONS) as Situation[]).map((name) => (
+                <button key={name} onClick={() => setSituation(name)}>
+                  {SITUATIONS[name].name}
+                </button>
+              ))}
             </nav>
           )}
           {canTalk && !registering && <CoachSettings />}
-          {canTalk && !registering && !pickingRole && <SpeakToday onChallenge={onChallenge} />}
-          {!usedUp && !registering && !pickingRole && <PractiseSounds onOpen={onSounds} />}
+          {canTalk && choosing && <SpeakToday onChallenge={onChallenge} />}
+          {!usedUp && choosing && <PractiseSounds onOpen={onSounds} />}
           {offerToSave && (
             <section className="invite" aria-label="Save your streak">
               <p>Save your streak and your reports, and see how your English changes. It's free.</p>

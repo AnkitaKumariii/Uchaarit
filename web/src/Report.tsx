@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { ChallengeTakes, KeyPoints } from './ChallengeReport'
 import { next } from './memory'
 import { dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './reports'
+import { PARTS } from './situations'
 import { partsOf } from './topics'
 
 type Props = {
@@ -15,7 +16,7 @@ type Props = {
 
 /** What one chat showed: the best moment, every mistake, one answer said better, and how they spoke. */
 export function Report({ report, earlier, fresh, message, audio, children }: Props) {
-  const { best, mistakes, stronger, advice, answers, speech, challenge } = report
+  const { best, mistakes, stronger, advice, answers, speech, challenge, situation } = report
   const news = mistakes.filter((m) => !m.mentioned)
   const talkedAbout = mistakes.filter((m) => m.mentioned)
   const phrase = fresh ? next() : undefined
@@ -34,7 +35,7 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
       <div className="split">
         <div className="panel">
           <div className="moment">
-            {challenge && <p>{challenge.topic}</p>}
+            {(challenge || situation?.about) && <p>{challenge?.topic ?? situation?.about}</p>}
             <h1>
               {best ? (
                 <Best best={best} />
@@ -53,6 +54,7 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
         </div>
 
         <div className="findings">
+          {situation && situation.parts.length > 0 && <Covered parts={situation.parts} />}
           {challenge?.best_sentence && (
             <section>
               <h2>Your best sentence</h2>
@@ -60,7 +62,7 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
             </section>
           )}
           {challenge && <KeyPoints challenge={challenge} />}
-          {news.length > 0 && <Mistakes title={challenge ? 'To say better' : 'We also noticed'} mistakes={news} />}
+          {news.length > 0 && <Mistakes title={challenge || situation ? 'To say better' : 'We also noticed'} mistakes={news} />}
           {talkedAbout.length > 0 && <Mistakes title="You worked on" mistakes={talkedAbout} />}
           {!mistakes.length && <p>We found no mistake that we were sure of.</p>}
           {advice.length > 0 && (
@@ -99,6 +101,27 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
         </div>
       </div>
     </main>
+  )
+}
+
+function Covered({ parts }: { parts: { name: string; there: boolean }[] }) {
+  const named = parts.filter(({ name }) => name in PARTS)
+  const lists = [
+    { title: 'What we heard', found: named.filter((p) => p.there) },
+    { title: 'To add next time', found: named.filter((p) => !p.there) },
+  ]
+  return lists.map(
+    ({ title, found }) =>
+      found.length > 0 && (
+        <section key={title}>
+          <h2>{title}</h2>
+          <ul>
+            {found.map(({ name }) => (
+              <li key={name}>{PARTS[name]}</li>
+            ))}
+          </ul>
+        </section>
+      ),
   )
 }
 

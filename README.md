@@ -13,6 +13,11 @@ Skill" track.
 - **Everyday chat or a job interview**, by voice, in the browser.
 - **A mock interview for your job.** Pick one of nine jobs, or any job. While you introduce yourself, the coach gets fresh
   questions for it. It asks them, follows up on what you say, and tells you when it is the last one.
+- **Three situations with other people**, each with a voice of their own. Give your update in a **daily standup** after a
+  teammate gives theirs. Take part in a **group discussion**, where two students answer you and each other, and go on
+  without you if you stay silent. **Explain a project** to a newcomer, an expert or a busy manager, hear what they
+  understood, then explain it again in thirty seconds. Nobody stops you to correct your English there. The corrections
+  are on the page, and the coach says one of them at the end.
 - **You choose your level and the coach's speed**, on the start page or during a chat. Beginners get easy words, a choice of
   two when they make a mistake, and no stop for a missing "a" or "the". Advanced learners get harder questions, and a more
   natural way to say things that are already correct.

@@ -10,6 +10,7 @@ _ARTICLES = {"a", "an", "the"}
 @dataclass(frozen=True)
 class Level:
     talk: str = ""  # For the chat model: how to speak to them.
+    others: str = ""  # For the people in a situation, such as a group discussion. See scene.py.
     asks: tuple[str, ...] = ()  # Kinds of questions. They take turns, because a list of them all was mostly ignored.
     questions: str = ""  # The same, for the model that writes a mock interview's questions.
     lets_small_slips_go: bool = False  # Until the report.
@@ -30,6 +31,10 @@ LEVELS = {
             "They are a beginner. This matters more than the rules above about how you speak. Use only easy words that a "
             "child of eight knows, no idioms, and at most 8 words in a sentence. This time, {ask}."
         ),
+        others=(
+            "The learner is a beginner. This matters more than the rules above. Use only easy words that a child of eight "
+            "knows, no idioms, and at most 8 words in a sentence."
+        ),
         asks=(
             "ask who, where or when, so that one or two words are enough to answer",
             "ask them to choose between two simple things that fit what they said",
@@ -45,6 +50,10 @@ LEVELS = {
             "They speak English well. This matters more than the rules above about how you speak. Talk as you would to a "
             "fluent adult, with a rich and exact choice of words. Your question must take some thought to answer, and may "
             "have up to 20 words. Never ask only what happened or how it felt. This time, {ask}."
+        ),
+        others=(
+            "The learner speaks English well. Talk to them as you would to a fluent adult, with an exact choice of words, "
+            "and with points and questions that take some thought to answer."
         ),
         asks=(
             "ask what they would do, or how things would be, if one thing about it were different",
