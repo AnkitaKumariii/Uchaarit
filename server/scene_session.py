@@ -98,7 +98,7 @@ class SceneSession(Session):
         if not fixes:
             return best or "You kept going, and that is what counts."
         fix = max(fixes, key=lambda fix: fix.chance)
-        better = f"Here is one thing to improve. You said: {fix.sentence_before}. Try: {fix.sentence}."
+        better = f"Here is one thing to improve. You said: {fix.sentence_before}. Try: {fix.sentence}"
         return f"{best} {better}".strip()
 
     async def _say_lines(

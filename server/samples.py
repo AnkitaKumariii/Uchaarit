@@ -583,6 +583,36 @@ MISTAKES = [
     ("What is your plan?", "I am thinking to doing one course of data science"),
 ]
 
+# Longer answers as they come out in a chat: loose ends, sentences run together, ideas that only half make sense. What they
+# can practise from each must be a good sentence. The first one is what a learner saw as "It means it is good to start
+# anything it will be favorable That's why".
+RUN_ON = [
+    ("Why do people start new things on that day?", "Means it is good to start anything, it will be favorable. That's why."),
+    ("What did you do in your project?", "So basically I have make one app, it is for the farmers, they can able to see price. Like that."),
+    ("Tell me about your festival.", "In Diwali we are lighting the lamps, my mother she make sweets, means full enjoyment only."),
+    ("Why did you choose computer science?", "Because my brother he also done same, he told me it have good scope. So that is the reason."),
+    ("What happened at the interview?", "They was asking me about loops and I told them. Then they ask, I was nervous, so I forget everything."),
+    ("What do you do after college?", "After college I am going to home, then I take rest, some time I am playing mobile. That only."),
+    ("How is your city?", "My city is very crowd, traffic is there always, but the peoples are helpful. Means good only."),
+    ("What did you learn from it?", "I learn that we should not give up easily, if we give up then what. So I am always trying."),
+    ("Who helped you?", "My friend Rahul he help me in the coding part, I don't know that time. He is very good in Java."),
+    ("Why do you like mornings?", "Morning is silent, no body is there, so I can able to focus on my study. That's it."),
+]
+
+# Sentences that a learner must not be given to repeat, and why. The first is from a real chat.
+NOT_TO_REPEAT = [
+    ("Means it is good to start anything, it will be favorable. That's why.", "It means it is good to start anything it will be favorable That's why.", "runs on"),
+    ("In Diwali my mother she make sweets, means full enjoyment only.", "My mother makes sweets, means full enjoyment only.", "makes no sense"),
+    ("I learn that we should not give up, if we give up then what.", "If we give up then what.", "stops halfway"),
+    ("My friend he help me in the coding, I don't know that time.", "I don't know at that time.", "not English"),
+    ("So basically I have make one app, it is for the farmers.", "So basically I made one app it is for the farmers.", "runs on"),
+    ("it was good but little bit tired I am feeling", "It was good but a little bit tired I am feeling.", "word order"),
+    ("I like the good thing in life", "On the good things in life.", "a piece"),
+    ("They was asking me about loops and I told them.", "They told me about loops.", "changes who did what"),
+    ("My city is very crowd, but the peoples are helpful.", "I love my city because the people are helpful.", "adds a feeling"),
+    ("I go to market and buy vegetable", "I went to the market with my mother.", "adds a person"),
+]
+
 # Spoken English that is fine, though it is informal, short or only part of a sentence.
 NO_MISTAKES = [
     ("What did you do yesterday?", "I just stayed home and watched a movie with my sister"),

@@ -27,7 +27,7 @@ Object.assign(globalThis, {
   },
 })
 
-const fix = { said: 'I have went', better: 'I went', aloud: 'I went home', why: '' }
+const fix = { said: 'I have went', better: 'I went', aloud: 'I went home.', why: '' }
 const daysLater = (days: number) => mock.timers.tick(days * 86_400_000)
 
 beforeEach(() => {
@@ -79,7 +79,7 @@ test('trying it early does not use up its turn', () => {
   assert.equal(due()?.recalled, 0)
 })
 
-const mistake = (name: string) => ({ said: `he go ${name}`, better: `he goes ${name}`, aloud: `he goes ${name}` })
+const mistake = (name: string) => ({ said: `he go ${name}`, better: `he goes ${name}`, aloud: `He goes ${name}.` })
 
 test('new mistakes every day do not push out the one they are learning', () => {
   remember(mistake('home'), 'everyday')
@@ -163,7 +163,7 @@ test('broken or forgotten memory is empty', () => {
   assert.equal(streak().days, 0)
 })
 
-const phrase = { said: 'he go', better: 'he goes', aloud: 'he goes home', mode: 'everyday' as const, due: 0, recalled: 0 }
+const phrase = { said: 'he go', better: 'he goes', aloud: 'He goes home.', mode: 'everyday' as const, due: 0, recalled: 0 }
 
 test('signing in adds what the visitor did to the account', () => {
   remember(fix, 'everyday')
@@ -229,8 +229,8 @@ test('a more natural way comes back too, but not a fuller answer or a long one',
   assert.deepEqual(progress().phrases.map((p) => [p.said, p.better]), [[natural.instead_of, natural.better]])
 })
 
-test('a few words that make no sense alone are not kept, and older ones are not shown', () => {
-  const piece = { said: 'on good thing', better: 'on the good things', aloud: 'on the good things' }
+test('only a checked sentence is kept, and older ones are not shown', () => {
+  const piece = { said: 'Means it', better: 'It means it', aloud: "It means it is good to start anything it will be favorable That's why" }
   remember(piece, 'everyday')
   assert.deepEqual(progress().phrases, [])
   kept.set('uchaarit-memory', JSON.stringify({ phrases: [{ ...piece, mode: 'everyday', due: 0, recalled: 0 }, phrase], streak: 1, lastDay: today() }))

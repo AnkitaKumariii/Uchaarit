@@ -2,12 +2,13 @@ import { inSentence, nearby } from './sentences'
 
 /** A mistake crossed out and put right, inside the learner's own sentence. */
 export function Correction({ said, better, aloud = '' }: { said: string; better: string; aloud?: string }) {
-  const [before, after] = nearby(inSentence(better, aloud) ?? ['', ''])
+  const [before, right, after] = inSentence(better, aloud) ?? ['', better, '']
+  const [first, last] = nearby(before, after)
   return (
     <>
-      {before}
-      <s>{said}</s> <mark>{better}</mark>
-      {after}
+      {first}
+      <s>{said}</s> <mark>{right}</mark>
+      {last}
     </>
   )
 }

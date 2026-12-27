@@ -20,7 +20,7 @@ export type Turn = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'repor
 
 // said is null when nothing was wrong, and better is a fuller way to say the whole answer.
 // aloud is the better words in their sentence. guess: their words were broken, and better is what they probably meant.
-// instead_of is their correct answer, if better is only more natural.
+// instead_of is their own sentence, if better is a more natural way to say all of it.
 export type Fix = { said: string | null; better: string; why: string; aloud: string; instead_of: string; guess: boolean }
 
 export type Delivery = {
@@ -49,7 +49,6 @@ export type Answer = {
   explained?: InMyLanguage // The fix or the advice.
   advice?: string // What was missing from an interview answer.
   fix?: Fix | null // undefined while we wait, null when there is nothing to fix.
-  small?: boolean // There was a mistake. Without a fix, it was too small for this learner's level.
   doubt?: Doubt // Without a fix: why we can't say that the answer was right.
 }
 
@@ -61,7 +60,7 @@ type Message<T> =
   | { type: 'scene'; about: string }
   | { type: 'you' | 'hint' | 'notice'; text: string }
   | { type: 'answer'; number: number; take: T; reply_seconds: number | null }
-  | { type: 'fix'; number: number; fix: Fix | null; small: boolean; doubt: Doubt }
+  | { type: 'fix'; number: number; fix: Fix | null; doubt: Doubt }
   | { type: 'recalled'; number: number }
   | { type: 'nudge'; number: number } // The coach asks them to fix it. The page must not show the answer yet.
   | { type: 'nudged'; number: number; right: boolean }
@@ -157,7 +156,7 @@ function update(view: View, message: Message<Take>): View {
       }
     }
     case 'fix':
-      return { ...view, answers: change(message.number, { fix: message.fix, small: message.small, doubt: message.doubt }) }
+      return { ...view, answers: change(message.number, { fix: message.fix, doubt: message.doubt }) }
     case 'recalled':
       return { ...view, answers: change(message.number, { recalled: true }) }
     case 'nudge':
