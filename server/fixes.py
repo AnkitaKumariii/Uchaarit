@@ -132,12 +132,10 @@ def ended(text: str) -> str:
     return text[:1].upper() + text[1:] + ("" if text.endswith((".", "?", "!")) else ".")
 
 
-def sentence_with(words: str, sentences: str) -> str:
-    """The one of these sentences that has the words. Empty if none has, or if it is too long to say."""
-    for sentence in re.split(r"(?<=[.?!])\s+", sentences.replace("’", "'").strip()):
-        if swap(sentence, words, "") != sentence:
-            return ended(sentence) if len(sentence.split()) <= LONGEST_SPOKEN else ""
-    return ""
+def short_sentences(text: str) -> list[str]:
+    """Those that are short enough to say."""
+    found = re.split(r"(?<=[.?!])\s+", text.replace("’", "'").strip())
+    return [ended(s) for s in found if 1 < len(s.split()) <= LONGEST_SPOKEN]
 
 
 def since_to_for(text: str) -> str:

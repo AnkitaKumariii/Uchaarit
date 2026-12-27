@@ -62,6 +62,7 @@ from .samples import (
     NATURAL,
     NEW,
     NO_MISTAKES,
+    NOT_TO_REPEAT,
     NOT_TYPED,
     OWN_LANGUAGE,
     OWN_LANGUAGE_MEANT,
@@ -287,6 +288,10 @@ async def main(only: str) -> None:
         """What they are given to say again must be good English from start to end. Read every sentence yourself: this only
         counts the mistakes that got one. Takes about 3 minutes."""
         results = []
+        for answer, bad, why in NOT_TO_REPEAT:
+            theirs, whole = await coach.chances_of_sentence(answer, bad)
+            kept_out = theirs < settings.sure_it_means_the_same or whole < settings.sure_of_sentence
+            results.append((kept_out, bad, f"{why}. What they said: {theirs:.2f}, good: {whole:.2f}"))
         for asked, answer in [*RUN_ON, *MISTAKES[::3]]:  # One at a time, to stay under Sarvam's limit.
             began = time.monotonic()
             found = await coach.mistakes(asked, answer)

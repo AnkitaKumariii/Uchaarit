@@ -9,7 +9,7 @@ from server.care import needs_care
 from server.coach import _CORRECT_AGAIN_PROMPT, _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
 from server.config import Settings
 from server.delivery import Word, clip, measure
-from server.fixes import Change, Fix, changes, ended, sentence_with, since_to_for, spelled_out, standard, swap, tidy, used
+from server.fixes import Change, Fix, changes, ended, short_sentences, since_to_for, spelled_out, standard, swap, tidy, used
 from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
 
@@ -308,8 +308,8 @@ class CoachWith(Coach):
     async def _as_sentences(self, question, corrected):
         return ended(corrected)
 
-    async def _is_good(self, question, answer, sentence):
-        return True
+    async def _chance_good(self, answer, sentence):
+        return 0.95
 
     async def _judge(self, state, **questions):
         return dict.fromkeys(questions, self._chance)
@@ -401,19 +401,15 @@ def test_a_correction_is_said_in_its_sentence():
     assert fix.as_dict()["aloud"] == ""
 
 
-def test_the_sentence_with_a_correction():
-    text = "It means it's good to start anything. My father has a shop, and he does not go out. He is kind"
-    assert sentence_with("it means it's", text) == "It means it's good to start anything."
-    assert sentence_with("a shop and he", text) == "My father has a shop, and he does not go out."
-    assert sentence_with("he is", text) == "He is kind."
-    assert sentence_with("anything my father", text) == sentence_with("he was", text) == ""
-    assert sentence_with("I went", "I went " + "very " * 13 + "far.") == ""  # Too long to say.
+def test_only_sentences_that_are_short_enough_to_say():
+    text = "It’s good to start anything. My father has a shop, and he does not go out! Yes. I went " + "very " * 13 + "far. he is kind"
+    assert short_sentences(text) == ["It's good to start anything.", "My father has a shop, and he does not go out!", "He is kind."]
 
 
-@pytest.mark.parametrize("weak, aloud", [("", "It means it is good to start anything."), ("whole", ""), ("same", "")])
+@pytest.mark.parametrize("weak, aloud", [("", "It means it is good to start anything."), ("whole", ""), ("theirs", "")])
 def test_a_sentence_is_only_used_if_all_of_it_is_good(weak, aloud):
     class Strict(CoachWith):
-        _as_sentences, _is_good = Coach._as_sentences, Coach._is_good
+        _as_sentences, _chance_good = Coach._as_sentences, Coach._chance_good
 
         async def _think(self, instructions, asked, max_tokens, quoted=False):
             return "It means it is good to start anything. It will be favorable."

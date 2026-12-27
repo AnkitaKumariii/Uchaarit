@@ -583,6 +583,20 @@ RUN_ON = [
     ("Why do you like mornings?", "Morning is silent, no body is there, so I can able to focus on my study. That's it."),
 ]
 
+# Sentences that a learner must not be given to repeat, and why. The first is from a real chat.
+NOT_TO_REPEAT = [
+    ("Means it is good to start anything, it will be favorable. That's why.", "It means it is good to start anything it will be favorable That's why.", "runs on"),
+    ("In Diwali my mother she make sweets, means full enjoyment only.", "My mother makes sweets, means full enjoyment only.", "makes no sense"),
+    ("I learn that we should not give up, if we give up then what.", "If we give up then what.", "stops halfway"),
+    ("My friend he help me in the coding, I don't know that time.", "I don't know at that time.", "not English"),
+    ("So basically I have make one app, it is for the farmers.", "So basically I made one app it is for the farmers.", "runs on"),
+    ("it was good but little bit tired I am feeling", "It was good but a little bit tired I am feeling.", "word order"),
+    ("I like the good thing in life", "On the good things in life.", "a piece"),
+    ("They was asking me about loops and I told them.", "They told me about loops.", "changes who did what"),
+    ("My city is very crowd, but the peoples are helpful.", "I love my city because the people are helpful.", "adds a feeling"),
+    ("I go to market and buy vegetable", "I went to the market with my mother.", "adds a person"),
+]
+
 # Spoken English that is fine, though it is informal, short or only part of a sentence.
 NO_MISTAKES = [
     ("What did you do yesterday?", "I just stayed home and watched a movie with my sister"),
