@@ -4,6 +4,7 @@ from server.delivery import Delivery
 from server.first_win import CARRY_ON, FIRST_QUESTIONS, LISTEN, after_listening, ask_for_second_take, before_listening
 from server.fixes import Fix
 from server.first_win import first_question
+from server.second_try import MOVE_ON, Kind, Verdict
 from server.tests.test_conversation import DECK, EVERYDAY, conversation
 
 FIRST = first_question("everyday", DECK)
@@ -121,12 +122,16 @@ def test_what_the_coach_says():
 
 def test_what_the_coach_says_around_the_replay():
     went = Fix("I have went", "I went", aloud="I went home.")
+    right, wrong = Verdict(Kind.RIGHT, went), Verdict(Kind.MISTAKE, went)
     assert before_listening("That's it: I went.", pauses(1), pauses(1)) == f"That's it: I went. {LISTEN}"
-    assert before_listening("", pauses(1), None) == "Thank you."  # Nothing will play.
-    assert after_listening(None, None, pauses(3), pauses(0)) == f"Your long pauses went from 3 to none. {CARRY_ON}"
-    assert after_listening(None, None, pauses(1), pauses(2)) == CARRY_ON
-    assert after_listening(went, False, None, None) == f"The part to practise is: I went. {CARRY_ON}"
-    assert after_listening(Fix(None, "I love cricket."), True, None, None).startswith("Your second answer was a fuller one.")
+    assert before_listening("Thank you.", pauses(1), None) == "Thank you."  # Nothing will play.
+    clear = Verdict(Kind.RIGHT, None)
+    assert after_listening(clear, None, pauses(3), pauses(0)) == f"Your long pauses went from 3 to none. {CARRY_ON}"
+    assert after_listening(clear, None, pauses(1), pauses(2)) == CARRY_ON
+    assert after_listening(right, went, None, None) == f"The first time, you said: I have went. The second time, you said: I went. {CARRY_ON}"
+    # Fewer pauses are no praise when the words were wrong.
+    assert after_listening(wrong, went, pauses(3), pauses(0)) == f"{MOVE_ON} {CARRY_ON}"
+    assert after_listening(Verdict(Kind.DIFFERENT, None), None, pauses(3), pauses(0)) == CARRY_ON
 
 
 async def test_skipping_the_replay_goes_straight_to_the_question():

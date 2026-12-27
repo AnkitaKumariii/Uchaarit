@@ -77,6 +77,7 @@ from .samples import (
     RUN_ON,
     SAME_OLD,
     SCENE_PARTS,
+    SECOND_TRIES,
     SEEN,
     SHORT,
     STIFF,
@@ -92,6 +93,7 @@ from .samples import (
 from .scene import LISTENERS, SCENES, Line, exchanges, remembered, scene_for, transcript
 from .scene_session import WHAT_WENT_WELL
 from .second_hearing import hear_again
+from .second_try import judge
 from .session import describe
 from .sound import to_16k
 from .swaps import places
@@ -385,6 +387,18 @@ async def main(only: str) -> None:
         return score(
             [(g == right, f"{better}: {attempt}", "right" if g else "not yet") for (_, better, attempt, right), g in zip(TRIES, got)]
         )
+
+    async def trying_twice() -> str:
+        """Is the second try judged on what was said? Takes about a minute and a half."""
+        results = []
+        for first, said, better, sentence, second, wanted in SECOND_TRIES:  # One at a time, for Sarvam's limit.
+            began = time.monotonic()
+            fix = Fix(said, better, aloud=sentence) if said else Fix(None, better)
+            verdict = await judge(coach, settings, "Tell me about your day.", first, fix, second)
+            took = time.monotonic() - began
+            results.append((verdict.kind.value == wanted, f"{first} > {second}", f"{verdict.kind.value}, should be {wanted} ({took:.1f}s): {verdict.spoken()}"))
+            await asyncio.sleep(max(0.0, 3 - took))
+        return score(results)
 
     async def advising() -> str:
         found = await asyncio.gather(*(coach.advise(asked, answer) for asked, answer, _ in INTERVIEW_ANSWERS))
@@ -720,6 +734,7 @@ async def main(only: str) -> None:
         "Last time's phrase, in a new question (105B)": asking_again,
         "Last time's phrase, right this time? (Prism)": recalling,
         "Their own fix, right or not? (Prism)": trying,
+        "A second try, right or not? (Prism, 105B)": trying_twice,
         "What is missing from an interview answer? (Prism)": advising,
         "Why a mistake is wrong (105B, Prism)": reasons,
         "In the report: kinds of mistakes, and why (105B)": explaining,

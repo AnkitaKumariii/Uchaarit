@@ -268,6 +268,9 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             elif name.endswith("_there"):
                 chances[name] = 0.05
         chances |= {name: 0.05 for name in chances if name in app.state.missing}
+        if "same" in chances and "target" in body["state"]:  # They share most of their words.
+            wanted, said = (set(body["state"][name].lower().replace(".", "").split()) for name in ("target", "answer"))
+            chances["same"] = 0.95 if len(wanted & said) >= len(wanted) / 2 else 0.05
         talk = body["state"].get("talk", "")
         for name in chances:
             if name in ("point", "reason", "example", "ending") or name.startswith("covers_"):

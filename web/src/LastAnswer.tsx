@@ -34,7 +34,7 @@ const NOTHING_SHOWN: Record<Doubt, string> = {
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
 export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, language, onExplain, onAgain, onPlaying, onHeardBoth }: Props) {
-  const { explained, fix, first, second, fixed, recalled, selfFixed, advice, perhaps } = answer
+  const { explained, fix, first, second, fixed, feedback, recalled, selfFixed, advice, perhaps } = answer
   const kind = fix?.said && !fix.guess ? kindOfFix(fix.said, fix.better) : null
   if (fixing || (fix === undefined && !advice && !second && !recalled)) return null
 
@@ -62,18 +62,17 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
                 </>
               )}
             </p>
-            <p className="small">
-              {second && fixed ? 'You got it right this time.' : selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}
-            </p>
+            <p className="small">{selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}</p>
           </div>
         ) : (
-          fix === null && !recalled && !perhaps && <p>{NOTHING_SHOWN[answer.doubt ?? '']}</p>
+          fix === null && !recalled && !second && !perhaps && <p>{NOTHING_SHOWN[answer.doubt ?? '']}</p>
         )}
-        {perhaps && (
+        {perhaps && !second && (
           <p>
             If you said “{perhaps.said}”, the right way is <mark>{perhaps.better}</mark>
           </p>
         )}
+        {second && <p className="small">{fixed && fix ? 'You got it right this time.' : feedback}</p>}
         {explained && <Explained explained={explained} onExplain={onExplain} />}
       </div>
       {second && (
@@ -81,6 +80,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
           key={`${second.audio} ${playBoth}`}
           first={first}
           second={second}
+          compare={fixed === true}
           canPlay={canPlay}
           playBoth={playBoth}
           onPlaying={onPlaying}
@@ -138,9 +138,10 @@ const MEASURES: [string, (d: Delivery) => number][] = [
   ['Words between pauses', (d) => d.words_between_pauses],
 ]
 
-type TakesProps = { first: Take; second: Take } & Pick<Props, 'canPlay' | 'playBoth' | 'onPlaying' | 'onHeardBoth'>
+// Pauses are only worth comparing when the second take was right.
+type TakesProps = { first: Take; second: Take; compare: boolean } & Pick<Props, 'canPlay' | 'playBoth' | 'onPlaying' | 'onHeardBoth'>
 
-function Takes({ first, second, canPlay, playBoth, onPlaying, onHeardBoth }: TakesProps) {
+function Takes({ first, second, compare, canPlay, playBoth, onPlaying, onHeardBoth }: TakesProps) {
   const [queue, setQueue] = useState<(string | null)[]>(() => (playBoth && first.audio && second.audio ? [first.audio, second.audio] : []))
   const audio = useRef<HTMLAudioElement>(null)
   const waves = useWaves(first.audio, second.audio)
@@ -188,7 +189,8 @@ function Takes({ first, second, canPlay, playBoth, onPlaying, onHeardBoth }: Tak
             ),
         )}
       </div>
-      {first.delivery &&
+      {compare &&
+        first.delivery &&
         second.delivery &&
         // With no long pauses in either take, words between them is only a count of words.
         MEASURES.slice(0, first.delivery.long_pauses + second.delivery.long_pauses ? 2 : 1).map(([name, of]) => (

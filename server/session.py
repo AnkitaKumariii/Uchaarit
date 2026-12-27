@@ -34,7 +34,7 @@ from .coach import UNCHECKED, Coach
 from .config import SPEEDS, Settings
 from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_second_take, before_listening
-from .fixes import Change, Fix, tidy, used
+from .fixes import Change, Fix, tidy
 from .interview import GOODBYE, ROLES, Interview
 from .listen_closely import Checked, CloseListener
 from .nearness import Nearness
@@ -43,6 +43,7 @@ from .own_language import LANGUAGES, Language, translate, translate_coach
 from .retake import Cut, after_starting_again
 from .scene import Person
 from .second_hearing import Tape, hear_again
+from .second_try import MOVE_ON, ONCE_MORE, TRIES, Verdict, judge
 from .turns import TurnTaker
 from .voice import ahead, speak
 
@@ -172,6 +173,8 @@ class Session:
         self._nudge: Nudge | None = None  # The mistake they are putting right themselves. See nudge.py.
         self._over = asyncio.Event()  # Set it to end the chat with a report.
         self._win: Answer | None = None  # The first win's answer, until the coach asks about it.
+        self._aim: tuple[Fix | None, str] | None = None  # After a wrong second try: what to say now, and what they said.
+        self._tries = 0  # At saying this answer again.
         self._what_changed = ""  # What the coach says once they have heard both tries.
 
     @property
@@ -574,6 +577,7 @@ class Session:
             self._in_background(self._check_sounds(answer, words))
             if first_win:
                 self._win = self._again = answer
+                self._aim, self._tries = None, 0
                 await self._send(type="again", question=answer.question)
 
         async def second_take() -> AsyncIterator[str]:
@@ -758,44 +762,61 @@ class Session:
         await self._end_rescue()
         self._turns.clear()
         self._again = answer
+        self._aim, self._tries = None, 0
         self._has_sentence = False
         await self._send(type="again", question=answer.question if answer else None)
         await self._set_state(LISTENING)
         self._turns.invite()
 
     async def _compare_takes(self) -> None:
+        """What they said comes first. If it was not right, they get another try before the coach moves on."""
         await self._set_state(THINKING)
         answer, text, words = self._again, self._turns.text, list(self._turns.words)
-        fixed = used(answer.fix, text) if answer.fix else None
-        answer.second, answer.used_fix = measure(words), answer.used_fix or fixed
-        first_win = self._win is not None
+        if needs_care(text):
+            self._win = self._again = None
+            await self._send(type="again", question=None)
+            await self._reply()
+            return
+        before, first_text = self._aim or (answer.fix, answer.text)
+        first_win, second = self._win is not None, measure(words)
+        verdict: Verdict | None = None
+        once_more = False
 
         async def take_is_over() -> None:
             self._turns.clear()
-            self._again = None
             self._first = None
+            self._tries += 1
+            if verdict.right:
+                answer.second = second
+                answer.used_fix = bool(answer.fix)
+            self._again = answer if once_more else None
+            self._aim = (verdict.fix, text) if once_more else None
+            self._has_sentence = once_more  # It is on screen, so they need no hint.
             await self._send(
                 type="second_take",
                 number=answer.number,
                 take=describe_take(text, words),
-                fixed=fixed,
-                waiting=first_win,  # The coach waits while they listen to both.
+                fixed=verdict.right,
+                feedback=verdict.spoken(),
+                waiting=first_win and not once_more,  # The coach waits while they listen to both.
             )
+            if once_more:
+                await self._send(type="again", question=verdict.fix.sentence)
 
-        async def verdict() -> AsyncIterator[str]:
-            note("FIX", f"second take used the fix: {fixed}")
-            fix, right = answer.fix, fixed
-            if fix and fix.said and right is None:  # Perhaps one mistake was swapped for another.
-                if other := await self._coach.mistake(answer.question, text):
-                    fix, right = other, False
-            if first_win:
-                second = measure(words)
-                self._what_changed = after_listening(fix, right, answer.delivery, second)
-                yield before_listening(reaction_to(fix, right), answer.delivery, second)
+        async def reaction() -> AsyncIterator[str]:
+            nonlocal verdict, once_more
+            verdict = await judge(self._coach, self._settings, answer.question, first_text, before, text)
+            once_more = verdict.try_again and self._tries + 1 < TRIES
+            note("FIX", f"second try: {verdict.kind.value}")
+            if once_more:
+                yield join(verdict.spoken(), ONCE_MORE)
+            elif first_win:
+                self._what_changed = after_listening(verdict, before, answer.delivery, second)
+                yield before_listening(verdict.spoken(), answer.delivery, second)
             else:
-                yield after_second_take(fix, right, self._coach.last_question)
+                yield after_second_take(verdict, self._coach.last_question)
 
-        await self._say(verdict(), before_first_sound=take_is_over, remember=False)
+        await self._say(reaction(), before_first_sound=take_is_over, remember=False)
 
     # --- Their own language ------------------------------------------------
 
@@ -1210,18 +1231,9 @@ def describe_take(text: str, words: list[Word]) -> dict:
     return {"text": text, "delivery": delivery.as_dict() if delivery else None, "clip": clip(words)}
 
 
-def reaction_to(fix: Fix | None, fixed: bool | None) -> str:
-    """Short and true. Empty when they did not use the fix, or there was none."""
-    if fix and fixed:
-        return f"That's it: {fix.sentence}" if fix.said else "Yes, that sounds natural."
-    if fix and fixed is False:
-        return f"Nearly. Listen to this part: {fix.sentence}"
-    return ""
-
-
-def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> str:
+def after_second_take(verdict: Verdict, last_words: str) -> str:
     """A reaction, then back to the question that was waiting."""
-    reaction = reaction_to(fix, fixed) or "Thank you. You can play both recordings below."
+    reaction = join(verdict.spoken(), MOVE_ON if verdict.try_again else "")
     return f"{reaction} Let's carry on. {asked_in(last_words)}".strip()
 
 
