@@ -32,5 +32,7 @@ def keyterms(name: str = "", job: str = "", others: list[str] | None = None) -> 
     """As Sarvam wants them, or None if there are none."""
     names = [part for part in name.split() if len(part) > 2]  # Not initials.
     terms = dict.fromkeys([*names, *TERMS.get(job, ()), *(others or [])])  # Each once, in this order.
-    terms = [term for term in terms if len(term) <= LONGEST][:MOST]
+    # Sarvam ends the connection over a comma or semicolon in a term, such as an employer's "Infosys, Pune".
+    parts = dict.fromkeys(part.strip() for term in terms for part in re.split("[,;]", term))
+    terms = [part for part in parts if 0 < len(part) <= LONGEST][:MOST]
     return json.dumps(terms, ensure_ascii=False) if terms else None

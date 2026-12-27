@@ -21,14 +21,16 @@ from .challenge_session import ChallengeSession
 from .chat_report import practice
 from .coach import OPENINGS
 from .config import SPEEDS, Settings
+from .deep_interview import DeepInterview
 from .first_win import first_question
 from .interview import ROLES, Interview
 from .keyterms import keyterms
 from .level import LEVELS, USUAL
 from .limits import Limits, Refused, from_environment
 from .openings import Deck, new_subjects, opening, read_deck
-from .questions import write_from_resume, write_questions
+from .questions import write_first_questions, write_questions
 from .registration import CHALLENGES_DONE, DAY_DONE, Registration, same_site
+from .resume_session import ResumeSession
 from .scene import SCENES, scene_for
 from .scene_session import SceneSession
 from .session import Session
@@ -67,7 +69,8 @@ def create_app(
         try:
             if account and not account.chats_left:
                 raise Refused(DAY_DONE)
-            async with limits.chat(settings.max_session_seconds) as seconds:
+            deep = mode == "interview" and "resume" in browser.query_params
+            async with limits.chat(settings.resume_seconds if deep else settings.max_session_seconds) as seconds:
                 deck = read_deck(browser.query_params.get("deck", ""))
                 if mode in SCENES:
                     timed = replace(settings, max_session_seconds=seconds)
@@ -91,6 +94,8 @@ def create_app(
                 theirs = await resume_from(browser)  # Always after the phrase.
                 first = first_question(browser.query_params.get("first", ""), deck)
                 subjects = new_subjects(deck) if mode == "everyday" else ""
+                if not theirs:
+                    seconds = min(seconds, settings.max_session_seconds)
                 timed = replace(settings, max_session_seconds=seconds)
                 needs = practice(await people.recent_reports(account), mode) if account else ""
                 job = browser.query_params.get("role", "") if mode == "interview" else ""
@@ -102,10 +107,24 @@ def create_app(
                     # Google allows Gemini only for adults. People with an account said so when they signed in.
                     key = gemini_key if account or "adult" in browser.query_params else ""
                     if theirs:
-                        write = partial(write_from_resume, role.job, role.field, role.subjects, theirs, client, timed, key, also=also)
-                    else:
-                        write = partial(write_questions, role.job, role.field, role.subjects, client, timed, key, also=also)
-                    interview = Interview(role, write, timed.last_question_at, " ".join(theirs.lines) if theirs else "")
+                        asked = {"job": role.job, "subjects": role.subjects, "client": client, "settings": timed}
+                        write = partial(write_first_questions, **asked, gemini_key=key, also=also)
+                        await ResumeSession(
+                            browser,
+                            client,
+                            timed,
+                            DeepInterview(role, theirs, write, seconds),
+                            on_first_answer=count,
+                            keep_report=keep_report,
+                            keyterms=keyterms(account.name if account else "", job, theirs.names),
+                            level=level,
+                            speed=chosen(browser, "speed", SPEEDS, "normal"),
+                            ear=ear,
+                            sounds=browser.query_params.get("sounds", ""),
+                        ).run()
+                        return
+                    write = partial(write_questions, role.job, role.field, role.subjects, client, timed, key, also=also)
+                    interview = Interview(role, write, timed.last_question_at)
                 await Session(
                     browser,
                     client,
@@ -119,7 +138,7 @@ def create_app(
                     way=deck.used * 3,  # A few further on than in the last chat.
                     about=" ".join(filter(None, (needs, subjects))),
                     keep_report=keep_report,
-                    keyterms=keyterms(account.name if account else "", job, theirs.names if theirs and interview else None),
+                    keyterms=keyterms(account.name if account else "", job),
                     level=level,
                     speed=chosen(browser, "speed", SPEEDS, "normal"),
                     ear=ear,

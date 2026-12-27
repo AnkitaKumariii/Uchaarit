@@ -14,9 +14,10 @@ from sarvamai.environment import SarvamAIEnvironment
 
 from server import resume
 from server.config import Settings
+from server.deep_interview import topics
 from server.interview import ROLES
 from server.main import create_app
-from server.questions import write_from_resume
+from server.questions import write_first_questions
 from server.resume import Resume, first_pages, read_resume
 from server.samples import A_RESUME, as_pdf
 from server.tests.fake_sarvam import create_fake
@@ -25,14 +26,14 @@ from server.tests.test_interview import FOLLOW_UP, NoSarvam, answer, gemini, tal
 
 FOUND = {
     "projects": [{"name": "Smart Parking Finder", "details": "An app that shows free parking places."}],
-    "work": [{"name": "Web Intern", "place": "Orange City Software", "details": "Built a booking page. Call +91 98765 43210."}],
+    "work": [{"name": "Web Intern", "place": "Orange City Software", "details": "Built the booking page of a clinic. Call +91 98765 43210."}],
     "skills": "Python, TensorFlow, MySQL, Marketing, priya.d@example.com",
     "studies": None,
 }
 ASKS = [
+    "What did you build as a Web Intern?",
     "How did you find free places in your Smart Parking Finder?",
-    "What was hard about the booking page at Orange City Software?",
-    "Why do you want to work in software?",
+    "The site is down and a customer is calling. What would you do?",
 ]
 SOFTWARE = ROLES["software"]
 FAST = Settings(ask_about_resume=0.01, wait_for_resume=1)
@@ -129,18 +130,6 @@ async def test_other_websites_cannot_use_it():
 # --- The interview --------------------------------------------------------
 
 
-async def test_the_interview_is_about_the_resume():
-    script = ["I am from Nagpur.", "I like making apps."]
-    async with conversation(script, mode="interview", role="software", resume=json.dumps(FOUND), questions=ASKS) as (browser, sarvam):
-        ready = await answer(browser)
-        ready = await browser.until(after=ready, type="coach", text=FOLLOW_UP)
-        assert "Smart Parking Finder" in talks(sarvam)[-1] and "98765" not in talks(sarvam)[-1]
-        await answer(browser, after=ready)
-        await browser.until(after=ready, type="coach", text=f"I see. {ASKS[0]}")
-        terms = json.loads(sarvam.listen_options["keyterms"])
-        assert {"Orange City Software", "TensorFlow", "MySQL"} <= set(terms) and "Marketing" not in terms
-
-
 @pytest.mark.parametrize("sent", ["not a resume", "[]", json.dumps({"projects": 5}), "{}"])
 async def test_without_a_real_resume_it_is_the_usual_interview(sent):
     async with conversation(["I am from Nagpur."], mode="interview", role="software", resume=sent) as (browser, sarvam):
@@ -149,37 +138,48 @@ async def test_without_a_real_resume_it_is_the_usual_interview(sent):
         assert "resume" not in talks(sarvam)[-1]
 
 
-async def test_there_are_always_questions_about_it():
-    found = Resume.model_validate(FOUND)
-    questions = await write_from_resume(SOFTWARE.job, SOFTWARE.field, SOFTWARE.subjects, found, NoSarvam(), Settings())
-    assert "Web Intern at Orange City Software" in questions[0] and "Smart Parking Finder" in questions[1]
-    assert len(set(questions)) == 6
+async def ask(found: dict, key: str = "") -> list[str]:
+    plan = topics(Resume.model_validate(found))
+    return await write_first_questions(plan, SOFTWARE.job, SOFTWARE.subjects, NoSarvam(), Settings(), key)
 
 
-async def ask(found: dict, key: str = "key") -> list[str]:
-    return await write_from_resume(SOFTWARE.job, SOFTWARE.field, SOFTWARE.subjects, Resume.model_validate(found), NoSarvam(), Settings(), key)
+@pytest.mark.parametrize("found", [FOUND, {"studies": "B.Com"}, {"projects": FOUND["projects"] * 3}])
+async def test_there_is_always_a_question_for_each_topic(found):
+    questions = await ask(found)
+    assert len(questions) == len(set(questions)) == len(topics(Resume.model_validate(found)))
 
 
 async def test_gemini_gets_only_short_notes(gemini):  # noqa: F811
     state, server = await gemini()
     state.questions = ASKS
-    work = {"name": "Web Intern", "place": "Orange City Software", "details": "Built the orange city software booking page."}
+    work = {"name": "Web Intern", "place": "Orange City Software", "details": "Built the orange city software booking page for a clinic."}
     try:
-        assert await ask(FOUND | {"work": [work], "studies": "B.Tech, Nagpur Institute"}) == ASKS
+        assert await ask(FOUND | {"work": [work], "studies": "B.Tech, Nagpur Institute"}, "key") == ASKS
         (_, sent), = state.asked
-        assert all(told in sent["input"] for told in ("Smart Parking Finder", "Web Intern", "booking page", "TensorFlow"))
+        assert all(told in sent["input"] for told in ("Smart Parking Finder", "Web Intern", "booking page"))
         assert not any(secret in sent["input"].lower() for secret in ("orange city", "nagpur", "98765", "@"))
         assert sent["store"] is False
     finally:
         await server.__aexit__(None, None, None)
 
 
-@pytest.mark.parametrize("status, written", [(429, ASKS), (200, ["What is your favourite food at home?"] * 6)])
+@pytest.mark.parametrize("status, written", [(429, ASKS), (200, ["What is your favourite food at home?"] * 3), (200, ASKS[:2])])
 async def test_when_gemini_does_not_help(gemini, status, written):  # noqa: F811
     state, server = await gemini()
     state.status, state.questions = status, written
     try:
-        assert "Web Intern" in (await ask(FOUND))[0]
+        questions = await ask(FOUND, "key")
+        assert len(questions) == 3 and not set(questions) & set(written)
+    finally:
+        await server.__aexit__(None, None, None)
+
+
+async def test_one_bad_question_does_not_cost_the_good_ones(gemini):  # noqa: F811
+    state, server = await gemini()
+    state.questions = [ASKS[0], "What do you like to eat at home?", ASKS[2]]
+    try:
+        first, second, last = await ask(FOUND, "key")
+        assert (first, last) == (ASKS[0], ASKS[2]) and "eat" not in second
     finally:
         await server.__aexit__(None, None, None)
 
@@ -187,16 +187,10 @@ async def test_when_gemini_does_not_help(gemini, status, written):  # noqa: F811
 async def test_gemini_is_not_asked_about_studies_alone(gemini):  # noqa: F811
     state, server = await gemini()
     try:
-        await ask({"studies": "B.Com, Nagpur College"})
+        await ask({"studies": "B.Com, Nagpur College"}, "key")
         assert not state.asked
     finally:
         await server.__aexit__(None, None, None)
-
-
-async def test_only_studies_is_enough():
-    found = Resume(studies="B.Com")
-    questions = await write_from_resume(SOFTWARE.job, SOFTWARE.field, SOFTWARE.subjects, found, NoSarvam(), Settings())
-    assert not found.is_empty and len(set(questions)) == 6
 
 
 def test_what_the_page_sends_is_cleaned_again():

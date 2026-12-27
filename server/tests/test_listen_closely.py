@@ -1,6 +1,7 @@
 """Checking the pronunciation in a chat, against stand-ins for Azure and Sarvam."""
 
 import asyncio
+import json
 from dataclasses import replace
 
 import pytest
@@ -13,6 +14,7 @@ from server.pronunciation_list import I_EE, S_SH
 from server.session import Answer
 from server.swaps import Swap
 from server.tests.test_conversation import SETTINGS, conversation
+from server.tests.test_deep_interview import ASKS, FOUND, PROBES
 
 AZURE = Azure("secret", "eastasia")
 SECOND = 16_000 * 2
@@ -80,6 +82,14 @@ async def test_without_a_key_the_switch_does_nothing():
 
 async def test_it_also_works_with_other_people(azure):
     async with conversation(["I fixed the shop page."], NOW, azure=AZURE, sounds="on", mode="standup") as (browser, _):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        assert browser.log[await browser.until(type="sounds")]["wrong"] == [SHOP]
+
+
+async def test_it_also_works_in_an_interview_on_their_resume(azure):
+    on = {"mode": "interview", "role": "software", "resume": json.dumps(FOUND), "azure": AZURE, "sounds": "on"}
+    async with conversation(["I made the shop page."], NOW, questions=ASKS, probes=PROBES, **on) as (browser, _):
         await browser.until(type="state", state="listening")
         await browser.speak()
         assert browser.log[await browser.until(type="sounds")]["wrong"] == [SHOP]

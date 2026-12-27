@@ -43,6 +43,10 @@ export function ResumePicker({ resume, onChange, onReading }: Props) {
             <li key={name}>{name}</li>
           ))}
         </ul>
+        <p className="small">
+          It takes about 10 minutes, and most questions follow up on what you say. The interviewer won't stop to correct you.
+          Afterwards, your report shows what came across.
+        </p>
         <button className="quiet" onClick={() => keep(null)}>
           Remove my resume
         </button>

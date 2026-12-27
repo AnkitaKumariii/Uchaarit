@@ -10,7 +10,6 @@ import base64
 import json
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import replace
 
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
@@ -238,8 +237,7 @@ class ChallengeSession:
             or_nothing(self._coach.mistakes(topic.text, answer.text)),
             or_nothing(self._coach.check_talk(topic.text, topic.points, answer.text)),
         )
-        # Without the words around it: in a whole talk, those can run on into the next sentence.
-        answer.mistakes = [replace(fix, aloud="") for fix in (mistakes or [])[:MOST_MISTAKES]]
+        answer.mistakes = (mistakes or [])[:MOST_MISTAKES]
         report, best = await asyncio.gather(
             write(self._coach, [answer], "challenge"),
             or_nothing(self._coach.best_sentence(topic.text, answer.text, mistakes or [])),

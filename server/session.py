@@ -529,10 +529,11 @@ class Session:
             # One thing at a time. What is missing from the answer matters more than its grammar.
             if advising.done():
                 stop = advising.result()
-            if not stop and may_stop and self._settings.ask_first and worth_asking(answer.fix):
+            if not stop and may_stop and self._settings.ask_first and worth_asking(answer.fix) and answer.fix.big:
                 stop = Nudge(answer.fix, answer.text, answer.number, way=way)
-            # If it is only a guess, the coach's reply asks about it.
-            return praise if stop else join(praise, answer.fix.spoken(way) if answer.fix and not answer.fix.guess else "")
+            # A small fix is only shown. If it is a guess, the coach's reply asks about it.
+            says_it = not stop and answer.fix and answer.fix.big and not answer.fix.guess
+            return join(praise, answer.fix.spoken(way) if says_it else "")
 
         async def next_words(reply: AsyncIterator[str]) -> AsyncIterator[str]:
             if isinstance(stop, Advice):
@@ -1039,7 +1040,6 @@ class Session:
             type="fix",
             number=answer.number,
             fix=fix.as_dict() if fix else None,
-            small=bool(answer.mistakes),
             doubt=answer.doubt,
         )
 
@@ -1194,9 +1194,9 @@ def describe_take(text: str, words: list[Word]) -> dict:
 def reaction_to(fix: Fix | None, fixed: bool | None) -> str:
     """Short and true. Empty when they did not use the fix, or there was none."""
     if fix and fixed:
-        return f"That's it: {fix.sentence}." if fix.said else "Yes, that sounds natural."
+        return f"That's it: {fix.sentence}" if fix.said else "Yes, that sounds natural."
     if fix and fixed is False:
-        return f"Nearly. Listen to this part: {fix.aloud or fix.better}."
+        return f"Nearly. Listen to this part: {fix.sentence}"
     return ""
 
 

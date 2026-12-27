@@ -3,6 +3,7 @@ import { ChallengeTakes, KeyPoints } from './ChallengeReport'
 import { Correction } from './Correction'
 import { next } from './memory'
 import { BADGES, dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './reports'
+import { Shown } from './Shown'
 import { PARTS } from './situations'
 import { partsOf } from './topics'
 import { Wordmark } from './Wordmark'
@@ -19,7 +20,7 @@ type Props = {
 
 /** What one chat showed: the best moment, every mistake, one answer said better, and how they spoke. */
 export function Report({ report, earlier, fresh, message, audio, onPractise, children }: Props) {
-  const { best, mistakes, natural = [], stronger, advice, answers, speech, challenge, situation, unclear } = report
+  const { best, mistakes, natural = [], stronger, advice, answers, speech, challenge, situation, unclear, sections = [] } = report
   const news = mistakes.filter((m) => !m.mentioned)
   const talkedAbout = mistakes.filter((m) => m.mentioned)
   const phrase = fresh ? next() : undefined
@@ -57,6 +58,7 @@ export function Report({ report, earlier, fresh, message, audio, onPractise, chi
         </div>
 
         <div className="findings">
+          {sections.length > 0 && <Shown sections={sections} />}
           {situation && situation.parts.length > 0 && <Covered parts={situation.parts} />}
           {challenge?.best_sentence && (
             <section>
@@ -184,7 +186,7 @@ function Best({ best }: { best: NonNullable<Made['best']> }) {
     case 'recalled':
       return (
         <>
-          You remembered <mark>{best.better}</mark> from an earlier chat.
+          You remembered <mark>{best.better.replace(/\.$/, '')}</mark> from an earlier chat.
         </>
       )
     case 'fewer_pauses':

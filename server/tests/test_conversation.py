@@ -4,6 +4,7 @@ import asyncio
 import json
 import threading
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 import pytest
 import uvicorn
@@ -20,6 +21,8 @@ from server.tests.fake_sarvam import create_fake
 
 SETTINGS = Settings(
     ask_first=False,  # test_nudge.py has the tests with it.
+    big_fix_words=1,  # So that the coach says each one. The last test below has the usual limit.
+    big_fix_part=0.0,
     silence_ms=200,
     patience=Patience(breath=0.1, wait_if_unsure=0.3, wait_if_unfinished=2.0, wait_if_broken_off=2.0, hint_mid_answer=0.3, hint_before_answer=5),
 )
@@ -96,11 +99,12 @@ class Browser:
 
 
 @asynccontextmanager
-async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday", role=None, questions_delay=0.0, listener=None, level="", speed="", resume=None, questions=None, adult=False, gemini_key="", refuse_keyterms="", azure=None, sounds=""):
+async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday", role=None, questions_delay=0.0, listener=None, level="", speed="", resume=None, questions=None, adult=False, gemini_key="", refuse_keyterms="", probes=(), findings="", azure=None, sounds=""):
     fake = create_fake(script)
     fake.state.fail_chat = fail_chat
     fake.state.questions_delay = questions_delay
     fake.state.refuse_keyterms = refuse_keyterms
+    fake.state.probes, fake.state.findings = list(probes), findings
     fake.state.questions = questions or fake.state.questions
     async with serve(fake) as sarvam_port:
         client = AsyncSarvamAI(
@@ -272,8 +276,8 @@ async def test_the_coach_says_the_correction_before_it_replies():
         await browser.speak()
         await browser.until(type="fix")
         shown = await browser.until(type="coach", text="That sounds fun. What did you do there?")
-        assert "Small fix" not in browser.log[shown]["text"]
-        assert sarvam.speech[-1].startswith("Small fix: Yesterday I went to college.")
+        assert "A better way" not in browser.log[shown]["text"]
+        assert sarvam.speech[-1].startswith("A better way: Yesterday I went to college.")
 
 
 async def test_a_short_answer_gets_a_fuller_one():
@@ -283,7 +287,7 @@ async def test_a_short_answer_gets_a_fuller_one():
         fix = browser.log[await browser.until(type="fix")]["fix"]
         assert fix == {"said": None, "better": "I mostly slept today.", "why": "", "aloud": "I mostly slept today.", "instead_of": "", "guess": False}
         await browser.until(type="audio_end", after=await browser.until(type="fix"))
-        assert sarvam.speech[-1].startswith("You could say: I mostly slept today.")
+        assert "I mostly slept" not in sarvam.speech[-1]  # It is no mistake, so it is only shown.
 
 
 async def test_talking_on_as_the_coach_starts_loses_no_words():
@@ -370,3 +374,13 @@ async def test_an_answer_that_was_not_checked_is_not_called_right(monkeypatch):
         await browser.speak()
         fix = browser.log[await browser.until(type="fix")]
         assert (fix["fix"], fix["doubt"]) == (None, "unchecked")
+
+
+async def test_a_small_fix_is_only_shown():
+    usual = replace(SETTINGS, ask_first=True, big_fix_words=3, big_fix_part=0.2)
+    async with conversation(["Yesterday I have went to college."], usual) as (browser, _):
+        await browser.until(type="state", state="listening")
+        await browser.speak()
+        said = browser.log[await browser.until(after=await browser.until(type="answer"), type="coach")]["text"]
+        assert "went" not in said and not any(event["type"] == "nudge" for event in browser.log)
+        assert browser.log[await browser.until(type="fix")]["fix"]["aloud"] == "Yesterday I went to college."
