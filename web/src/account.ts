@@ -6,7 +6,7 @@ import { onChange, progress, saved, type SavedProgress, sync, unsaved } from './
 /** Signing in, and keeping what this browser remembers in step with the account. See server/registration.py. */
 
 export type Registration = { client_id: string; free_chats: number; free_challenges: number; chats_a_day: number; challenges_a_day: number; new_year: Offer }
-type Account = { name: string; email: string; chats_left: number; challenges_left: number; progress: SavedProgress | null; new_year: Run | null }
+export type Account = { name: string; email: string; chats_left: number; challenges_left: number; progress: SavedProgress | null; new_year: Run | null }
 // Without registration everything is open: it is turned off, or the database is down.
 type Look = { registration: Registration | null; account: Account | null }
 
