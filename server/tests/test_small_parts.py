@@ -9,7 +9,7 @@ from server.care import needs_care
 from server.coach import _CORRECT_AGAIN_PROMPT, _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
 from server.config import Settings
 from server.delivery import Word, clip, measure
-from server.fixes import Change, Fix, changes, ended, short_sentences, since_to_for, spelled_out, standard, swap, tidy, used
+from server.fixes import Change, Fix, changes, ended, shares_a_word, short_sentences, since_to_for, spelled_out, standard, swap, tidy, used
 from server.second_try import Kind, Verdict
 from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
@@ -320,7 +320,7 @@ class CoachWith(Coach):
 def test_a_known_phrase_is_corrected_without_the_model():
     coach = CoachWith(lambda answer: answer, chance=0.0)
     (fix,) = asyncio.run(coach.mistakes("", "I passed out in 2025"))
-    assert (fix.said, fix.better, fix.spoken()) == ("I passed out in", "I graduated in", "Small fix: I graduated in 2025.")
+    assert (fix.said, fix.better, fix.spoken()) == ("I passed out in", "I graduated in", "It's better to say: I graduated in 2025.")
 
 
 def test_a_grammar_mistake_comes_before_a_known_phrase():
@@ -397,7 +397,7 @@ def test_corrections_go_on_when_that_question_fails():
 
 def test_a_correction_is_said_in_its_sentence():
     fix = Fix("on good thing", "on the good things", aloud="I focus on the good things, and I'm happy.")
-    assert (fix.sentence_before, fix.spoken()) == ("I focus on good thing, and I'm happy", f"Small fix: {fix.aloud}")
+    assert (fix.sentence_before, fix.spoken()) == ("I focus on good thing, and I'm happy", f"It's better to say: {fix.aloud}")
     fix = Fix("on good thing", "on the good things")  # There is no good sentence with it.
     assert (fix.sentence_before, fix.spoken()) == ("on good thing", "You said: on good thing. The right words are: on the good things.")
     assert fix.as_dict()["aloud"] == ""
@@ -455,3 +455,9 @@ def test_a_sentence_that_is_not_good_is_written_again(second, better):
         assert (fix.said, fix.better, fix.instead_of, fix.guess) == (None, better, "Means it is good to start anything.", False)
     else:
         assert (fix.said, fix.better, fix.aloud) == ("Means", "It means", "")
+
+
+def test_a_guess_has_one_of_their_words():
+    assert shares_a_word("I went home and slept.", "me go home sleep")
+    assert shares_a_word("I sleep a lot.", "slept")
+    assert not shares_a_word("I dreamt about something interesting.", "Yeno yeah")

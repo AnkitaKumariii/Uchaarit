@@ -46,7 +46,7 @@ async def test_they_fix_it_themselves():
         ready = await answer(browser, done)  # The next answer is not stopped.
         await browser.until(after=ready, type="answer", number=2)
         await browser.until(after=ready, type="coach", text=REPLY)
-        assert sarvam.speech[-1].startswith(f"{CORRECTED[1]}: I went to the shop.")
+        assert sarvam.speech[-1].startswith(f"{CORRECTED[3]}: I went to the shop.")
         assert talk_requests(sarvam)[-1] == [EVERYDAY, SAID, REPLY, "I have went to the shop."]
         assert len([m for m in browser.log if m["type"] == "nudge"]) == 1
 
@@ -185,7 +185,7 @@ async def test_the_next_correction_starts_in_another_way():
         first = await browser.until(after=await answer(browser), type="answer", number=1)
         await browser.until(after=await answer(browser, first), type="fix", number=2)
         await browser.until(after=await browser.until(type="answer", number=2), type="audio_end")
-        assert [line.split(":")[0] for line in sarvam.speech[1:]] == list(CORRECTED[:2])
+        assert [line.split(":")[0] for line in sarvam.speech[1:]] == list(CORRECTED[2:4])
 
 
 def test_better_words_inside_the_wrong_ones():

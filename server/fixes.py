@@ -32,15 +32,13 @@ class Change:
 
 # Before a sentence with a mistake put right, and before a fuller way to say a short answer.
 CORRECTED = (
-    "Small fix",
     "It's better to say",
-    "One thing to change",
     "Say it like this",
     "A better way",
     "Here is how to say it",
-    "Let me polish that",
+    "Let me put that right",
     "Next time, say",
-    "Just one change",
+    "Let me say that again for you",
     "The usual way to say it",
 )
 FULLER = (
@@ -132,6 +130,18 @@ def changes(answer: str, corrected: str) -> list[Change]:
     return found
 
 
+def shorter(change: Change) -> list[Change]:
+    """The change, and then without the word after it or before it. That word can be in the next sentence."""
+    said, better = change.said.split(), change.better.split()
+    found = [change]
+    if min(len(said), len(better)) > 2:
+        if said[-1] == better[-1]:
+            found.append(Change(" ".join(said[:-1]), " ".join(better[:-1])))
+        if said[0] == better[0]:
+            found.append(Change(" ".join(said[1:]), " ".join(better[1:])))
+    return found
+
+
 def swap(text: str, words: str, others: str) -> str:
     """The text with the first of these words changed to the others. "To" is not found inside "together", and a comma or a
     capital letter makes no difference."""
@@ -143,6 +153,12 @@ def ended(text: str) -> str:
     """As a written sentence, with a capital letter and a full stop."""
     text = text.strip()
     return text[:1].upper() + text[1:] + ("" if text.endswith((".", "?", "!")) else ".")
+
+
+def shares_a_word(text: str, answer: str) -> bool:
+    """Or a form of one, such as "slept" for "sleep". A sentence without any is made up."""
+    starts = {word[:3] for word in plain(answer).split() if word not in {"i", "a", "the", "to"}}
+    return any(word[:3] in starts for word in plain(text).split())
 
 
 def words_changed(fixes: list[Fix]) -> int:

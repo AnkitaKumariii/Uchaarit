@@ -26,6 +26,8 @@ from .fixes import (
     ended,
     plain,
     said_better,
+    shares_a_word,
+    shorter,
     short_sentences,
     since_to_for,
     spelled_out,
@@ -551,7 +553,7 @@ class Coach:
             if text.upper().startswith("NONE"):
                 return None
             text = await self._correct(question, text)  # They will say it, so it must not have a mistake of its own.
-            if plain(text) == plain(answer):
+            if plain(text) == plain(answer) or not shares_a_word(text, answer):
                 return None
             state = {"question": question, "answer": without_fillers(answer), "guess": text}
             chances, whole = await asyncio.gather(self._judge(state, meant=_COULD_MEAN), self.chance_whole(text))
@@ -740,27 +742,26 @@ class Coach:
         if not await self.makes_sense(answer):
             guess = await self.guess(question, answer)
             return Improved(guess, doubt="" if guess else UNCLEAR)
-        if len(tidy(answer).split()) <= self._settings.short_answer or _only_polite(answer):
-            fuller = nothing() if _only_polite(answer) else self._fuller(question, answer)
-            (mistakes, unsure), fix = await asyncio.gather(self._find_mistakes(question, answer), fuller)
-            if mistakes and (mistakes[0].aloud or not fix):
-                fix = mistakes[0]
-        else:
-            # Written at the same time, so that it is ready if it is needed.
-            (mistakes, unsure), natural = await asyncio.gather(
-                self._find_mistakes(question, answer), self.natural_way(question, answer)
-            )
-            fix = mistakes[0] if mistakes else None
-            if unsure or fix and not fix.aloud:
-                fix = await self._in_other_words(question, answer, natural) or fix
-            elif not fix:
-                fix = await self._more_natural(question, answer, natural)
+        words, polite = len(tidy(answer).split()), _only_polite(answer)
+        short = words <= self._settings.short_answer
+        # Another way to say it is written at the same time, so that it is ready if it is needed.
+        another = nothing() if polite else self._fuller(question, answer) if short else self.natural_way(question, answer)
+        (mistakes, unsure), other = await asyncio.gather(self._find_mistakes(question, answer), another)
+        wrong = words_changed(mistakes)
+        big = unsure or wrong >= self._settings.big_fix_words and wrong >= self._settings.big_fix_part * words
+
+        fix = mistakes[0] if mistakes else None
+        if short or polite:
+            if not fix or other and not fix.aloud:
+                fix = other
+        elif unsure or fix and (not fix.aloud or big and 3 * len(fix.aloud.split()) < words):
+            big = True  # It takes more than a few words to put it right.
+            fix = await self._in_other_words(question, answer, other) or fix
+        elif not fix:
+            fix = await self._more_natural(question, answer, other)
         if not fix and unsure:
             fix = await self.guess(question, answer)
-        wrong = words_changed(mistakes)
-        if unsure or wrong >= self._settings.big_fix_words and wrong >= self._settings.big_fix_part * len(tidy(answer).split()):
-            fix = fix and replace(fix, big=True)
-        return Improved(fix, mistakes, UNSURE if unsure else "")
+        return Improved(fix and replace(fix, big=big), mistakes, UNSURE if unsure else "")
 
     async def explain(self, answer: str, fix: Fix) -> str:
         """The rule that the mistake breaks, in one simple sentence. Empty if it may not be true, because a wrong rule
@@ -904,13 +905,20 @@ class Coach:
             log.warning("Could not write whole sentences (%s).", type(error).__name__)
             return ""
 
-    async def _good_sentences(self, answer: str, found: list[Change], sentences: list[str]) -> dict[Change, str]:
-        """For each change, the best sentence that has it. Empty if none is surely good English and what they said."""
-        having = {change: [s for s in sentences if swap(s, change.better, "") != s] for change in found}
+    async def _good_sentences(self, answer: str, found: list[Change], sentences: list[str]) -> dict[Change, tuple[Change, str]]:
+        """For each change, the longest sentence that has it, and the change as it is in there. No sentence if none is surely
+        good English and what they said."""
+        having = {part: [s for s in sentences if swap(s, part.better, "") != s] for change in found for part in shorter(change)}
         to_check = list({s for some in having.values() for s in some})
         chances = dict(zip(to_check, await asyncio.gather(*(self._chance_good(answer, s) for s in to_check))))
-        best = {change: max(some, key=chances.get, default="") for change, some in having.items()}
-        return {change: s if chances.get(s, 0) >= self._settings.sure_of_sentence else "" for change, s in best.items()}
+
+        def best(change: Change) -> tuple[Change, str]:
+            for part in shorter(change):
+                if good := [s for s in having[part] if chances[s] >= self._settings.sure_of_sentence]:
+                    return part, max(good, key=len)
+            return change, ""
+
+        return {change: best(change) for change in found}
 
     async def _chance_good(self, answer: str, sentence: str) -> float:
         """That it is good English from start to end. 0 if it is not what they said."""
@@ -942,15 +950,15 @@ class Coach:
         for chance, change in zip(chances, found):
             note("FIX", f'"{change.said}" to "{change.better}", chance it is right: {chance:.2f}')
         sure = [
-            Fix(change.said, change.better, chance=chance, aloud=aloud[change])
-            for chance, change in zip(chances, found)
+            Fix(part.said, part.better, chance=chance, aloud=sentence)
+            for chance, (part, sentence) in zip(chances, map(aloud.get, found))
             if chance >= self._settings.sure_of_fix
         ]
         # A known phrase still counts when it was next to a change that was not right.
         sure += [
-            Fix(change.said, change.better, chance=self._settings.sure_of_fix, aloud=aloud[change])
-            for change in known
-            if not any(contains(fix.said, change.said) for fix in sure)
+            Fix(part.said, part.better, chance=self._settings.sure_of_fix, aloud=sentence)
+            for part, sentence in map(aloud.get, known)
+            if not any(contains(fix.said, part.said) for fix in sure)
         ]
         return sorted(sure, key=lambda fix: (bool(fix.aloud), fix.chance), reverse=True)
 
@@ -964,10 +972,10 @@ class Coach:
             "fuller adds something they did not say, or the answer was unclear, a greeting or a question",
         )
         state = {"question": question, "answer": answer, "fuller": text}
-        chances, whole = await asyncio.gather(self._judge(state, fair=fair), self.chance_whole(text))
+        chances, good = await asyncio.gather(self._judge(state, fair=fair), self._chance_good(answer, text))
         chance = chances["fair"]
-        note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}, chance it is a good sentence: {whole:.2f}')
-        sure = chance >= self._settings.sure_of_fuller and whole >= self._settings.sure_of_sentence
+        note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}')
+        sure = chance >= self._settings.sure_of_fuller and good >= self._settings.sure_of_sentence
         return Fix(None, text, chance=chance) if sure else None
 
     async def _in_other_words(self, question: str, answer: str, text: str) -> Fix | None:
@@ -985,7 +993,7 @@ class Coach:
             return None
         natural, same, whole = await self.chances_natural(question, said, text)
         note("FIX", f'more natural: "{text}", chance it is: {natural:.2f}, means the same: {same:.2f}, is a good sentence: {whole:.2f}')
-        sure = natural >= self._settings.sure_of_natural and same >= self._settings.sure_it_means_the_same
+        sure = natural >= self._settings.sure_of_natural and same >= self._settings.sure_it_is_theirs
         sure = sure and whole >= self._settings.sure_of_sentence
         return Fix(None, ended(text), chance=natural, instead_of=said) if sure else None
 
@@ -999,8 +1007,10 @@ class Coach:
 
     async def chances_natural(self, question: str, answer: str, better: str) -> tuple[float, float, float]:
         state = {"question": question, "answer": without_fillers(answer), "better": better}
-        chances, whole = await asyncio.gather(self._judge(state, natural=_MORE_NATURAL, same=SAME_FACTS), self.chance_whole(better))
-        return chances["natural"], chances["same"], whole
+        chances, (theirs, whole) = await asyncio.gather(
+            self._judge(state, natural=_MORE_NATURAL), self.chances_of_sentence(answer, better)
+        )
+        return chances["natural"], theirs, whole
 
     async def _correct(self, question: str, answer: str, prompt: str = _CORRECT_PROMPT) -> str:
         corrected = await self._think(prompt, _asked(question, answer), max_tokens=600)
