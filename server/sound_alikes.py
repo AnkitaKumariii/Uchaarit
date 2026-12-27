@@ -15,10 +15,19 @@ ship sheep, live leave, living leaving, fill feel, filling feeling, sit seat, bi
 slipping sleeping, chip cheap, rich reach, pick peak, still steel, hill heel, list least, mill meal, fit feet,
 lid lead, dip deep, sick seek, grin green, bin bean, kin keen
 zest jest, zealous jealous, raise rage, buzz budge
+chair share, chairs shares, watching washing, chin shin, ditch dish, witch wish
+vet bet, vote boat, van ban, vent bent, curve curb, vase base
+glass grass, lane rain, lock rock, load road, lace race, collect correct, fly fry, cloud crowd, alive arrive
+bed bad, pen pan, bet bat, mat met, gas guess, flash flesh, lag leg, bag beg, pack peck
+cut cat, cup cap, hut hat, bug bag, luck lack, mud mad, truck track, bunk bank, uncle ankle, fun fan
 """
 
-# Nobody means the first one, so it is only asked about when Saaras wrote it.
-_NEVER_MEANT = "sirt shirt, sop shop, cheaps chips, sleeped slipped, pinned find, pone phone, pipty fifty"
+# Only asked about when Saaras wrote the first one, because nobody means it, or because the second one is so common.
+_ONE_WAY = """
+sirt shirt, sop shop, cheaps chips, sleeped slipped, pinned find, pone phone, pipty fifty,
+berry very, bury very, vest best, chop shop, light right, sand send, buck back, wash watch, mush much, rush much,
+cash catch, lead read, pray play, prays plays, grow glow
+"""
 
 
 def _pairs(text: str) -> list[list[str]]:
@@ -28,7 +37,7 @@ def _pairs(text: str) -> list[list[str]]:
 def _read() -> dict[str, tuple[str, ...]]:
     found: dict[str, tuple[str, ...]] = {}
     both_ways = [way for one, other in _pairs(_PAIRS) for way in ((one, other), (other, one))]
-    for said, meant in both_ways + _pairs(_NEVER_MEANT):
+    for said, meant in both_ways + _pairs(_ONE_WAY):
         found[said] = (*found.get(said, ()), meant)
     return found
 

@@ -152,8 +152,13 @@ class Settings:
     azure_seconds_in_chats: int = 45 * 60  # Of those above.
     wait_for_turn_in_chat: float = 25.0  # The learner is talking on meanwhile.
     longest_piece: float = 25.0  # Seconds. Azure takes 30 at a time.
-    sure_of_swap: float = 5.0  # How much clearer the wrong sound must be than the right one. See swaps.py.
-    sure_they_meant: float = 0.8  # At least this chance that they meant "live" where Saaras heard "leave".
+    # How much clearer the wrong sound must be than the right one, from 0 to 100, unless a sentence is about that sound. See
+    # swaps.py. In our tests with computer voices, words said right got 10 or less, and 23 of 32 said
+    # wrong in free speech got 46 or more.
+    sure_of_swap: float = 15.0
+    # At least this chance that they meant "live" where Saaras heard "leave". In our tests, the 16 who did got 0.9 or more, and
+    # the 16 who did not 0.12 or less.
+    sure_they_meant: float = 0.8
 
     # Silence that closes one piece of speech. This is not the end of the
     # answer: turns.py decides that.

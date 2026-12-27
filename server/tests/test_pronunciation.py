@@ -195,6 +195,14 @@ def test_what_real_azure_heard(case):
     assert judged["heard"] and judged["word"] == (None if right else target)
 
 
+def test_no_other_pair_is_found_in_what_real_azure_heard_right():
+    right = [case for case in REAL if case["sentence"].split("*")[1].lower() == case["said"]]
+    assert len(right) > 15
+    for case in right:
+        words = dict(enumerate(read(case["azure"])))
+        assert swaps(words, PAIRS, lead=SETTINGS.sure_of_swap) == [], case["said"]
+
+
 def test_a_word_that_was_left_out_comes_first():
     swap = (Sound("ʃ", {"s": 100, "ʃ": 4}),)
     said = [Said(word, swap if word == "she" else (), missed=word == "shirt") for word in SHIRT.words]
@@ -287,7 +295,24 @@ def test_a_vowel_only_counts_in_a_short_clear_word():
     assert found_in(city, said("the", ("ð", "ð"), ("i", "ɪ")), said("been", ("b", "b"), ("ɪ", "i"), ("n", "n"))) == []
 
 
+def test_the_vowels_of_bed_bad_and_bud():
+    bad = said("bad", ("b", "b"), ("æ", "ɛ"), ("d", "d"))
+    bud = said("cut", ("k", "k"), ("ʌ", "æ"), ("t", "t"))
+    either = said("catch", ("k", "k"), ("æ", "ɛ"), ("tʃ", "tʃ"))
+    assert found_in(bad, bud, either) == ["bad", "cut"]
+
+
 def test_sounds_that_blend_into_the_next_word_are_right():
     this, year, book = said("this", ("ð", "ð"), ("ɪ", "ɪ"), ("s", "ʃ")), said("year", ("j", "j")), said("book", ("b", "b"))
     assert found_in(this, year) == []
     assert found_in(this, book) == ["this"]
+    question = said("question", ("k", "k"), ("w", "w"), ("ɛ", "ɛ"), ("s", "ʃ"), ("tʃ", "tʃ"), ("ə", "ə"), ("n", "n"))
+    lunch, chair = said("lunch", ("l", "l"), ("ʌ", "ʌ"), ("n", "n"), ("tʃ", "ʃ")), said("chair", ("tʃ", "ʃ"), ("ɛɹ", "ɛɹ"))
+    assert found_in(question, lunch, chair) == ["chair"]
+
+
+def test_a_small_lead_only_counts_when_the_sentence_is_about_the_sound():
+    """Real Azure gave a right "put" 10 more for F than for P."""
+    close = [Said("put", (Sound("p", {"f": 100, "p": 90}),)), Said("it")]
+    assert judge(Sentence("*Put* it."), close, SETS["f-p"], lead=15)["word"] == 0
+    assert judge(Sentence("Put it."), close, SETS["office"], lead=15) == CLEAR

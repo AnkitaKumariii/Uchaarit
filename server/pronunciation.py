@@ -63,8 +63,10 @@ class Sentence:
 SENTENCES = {name: [Sentence(marked) for marked in one.sentences] for name, one in SETS.items()}
 
 
-def judge(sentence: Sentence, said: list[Said], about: SoundSet) -> dict:
-    """At most one word to work on, of those that the sentence is about: one that is missing, or else the clearest swap."""
+def judge(sentence: Sentence, said: list[Said], about: SoundSet, lead: float = 0.0) -> dict:
+    """At most one word to work on, of those that the sentence is about: one that is missing, or else the clearest swap.
+
+    The lead only counts in a sentence that is about every word, where more could be called wrong by mistake. See swaps.py."""
     found = places(sentence.words, said)
     heard = [place for place, one in found.items() if not one.missed]
     if len(heard) * 2 < len(sentence.words):
@@ -73,7 +75,7 @@ def judge(sentence: Sentence, said: list[Said], about: SoundSet) -> dict:
     for place in about_words:
         if place in found and found[place].missed:
             return {"heard": True, "word": place, "swap": None}
-    clearest = next(iter(swaps(found, about.pairs, about_words)), None)
+    clearest = next(iter(swaps(found, about.pairs, about_words, 0.0 if sentence.targets else lead)), None)
     return {
         "heard": True,
         "word": clearest.place if clearest else None,
@@ -205,6 +207,6 @@ def routes(client: AsyncSarvamAI, settings: Settings, ear: Ear | None) -> APIRou
             log.warning("Azure could not check a sentence (%s).", reason(error))
             raise HTTPException(503, TRY_AGAIN)
         note("SOUNDS", f"{sentence.text} " + "; ".join(map(describe, said)))
-        return judge(sentence, said, SETS.get(name) or SoundSet("", (), PAIRS))
+        return judge(sentence, said, SETS.get(name) or SoundSet("", (), PAIRS), settings.sure_of_swap)
 
     return router

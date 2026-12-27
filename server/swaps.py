@@ -11,8 +11,9 @@ from dataclasses import dataclass
 from .azure import Said
 from .pronunciation_list import Pair
 
-# These are said in two right ways, such as "been" with a short I or a long EE, or "issue" with S or SH.
-TWO_WAYS = {"been", "issue", "issues", "tissue", "tissues", "associate", "association", "appreciate", "negotiate", "schedule"}
+# These are said in two right ways, such as "been" with a short I or a long EE, "issue" with S or SH,
+# or "catch" with the vowel of bed.
+TWO_WAYS = set("been issue issues tissue tissues associate association appreciate negotiate schedule catch".split())
 
 # In a sentence, everyone says these so quickly that their vowel could be either one.
 SAID_QUICKLY = set(
@@ -20,7 +21,7 @@ SAID_QUICKLY = set(
     "a an at of for or can could would should have has had was were are am do does from but them then than that".split()
 )
 _VOWEL = re.compile(r"[aeiouæɑɔəɛɜɝɚɪʊʌɒ]")
-_BLENDS_WITH = ("j", "ʃ", "tʃ", "dʒ", "ʒ")  # Before these, an S or Z at the end of a word turns into SH, as in "this year".
+_BLENDS_WITH = ("j", "ʃ", "tʃ", "dʒ", "ʒ")  # Before these, an S or Z turns into SH, as in "this year" or "question".
 
 
 @dataclass(frozen=True)
@@ -66,14 +67,17 @@ def _of_word(place: int, one: Said, after: Said | None, pairs: Iterable[Pair]) -
     if word in TWO_WAYS:
         return
     one_syllable = sum(bool(_VOWEL.match(sound.wanted)) for sound in one.sounds) == 1
-    blends = bool(after and after.sounds) and after.sounds[0].wanted in _BLENDS_WITH
+    wanted = [sound.wanted for sound in one.sounds]
+    following = [*wanted[1:], after.sounds[0].wanted if after and after.sounds else ""]
     for number, sound in enumerate(one.sounds):
         for pair in pairs:
             if sound.wanted not in pair.names:
                 continue
             if pair.vowels and (not one_syllable or word in SAID_QUICKLY):
                 continue
-            if sound.wanted in ("s", "z") and blends and number == len(one.sounds) - 1:
+            if sound.wanted in ("s", "z") and following[number] in _BLENDS_WITH:
+                continue
+            if sound.wanted == "tʃ" and wanted[max(0, number - 1)] == "n":  # "Lunch" is also right with SH.
                 continue
             [other] = pair.names.keys() - {sound.wanted}
             if (instead := sound.heard.get(other)) is not None:

@@ -58,8 +58,8 @@ Skill" track.
   compare both takes. There is also a new topic every day, the same for everyone.
 - **Pronunciation.** Switch on "Check my pronunciation" and just chat. After each answer, you see which word had a wrong sound, such
   as S for SH, and can hear it said right. The coach never stops you for it, and the report lists those words to practise.
-  You can also practise sentences: pairs of sounds that people swap, everyday subjects such as interviews, or your own words. There
-  is no score, and nobody has to change their accent. It needs an Azure key.
+  You can also practise sentences: nine pairs of sounds that people swap, everyday subjects such as interviews, or
+  your own words. There is no score, and nobody has to change their accent. It needs an Azure key.
 - **A report after every chat.** It shows your best moment, the mistakes the coach noticed but did not mention, one of
   your answers said better, and how you spoke. For people who are signed in it is saved, the next chats practise the
   mistakes that keep coming back, and a progress page compares you only with your own first chats. There is no score.
