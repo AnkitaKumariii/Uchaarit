@@ -295,7 +295,7 @@ class Session:
     async def _time_limit(self) -> None:
         await asyncio.sleep(self._settings.max_session_seconds)
         minutes = self._settings.max_session_seconds // 60
-        self._last_words = f"That's {minutes} minutes. Good practice!"
+        self._last_words = f"That's {minutes} minutes. Great work today!"
 
     async def _report(self) -> None:
         """If the page has gone, it is still written for people whose reports we keep."""
@@ -495,7 +495,7 @@ class Session:
             way = self._way + answer.number
             checks = [fixing, recalling, advising, following]
             await asyncio.wait(checks, timeout=self._settings.wait_for_fix)
-            praise = "Well done, you got last time's phrase right." if answer.recalled else ""
+            praise = "Well done, you remembered the phrase from last time." if answer.recalled else ""
             praise = join(lead, praise, following.result() if following.done() else "")
             # One thing at a time. What is missing from the answer matters more than its grammar.
             if advising.done():
@@ -1135,7 +1135,7 @@ def describe_take(text: str, words: list[Word]) -> dict:
 def reaction_to(fix: Fix | None, fixed: bool | None) -> str:
     """Short and true. Empty when they did not use the fix, or there was none."""
     if fix and fixed:
-        return f"That's it: {fix.better}." if fix.said else "Yes, that sounds natural."
+        return f"That's it: {fix.sentence}." if fix.said else "Yes, that sounds natural."
     if fix and fixed is False:
         return f"Nearly. Listen to this part: {fix.aloud or fix.better}."
     return ""
@@ -1143,7 +1143,7 @@ def reaction_to(fix: Fix | None, fixed: bool | None) -> str:
 
 def after_second_take(fix: Fix | None, fixed: bool | None, last_words: str) -> str:
     """A reaction, then back to the question that was waiting."""
-    reaction = reaction_to(fix, fixed) or "Thank you. You can play both below, before and after."
+    reaction = reaction_to(fix, fixed) or "Thank you. You can play both recordings below."
     return f"{reaction} Let's carry on. {asked_in(last_words)}".strip()
 
 
@@ -1182,7 +1182,7 @@ def describe(error: Exception) -> str:
 def friendly(error: Exception) -> str:
     status = getattr(error, "status_code", None)
     if status in (401, 403) or "invalid_subscription_key" in str(error):
-        return "Sarvam did not accept the API key. Check the .env file."
+        return "The coach is not working right now. Please try again later."  # The log says why: a wrong API key.
     if status == 429:
-        return "Sarvam is getting too many requests, or your credits have run out."
-    return "The connection to Sarvam had a problem. Try again."
+        return "The coach is very busy right now. Please try again in a few minutes."  # Or the credits have run out.
+    return "The connection to the coach had a problem. Please try again."

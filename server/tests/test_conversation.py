@@ -205,7 +205,7 @@ async def test_second_take_is_compared_and_the_conversation_goes_on():
         assert browser.log[second]["number"] == 1
         assert browser.log[second]["fixed"] is True
         assert browser.log[second]["take"]["clip"]["end"] > browser.log[second]["take"]["clip"]["start"]
-        verdict = "That's it: I went. Let's carry on. What did you do there?"
+        verdict = "That's it: Yesterday I went to college. Let's carry on. What did you do there?"
         await browser.until(after=second, type="coach", text=verdict)
 
         ready = await browser.until(after=second, type="state", state="listening")

@@ -26,7 +26,7 @@ const STATUS: Record<Turn, string> = {
   speaking: 'Coach is talking',
   listening: 'Your turn. Take your time.',
   thinking: 'Coach is thinking',
-  reporting: 'Chat over',
+  reporting: 'The chat is over',
 }
 
 // While other people take part, as in a group discussion.
@@ -268,7 +268,7 @@ export default function App() {
 function yourTurn({ again, language, said, comparing, nudge, retaking, finishing }: View): string {
   if (finishing) return 'Got it. One moment.'
   if (comparing) return 'Listen to yourself, before and after.'
-  if (nudge) return 'You fix it. Take your time.'
+  if (nudge) return 'Your turn to fix it. Take your time.'
   if (language) return `Say it in ${nameOf(language)}. Take your time.`
   if (said) return 'Now you say it. Take your time.'
   if (again) return 'Say it again. Take your time.'

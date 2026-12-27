@@ -39,7 +39,7 @@ WAIT_FOR_WORDS = 5  # Seconds for the last words after they finish.
 ENOUGH_WORDS = 8
 MOST_MISTAKES = 5
 
-TOO_LITTLE = "We heard too little to write a report. Check your microphone and try again. This one doesn't count."
+TOO_LITTLE = "We didn't hear enough to write a report. Check your microphone and try again. This one doesn't count."
 
 
 class ChallengeSession:

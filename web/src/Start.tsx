@@ -101,7 +101,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
               onBack={usedUp ? undefined : later}
             />
           ) : doneToday ? (
-            <h2>You've had all your chats for today. Come back tomorrow!</h2>
+            <h2>You've used all your chats for today. Come back tomorrow!</h2>
           ) : isNew() ? (
             <Welcome onStart={onStart} />
           ) : pickingRole ? (
@@ -128,8 +128,8 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
               ) : (
                 <p className="small">
                   {account
-                    ? "You've had your 45-second challenges for today. New ones come tomorrow."
-                    : 'You have used your free 45-second challenges. Sign in for more every day.'}
+                    ? "You've used all your 45-second challenges for today. You'll get more tomorrow."
+                    : "You've used your free 45-second challenges. Sign in to get more every day."}
                 </p>
               )}
               {!usedUp && <PractiseSounds onOpen={onSounds} />}
@@ -137,7 +137,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
           )}
           {offerToSave && (
             <section className="invite" aria-label="Save your streak">
-              <p>Save your streak and your reports, and see how your English changes. It's free.</p>
+              <p>Save your streak and your reports, and see how your English changes over time. It's free.</p>
               <div>
                 <button onClick={() => setRegistering(true)}>Save your streak</button>
                 <button className="quiet" onClick={later}>
@@ -162,8 +162,8 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
 
       <footer>
         <p className="small">
-          Your voice is sent to Sarvam to be understood. Your takes stay in this tab and are gone when you end the
-          conversation. {account ? 'Your account keeps your reports, phrases and streak.' : 'Only this browser remembers your phrases and streak.'}{' '}
+          Your voice goes to Sarvam, which turns it into text. Your recordings stay in this tab and are deleted when you end
+          the chat. {account ? 'Your account keeps your reports, phrases and streak.' : 'Only this browser remembers your phrases and streak.'}{' '}
           <a href="/privacy.html">What we keep</a>
         </p>
         {account && (

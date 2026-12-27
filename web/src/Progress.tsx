@@ -57,7 +57,7 @@ export function Progress({ reports, problem, onOpen, onBack, onDelete }: Props) 
             {changes.length > 0 && <Habits changes={changes} chats={firstAndLatest(compared)!.first.length} kind={kind} />}
             {phrases.length > 0 && (
               <section>
-                <h2>Right on a later day</h2>
+                <h2>Phrases you remembered</h2>
                 <ul className="phrases">
                   {phrases.map((phrase) => (
                     <li key={phrase}>
@@ -112,11 +112,10 @@ function Headline({ reports }: { reports: (Made & { speech: NonNullable<Made['sp
   return (
     <>
       <h1>
-        You say <mark>{now} words</mark> in one go.
+        You say <mark>{now} words</mark> without a long pause.
         {before !== undefined && (now === before ? ' The same as when you began.' : ` It was ${before} when you began.`)}
       </h1>
       <Bars reports={reports.slice(0, MOST_BARS).toReversed()} />
-      <p className="small">One go ends when you pause for long, or finish your answer.</p>
     </>
   )
 }
@@ -130,13 +129,13 @@ function Bars({ reports }: { reports: (Made & { speech: NonNullable<Made['speech
   return (
     <figure className="bars">
       <figcaption>
-        {round(values[shown])} words in one go, {dayOf(reports[shown])}
+        {round(values[shown])} words without a long pause, {dayOf(reports[shown])}
       </figcaption>
       <div onPointerLeave={() => setChosen(null)}>
         {reports.map((report, i) => (
           <button
             key={report.made}
-            aria-label={`${dayOf(report)}: ${round(values[i])} words in one go`}
+            aria-label={`${dayOf(report)}: ${round(values[i])} words without a long pause`}
             aria-current={i === shown}
             onPointerEnter={() => setChosen(i)}
             onFocus={() => setChosen(i)}

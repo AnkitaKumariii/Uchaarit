@@ -304,7 +304,7 @@ export function useConversation(onFirstAnswer: () => void) {
         if (session.mic) send(session.mic.describe())
         tell(settings()) // They may have changed while it was connecting.
       }
-      socket.onclose = () => stop('The coach is not reachable. Check that the server is still running.')
+      socket.onclose = () => stop('The connection to the coach was lost. Please try again.')
       socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
         if (typeof data !== 'string') return speaker.play(data)
         const message = JSON.parse(data) as Message<ServerTake>

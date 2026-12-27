@@ -45,7 +45,14 @@ test('mistakes are counted beside how much was said', () => {
 })
 
 test('a phrase they remembered twice is listed once', () => {
-  assert.deepEqual(learned([report(5, { recalled: 'I went' }), report(5), report(5, { recalled: 'I went' })]), ['I went'])
+  assert.deepEqual(learned([report(5, { recalled: 'I went home' }), report(5), report(5, { recalled: 'I went home' })]), ['I went home'])
+})
+
+test('an older report has only a few words of a phrase, so its sentence comes from the mistake', () => {
+  const mistake = { said: 'on good thing', better: 'on the good things', aloud: 'I focus on the good things', why: '', topic: 'articles' as const, mentioned: true, fixed: false }
+  const remembered = report(5, { recalled: mistake.better })
+  assert.deepEqual(learned([remembered, { ...report(5), mistakes: [mistake] }]), [mistake.aloud])
+  assert.deepEqual(learned([remembered]), [])
 })
 
 test('chats and 45-second talks are never compared with each other', () => {

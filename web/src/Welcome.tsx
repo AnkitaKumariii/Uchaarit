@@ -42,7 +42,7 @@ export function Welcome({ onStart }: { onStart: (mode: Mode, options: Options) =
   return (
     <>
       <h2>Start with one easy question</h2>
-      <p>Answer it, get one thing to say better, and say it again. Then hear the difference. It takes about 90 seconds.</p>
+      <p>Answer it, get one thing to improve, and say it again. Then hear the difference. It takes about 90 seconds.</p>
       <p className="small">The coach needs your microphone to hear you, so your browser will ask for it next.</p>
       <div className="ready">
         <button className="main" autoFocus onClick={() => onStart(chosen.mode, { goal: chosen.goal, role })}>

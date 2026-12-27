@@ -13,7 +13,7 @@ ASKING = replace(SETTINGS, ask_first=True)
 FIX = Fix("I have went", "I went", aloud="Yesterday I went to college")
 SAID = "Yesterday I have went to college."
 NUDGE = Nudge(FIX, SAID, 1)
-CHOICE = "Which one sounds right? First: I went. Or second: I have went."
+CHOICE = "Which one sounds right? First: Yesterday I went to college. Or second: Yesterday I have went to college."
 WHY = "Yesterday is finished, so it needs the simple past."
 REPLY = "That sounds fun. What did you do there?"
 
@@ -39,7 +39,7 @@ async def test_they_fix_it_themselves():
         await answer(browser, asked)
         done = await browser.until(after=asked, type="nudged", number=1, right=True)
         await browser.until(after=done, type="coach", text=REPLY)
-        assert sarvam.speech[-1] == f"That's it: I went. {REPLY}"
+        assert sarvam.speech[-1] == f"That's it: Yesterday I went to college. {REPLY}"
         # The conversation carries on from the answer, as if there had been no detour.
         assert talk_requests(sarvam)[-1] == [EVERYDAY, SAID]
 
@@ -70,7 +70,7 @@ async def test_picking_the_right_one_also_gets_the_reason():
         choice = await browser.until(after=asked, type="coach", text=CHOICE)
         await answer(browser, choice)
         await browser.until(after=choice, type="coach", text=REPLY)
-        assert sarvam.speech[-1] == f"Yes, that's right: I went. {WHY} {REPLY}"
+        assert sarvam.speech[-1] == f"Yes, that's right: Yesterday I went to college. {WHY} {REPLY}"
 
 
 async def test_a_reason_that_may_be_false_is_not_said_or_shown():
@@ -174,8 +174,8 @@ def test_every_way_to_ask_says_the_mistake_and_never_the_answer():
         nudge = replace(NUDGE, way=way)
         assert "I have went" in nudge.words and "I went" not in nudge.words
         assert not nudge.words.startswith(DO_YOU_MEAN)  # The coach would think it had asked what they meant.
-        assert replace(nudge, choosing=True).words.endswith("First: I went. Or second: I have went.")
-        assert nudge.praise().endswith(": I went.") and nudge.tell().endswith(": Yesterday I went to college.")
+        assert replace(nudge, choosing=True).words.endswith(CHOICE.split("? ")[1])
+        assert nudge.praise().endswith(": Yesterday I went to college.") and nudge.tell().endswith(": Yesterday I went to college.")
     assert len({replace(NUDGE, way=way).words for way in range(len(ASKS))}) == len(ASKS)
 
 
