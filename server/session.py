@@ -49,6 +49,7 @@ INTERVIEW_OVER = "That was your interview. Well done!"
 
 LISTENING, THINKING, SPEAKING = "listening", "thinking", "speaking"
 REPORTING = "reporting"  # The conversation is over.
+MOST_AT_ONCE = 9_600  # Bytes of sound in one message. Sarvam takes up to 16,000.
 WAIT_FOR_LAST_FIX = 3  # Seconds. The last answer may still be being checked.
 
 STOPPING = {"stop", "wait", "hello", "sorry"}
@@ -171,25 +172,16 @@ class Session:
         s = self._settings
         note("CHAT", f"started: {self._mode}")
         try:
-            async with self._client.speech_to_text_realtime_streaming.connect(
-                language_code="en-IN",
-                model=s.listen_model,
-                mode="verbatim",
-                stream_type="fast",
-                timestamp_granularity="word",
-                keyterms=self._keyterms,
-                encoding="linear16",
-                sample_rate=str(s.mic_rate),
-                silence_duration_ms=str(s.silence_ms),
-            ) as ears:
-                note("CHAT", "connected to Sarvam listening")
-                self._ears = ears
-                if self._interview:
-                    self._in_background(self._interview.prepare(s.max_session_seconds))
-                self._speech = asyncio.create_task(self._open_conversation())
-                await self._until_first_ends(
-                    self._read_browser(ears), self._read_transcripts(ears), self._time_limit(), self._over.wait()
-                )
+            try:
+                await self._talk(self._keyterms)
+            except WebSocketDisconnect:
+                raise
+            except Exception as error:
+                if not self._keyterms or self._piece >= 0:
+                    raise
+                # The words to listen out for only help, so they must never cost anyone their chat.
+                log.warning("Listening stopped before any speech, trying again without keyterms: %s", describe(error))
+                await self._talk(None)
         except WebSocketDisconnect:
             pass
         except Exception as error:
@@ -200,6 +192,32 @@ class Session:
             await self._send(type="ended", message=self._last_words)
         finally:
             await self._close()
+
+    async def _talk(self, keyterms: str | None) -> None:
+        """Until the chat is over. The second time, the coach may already be talking, and carries on."""
+        s = self._settings
+        async with self._client.speech_to_text_realtime_streaming.connect(
+            language_code="en-IN",
+            model=s.listen_model,
+            mode="verbatim",
+            stream_type="fast",
+            timestamp_granularity="word",
+            keyterms=keyterms,
+            encoding="linear16",
+            sample_rate=str(s.mic_rate),
+            silence_duration_ms=str(s.silence_ms),
+        ) as ears:
+            note("CHAT", "connected to Sarvam listening")
+            self._ears = ears
+            for start in range(0, self._sound, MOST_AT_ONCE):  # Silence for what the last one got, so word times stay right.
+                await self._pass_on(ears, bytes(min(MOST_AT_ONCE, self._sound - start)))
+            if not self._speech:
+                if self._interview:
+                    self._in_background(self._interview.prepare(s.max_session_seconds))
+                self._speech = asyncio.create_task(self._open_conversation())
+            await self._until_first_ends(
+                self._read_browser(ears), self._read_transcripts(ears), self._time_limit(), self._over.wait()
+            )
 
     # --- Browser to Sarvam -------------------------------------------------
 
@@ -215,11 +233,12 @@ class Session:
                 near = self._near.add(audio, self._speech_started_at is not None, self._state == LISTENING)
                 if self._deaf or not near:
                     audio = bytes(len(audio))  # Silence, so that Saaras can finish and its word times stay right.
-                await ears.send_realtime_audio_input(
-                    RealtimeAudioInput(audio=base64.b64encode(audio).decode())
-                )
+                await self._pass_on(ears, audio)
             elif command := message.get("text"):
                 await self._obey(command)
+
+    async def _pass_on(self, ears, audio: bytes) -> None:
+        await ears.send_realtime_audio_input(RealtimeAudioInput(audio=base64.b64encode(audio).decode()))
 
     async def _obey(self, command: str) -> None:
         note("PAGE", command[:200])

@@ -3,6 +3,8 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from server.interview import ROLES
 from server.keyterms import LONGEST, MOST, TERMS, keyterms, short_forms
 from server.tests.test_challenge import FIRST, challenge
@@ -44,6 +46,19 @@ async def test_an_interview_listens_for_the_words_of_the_job():
         await browser.until(type="state", state="listening")
         assert json.loads(sarvam.listen_options["keyterms"]) == list(TERMS["bank"])
         assert sarvam.voice_options["min_buffer_size"] == 30
+
+
+@pytest.mark.parametrize("how", ["error", "close"])
+async def test_a_chat_goes_on_without_the_words_if_sarvam_refuses_them(how):
+    script = ["I am from Nagpur."]
+    async with conversation(script, mode="interview", role="software", refuse_keyterms=how) as (browser, sarvam):
+        ready = await browser.until(type="state", state="listening")
+        await browser.speak()
+        await browser.until(after=ready, type="state", state="listening")
+        assert browser.log[await browser.until(type="answer")]["take"]["text"] == script[0]
+        assert ["keyterms" in options for options in sarvam.listened] == [True, False]
+        said = [m["text"] for m in browser.log[:ready] if m["type"] == "coach"]
+        assert said and all(b.startswith(a) for a, b in zip(said, said[1:])), said  # The coach did not begin again.
 
 
 async def test_an_everyday_chat_listens_only_for_the_name():
