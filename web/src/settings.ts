@@ -3,7 +3,7 @@
 export const LEVELS = {
   beginner: { name: 'Beginner', about: 'Easy words. The coach corrects the bigger mistakes and helps you fix them.' },
   intermediate: { name: 'Intermediate', about: 'Everyday words. The coach asks you to fix a mistake yourself first.' },
-  advanced: { name: 'Advanced', about: 'Richer words and harder questions. You also hear more natural ways to say things.' },
+  advanced: { name: 'Advanced', about: 'Richer words and harder questions.' },
 }
 export const SPEEDS = { slow: { name: 'Slow' }, normal: { name: 'Normal' }, fast: { name: 'Fast' } }
 

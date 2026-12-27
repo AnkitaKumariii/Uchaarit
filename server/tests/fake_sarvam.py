@@ -8,6 +8,7 @@ import asyncio
 import base64
 import json
 import math
+import re
 from array import array
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -50,6 +51,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.translations = []
     app.state.missing = set()  # Parts of a situation that the learner has not said. See scene.py.
     app.state.questions = QUESTIONS
+    app.state.probes = []  # The follow-ups in an interview about a resume.
+    app.state.findings = ""
     app.state.resume = {}  # What is found in a document.
     app.state.documents = []  # Each document that was sent, and the form around it.
     app.state.document_status = ["pending", "running", "completed"]  # One for each time the app asks.
@@ -61,9 +64,10 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         asked = dict(socket.query_params)
         app.state.listen_options = asked
         app.state.listened.append(asked)
-        if app.state.refuse_keyterms and "keyterms" in asked:
+        how = app.state.refuse_keyterms or any(re.search("[,;]", term) for term in json.loads(asked.get("keyterms", "[]"))) and "error"
+        if how and "keyterms" in asked:
             await socket.receive_json()  # It says so only once there is sound.
-            if app.state.refuse_keyterms == "error":
+            if how == "error":
                 await socket.send_json({"event": "error", "code": "invalid_request", "is_fatal": True, "message": "No."})
             await socket.close(4000)
             return
@@ -170,9 +174,15 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             content = "A game, nice. Who plays it?"
         elif body["messages"][0]["content"].startswith("Someone explained a project"):
             content = "So, you made a game."
+        elif body["messages"][0]["content"].startswith("You are a calm, sharp interviewer"):
+            content = app.state.probes.pop(0) if app.state.probes else "NEXT."
+        elif body["messages"][0]["content"].startswith("You are an AI interviewer in a practice"):
+            content = "I work for no company, but teams are often small."
+        elif body["messages"][0]["content"].startswith("You check a practice interview"):
+            content = app.state.findings
         elif body["messages"][0]["content"].startswith("You are a calm, fair interviewer"):
             content = "I see. What was that like?"
-        elif body["messages"][0]["content"].startswith("Someone who already speaks English well"):
+        elif body["messages"][0]["content"].startswith("Someone who is learning English answered"):
             content = "I decided to stay home." if "took a decision" in asked else asked.split("\nAnswer: ")[1]
         elif "Translation: " in asked:
             content = "I was sick, so I could not go."
@@ -184,6 +194,9 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             content = "Thanks for trying. Is it red or green?"
         elif body["messages"][0]["content"].startswith("You help"):
             content = "I mostly slept today." if asked.endswith("I slept.") else "SAME"
+        elif body["messages"][0]["content"].startswith("A learner of English gave a spoken answer"):
+            content = asked.split("\nAnswer: ")[1]
+            content = content[:1].upper() + content[1:]
         elif "\nAnswer: " in asked:
             content = asked.split("\nAnswer: ")[1].replace("have went", "went").replace("bought car", "bought a car")
         else:
@@ -235,7 +248,7 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         chance = 0.05 if unfinished or "went" not in new_answer or "blah" in body["state"].get("answer", "") else 0.95
         chances = dict.fromkeys(body["questions"], chance)
         if "meant" in chances:
-            chances["meant"] = 0.95
+            chances |= {"meant": 0.95, "whole": 0.95}
         if "exact" in chances:
             chances["exact"] = 0.95 if app.state.reason_is_true else 0.05
         answer = body["state"].get("answer", "")

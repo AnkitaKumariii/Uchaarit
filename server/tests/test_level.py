@@ -5,14 +5,11 @@ from dataclasses import replace
 import pytest
 
 from server.config import SPEEDS
-from server.fixes import Fix
-from server.level import LEVELS, is_small
+from server.level import LEVELS
 from server.tests.test_conversation import SETTINGS, conversation
 from server.tests.test_nudge import CHOICE, REPLY, SAID, answer
 
 ASKING = replace(SETTINGS, ask_first=True)
-SMALL = Fix("bought car", "bought a car")
-BIG = Fix("I have went", "I went")
 
 
 def rules(sarvam):
@@ -50,44 +47,19 @@ async def test_an_odd_level_in_the_address_is_the_usual_one():
         assert sarvam.voice_options["pace"] == SPEEDS["normal"][0]
 
 
-@pytest.mark.parametrize("level, shown", [("beginner", False), ("intermediate", True), ("advanced", True)])
-async def test_a_missing_article_waits_for_the_report_of_a_beginner(level, shown):
-    async with conversation(["Yesterday I bought car and drove home."], level=level) as (browser, _):
-        fix = browser.log[await browser.until(after=await answer(browser), type="fix")]
-        assert fix["small"] and bool(fix["fix"]) == shown
-        await browser.until(after=await browser.until(type="answer"), type="state", state="listening")
-        await browser.socket.send("end")
-        report = browser.log[await browser.until(type="report")]["report"]
-        assert [(m["better"], m["mentioned"]) for m in report["mistakes"]] == [("bought a car", shown)]
-
-
 @pytest.mark.parametrize("level", LEVELS)
-async def test_only_advanced_learners_get_a_more_natural_way(level):
-    async with conversation(["I took a decision to stay at home."], level=level) as (browser, _):
+async def test_every_level_gets_a_more_natural_way(level):
+    async with conversation(["I took a decision to stay at home."], replace(SETTINGS, big_fix_words=3), level=level) as (browser, _):
         fix = browser.log[await browser.until(after=await answer(browser), type="fix")]["fix"]
-        assert (fix and fix["better"]) == ("I decided to stay home." if level == "advanced" else None)
+        assert (fix["better"], fix["said"]) == ("I decided to stay home.", None)
         await browser.until(after=await browser.until(type="answer"), type="state", state="listening")
+        assert not any("I decided" in event.get("text", "") for event in browser.log if event["type"] == "coach")  # Only shown.
         await browser.socket.send("end")
         natural = browser.log[await browser.until(type="report")]["report"]["natural"]
-        better = {"said": "I took a decision to stay at home", "better": "I decided to stay home."}
-        assert natural == ([better] if level == "advanced" else [])
-
-
-async def test_a_longer_answer_is_not_polished():
-    long = "I took a decision to stay at home because it was raining and my friends were busy with their work."
-    async with conversation([long], level="advanced") as (browser, _):
-        assert browser.log[await browser.until(after=await answer(browser), type="fix")]["fix"] is None
+        assert natural == [{"said": "I took a decision to stay at home.", "better": "I decided to stay home."}]
 
 
 async def test_the_interview_questions_suit_the_level():
     async with conversation(["I am Asha."], mode="interview", role="sales", level="beginner") as (browser, sarvam):
         await browser.until(type="state", state="listening")
         assert any(LEVELS["beginner"].questions in chat["messages"][0]["content"] for chat in sarvam.chats)
-
-
-def test_only_articles_are_small():
-    assert is_small(SMALL) and is_small(Fix("an university", "a university"))
-    assert not is_small(BIG) and not is_small(Fix(None, "I went home."))
-    assert LEVELS["beginner"].worth_saying([SMALL, BIG]) == BIG
-    assert LEVELS["beginner"].worth_saying([SMALL]) is None
-    assert LEVELS["intermediate"].worth_saying([SMALL, BIG]) == SMALL

@@ -5,7 +5,8 @@ sometimes quoted a mistake that was not there.
 """
 
 import re
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from .delivery import is_filler
@@ -17,8 +18,7 @@ _LENGTH_OF_TIME = re.compile(
 )
 
 CLOSE_ENOUGH = 0.7  # How much of a fuller sentence they must repeat, from 0 to 1.
-LONGEST_SPOKEN = 14  # Words. In a longer answer, the coach says only the part that changed.
-LINKS = {"and", "but", "so", "because", "then"}  # Where one part of a long answer ends and the next begins.
+LONGEST_SPOKEN = 14  # Words. A longer sentence is hard to say back.
 SOUNDS_LIKE_A_LETTER = {"and", "are", "be", "bee", "ex", "eye", "in", "jay", "kay", "oh", "sea", "see", "tea", "why", "you"}
 LAUGHS = {"ha", "haha", "hahaha", "heh", "hehe"}
 LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
@@ -28,20 +28,17 @@ LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
 class Change:
     said: str
     better: str
-    phrase: str = field(default="", compare=False)  # The better words with more around them, to say aloud.
 
 
 # Before a sentence with a mistake put right, and before a fuller way to say a short answer.
 CORRECTED = (
-    "Small fix",
     "It's better to say",
-    "One thing to change",
     "Say it like this",
     "A better way",
     "Here is how to say it",
-    "Let me polish that",
+    "Let me put that right",
     "Next time, say",
-    "Just one change",
+    "Let me say that again for you",
     "The usual way to say it",
 )
 FULLER = (
@@ -58,44 +55,53 @@ FULLER = (
 )
 
 
+# Before another way to say a whole sentence.
+NATURAL = (
+    "You could say",
+    "A more natural way to say it",
+    "Another way to say it",
+    "Or you could say",
+    "People often say it like this",
+)
+
+
 @dataclass(frozen=True)
 class Fix:
     said: str | None  # None when nothing was wrong, and better is a fuller way to say it all.
     better: str
     why: str = ""
     chance: float = 1.0  # How sure Prism was that it is right.
-    aloud: str = ""  # What the coach says: the whole answer put right, or the part that changed.
-    instead_of: str = ""  # Their correct answer, when better is a more natural way to say it.
+    aloud: str = ""  # Their sentence put right. Empty if we are not sure that it is a good whole sentence.
+    instead_of: str = ""  # Their own sentence, when better is another, more natural way to say all of it.
     guess: bool = False  # Their words were too broken to correct, so better is what they probably meant.
+    big: bool = False  # The coach says a big one aloud. A small one is only shown under the chat.
 
     @property
     def sentence(self) -> str:
-        """The better words in their sentence, because a few words alone make little sense. Only the better words if the
-        sentence is too long to say."""
-        return self.aloud if self._fits else self.better
+        """What to say instead, with its full stop. A few words alone make little sense, so it is their sentence if there is one."""
+        return self.aloud or ended(self.better)
 
     @property
     def sentence_before(self) -> str:
         """The same sentence with this one mistake in it. Any other mistakes are already put right, so that there is only
         one to find."""
-        return swap(self.aloud, self.better, self.said) if self._fits else self.said or ""
-
-    @property
-    def _fits(self) -> bool:
-        return bool(self.said) and contains(self.aloud, self.better) and len(self.aloud.split()) <= LONGEST_SPOKEN
+        return swap(self.aloud, self.better, self.said).rstrip(".?!") if self.said and self.aloud else self.said or ""
 
     def spoken(self, way: int = 0) -> str:
         """The way is any number, so that the coach does not begin each one with the same words."""
         if self.said is None:
-            return f"{FULLER[way % len(FULLER)]}: {self.better.rstrip(' .')}."
-        return f"{CORRECTED[way % len(CORRECTED)]}: {self.aloud or self.better}."
+            ways = NATURAL if self.instead_of else FULLER
+            return f"{ways[way % len(ways)]}: {ended(self.better)}"
+        if not self.aloud:
+            return f"You said: {self.said}. The right words are: {self.better}."
+        return f"{CORRECTED[way % len(CORRECTED)]}: {self.aloud}"
 
     def as_dict(self) -> dict:
         return {
             "said": self.said,
             "better": self.better,
             "why": self.why,
-            "aloud": self.aloud or self.better,
+            "aloud": self.aloud if self.said else ended(self.better),
             "instead_of": self.instead_of,
             "guess": self.guess,
         }
@@ -120,22 +126,60 @@ def changes(answer: str, corrected: str) -> list[Change]:
         said = before[max(0, a1 - 1) : a2 + 1]
         better = after[max(0, b1 - 1) : b2 + 1]
         if len(said) <= LONGEST_FIX and len(better) <= LONGEST_FIX:
-            found.append(Change(" ".join(said), " ".join(better), _clause(after, b1, b2)))
+            found.append(Change(" ".join(said), " ".join(better)))
+    return found
+
+
+def shorter(change: Change) -> list[Change]:
+    """The change, and then without the word after it or before it. That word can be in the next sentence."""
+    said, better = change.said.split(), change.better.split()
+    found = [change]
+    if min(len(said), len(better)) > 2:
+        if said[-1] == better[-1]:
+            found.append(Change(" ".join(said[:-1]), " ".join(better[:-1])))
+        if said[0] == better[0]:
+            found.append(Change(" ".join(said[1:]), " ".join(better[1:])))
     return found
 
 
 def swap(text: str, words: str, others: str) -> str:
-    """The text with the first of these words changed to the others. "To" is not found inside "together"."""
-    return re.sub(rf"(?<!\w){re.escape(words)}(?!\w)", lambda _: others, text, count=1)
+    """The text with the first of these words changed to the others. "To" is not found inside "together", and a comma or a
+    capital letter makes no difference."""
+    pattern = r"\W+".join(re.escape(word) for word in words.split())
+    return re.sub(rf"(?<!\w){pattern}(?!\w)", lambda _: others, text, count=1, flags=re.IGNORECASE)
 
 
-def _clause(words: list[str], start: int, end: int) -> str:
-    """The part of a sentence around words[start:end], from one linking word to the next."""
-    while start > 0 and words[start - 1].lower() not in LINKS:
-        start -= 1
-    while end < len(words) and words[end].lower() not in LINKS:
-        end += 1
-    return " ".join(words[start:end])
+def ended(text: str) -> str:
+    """As a written sentence, with a capital letter and a full stop."""
+    text = text.strip()
+    return text[:1].upper() + text[1:] + ("" if text.endswith((".", "?", "!")) else ".")
+
+
+def shares_a_word(text: str, answer: str) -> bool:
+    """Or a form of one, such as "slept" for "sleep". A sentence without any is made up."""
+    starts = {word[:3] for word in plain(answer).split() if word not in {"i", "a", "the", "to"}}
+    return any(word[:3] in starts for word in plain(text).split())
+
+
+def words_changed(fixes: list[Fix]) -> int:
+    """How many words were wrong, missing or extra."""
+    count = 0
+    for fix in fixes:
+        said, better = Counter(plain(fix.said or "").split()), Counter(plain(fix.better).split())
+        count += max((said - better).total(), (better - said).total())
+    return count
+
+
+def closest(sentence: str, answer: str) -> str:
+    """The part of the answer that the sentence is another way to say."""
+    words = set(plain(sentence).split())
+    return max(re.split(r"(?<=[.?!])\s+", without_fillers(answer)), key=lambda part: len(words.intersection(plain(part).split())))
+
+
+def short_sentences(text: str) -> list[str]:
+    """Those that are short enough to say."""
+    found = re.split(r"(?<=[.?!])\s+", text.replace("’", "'").strip())
+    return [ended(s) for s in found if 1 < len(s.split()) <= LONGEST_SPOKEN]
 
 
 def since_to_for(text: str) -> str:

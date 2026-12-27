@@ -118,7 +118,7 @@ class Best(BaseModel):
 class Mistake(BaseModel):
     said: Text
     better: Text
-    aloud: Text
+    aloud: Text  # The better words in their sentence. Empty if there is no good one.
     why: Text = ""
     topic: Topic = OTHER
     mentioned: bool  # Did the coach talk about it in the chat?
@@ -187,6 +187,22 @@ class Situation(BaseModel):
     parts: Annotated[list[Part], Field(max_length=8)]  # Empty if they could not be checked.
 
 
+class Finding(BaseModel):
+    """One thing that a good answer shows, such as their own part, and how clearly it came across."""
+
+    name: Annotated[str, Field(max_length=30)]
+    level: Literal["clear", "partly", "missing"]
+    quote: Text = ""  # Their own words that show it. Empty if it was missing.
+    add: Text = ""  # What to add next time.
+
+
+class Section(BaseModel):
+    """One part of an interview about a resume. See deep_interview.py."""
+
+    title: Text
+    findings: Annotated[list[Finding], Field(max_length=8)]
+
+
 class Report(BaseModel):
     made: AwareDatetime
     mode: Literal["everyday", "interview", "challenge", "standup", "discussion", "project"]
@@ -202,6 +218,7 @@ class Report(BaseModel):
     recalled: Text = ""  # The phrase from an earlier chat that they got right.
     challenge: Challenge | None = None  # Only after the 45-second challenge.
     situation: Situation | None = None
+    sections: Annotated[list[Section], Field(max_length=5)] = []
 
 
 def asked_in(coach_words: str) -> str:
@@ -281,7 +298,7 @@ def mistakes_in(answers: list[Answer]) -> list[Mistake]:
             found[key] = Mistake(
                 said=fix.said,
                 better=fix.better,
-                aloud=fix.aloud or fix.better,
+                aloud=fix.aloud,
                 mentioned=told or bool(before and before.mentioned),
                 fixed=right or bool(before and before.fixed),
             )

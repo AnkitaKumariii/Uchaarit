@@ -61,19 +61,17 @@ export function Week({ days }: { days: Day[] }) {
 
 /** Their own sentence put right, and how they said it. */
 function Returning({ phrase: { said, better, aloud, due } }: { phrase: Phrase }) {
-  const [before, after] = inSentence(better, aloud) ?? ['', '']
+  const [before, right, after] = inSentence(better, aloud) ?? ['', aloud, '']
   return (
     <>
       <p>Practise this {when(due - today())}</p>
       <p className="question">
         {before}
-        <mark>{better}</mark>
+        <mark>{right}</mark>
         {after}
       </p>
       <p className="before">
-        <span>You said</span> {before}
-        {said}
-        {after}
+        <span>You said</span> {right === aloud ? said : `${before}${said}${after}`}
       </p>
     </>
   )

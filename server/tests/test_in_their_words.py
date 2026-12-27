@@ -6,7 +6,7 @@ from dataclasses import replace
 from server.own_language import says_note
 from server.tests.test_conversation import EVERYDAY, SETTINGS, conversation
 
-MISTAKE = "yesterday I have went to college"
+MISTAKE = "Yesterday I have went to college"
 OPENING = "अपने बारे में बताइए।"
 
 

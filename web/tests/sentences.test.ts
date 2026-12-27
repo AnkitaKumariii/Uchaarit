@@ -2,40 +2,18 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inSentence, isSentence, nearby } from '../src/sentences.ts'
 
-test('a sentence makes sense alone', () => {
-  for (const text of [
-    'I went home',
-    "I'm good at maths",
-    'yesterday I went to college',
-    'on Sunday I went to the market',
-    'my brother goes to the office',
-    'there are many parks in my city',
-    'I know where he lives',
-    'He goes to work by bus.',
-  ])
-    assert.equal(isSentence(text), true, text)
-})
-
-test('a piece of one does not', () => {
-  for (const text of [
-    'on the good things',
-    'on the good things I have',
-    'the place where I live now',
-    'when I was a child',
-    'to go to the market',
-    'good at maths',
-    'the good things in life',
-    'I went',
-    'I am interested in the',
-    'I went to the market and bought some fruit for my mother who was not feeling well',
-    '',
-  ])
+test('only a sentence that the server has checked is one', () => {
+  for (const text of ['He goes to work by bus.', 'What do you do?']) assert.equal(isSentence(text), true, text)
+  for (const text of ['', undefined, '.', 'on the good things', "It means it is good to start anything it will be favorable That's why"])
     assert.equal(isSentence(text), false, text)
 })
 
 test('a correction is shown in its sentence, and only the nearest words of a long one', () => {
-  assert.deepEqual(inSentence('the good things', 'I like the good things in life'), ['I like ', ' in life'])
-  assert.equal(inSentence('he go', 'she goes home'), undefined)
-  assert.deepEqual(nearby(['a b c d e f g ', '']), ['... b c d e f g ', ''])
-  assert.deepEqual(nearby(['a ', ' b']), ['a ', ' b'])
+  assert.deepEqual(inSentence('the good things', 'I like the good things in life.'), ['I like ', 'the good things', ' in life.'])
+  assert.deepEqual(inSentence('it means it', 'It means it is good.'), ['', 'It means it', ' is good.'])
+  assert.deepEqual(inSentence('home and then', 'I went home, and then I slept.'), ['I went ', 'home, and then', ' I slept.'])
+  assert.equal(inSentence('the good things', 'I like the good things in life'), undefined)
+  assert.equal(inSentence('he goes', 'She goes home.'), undefined)
+  assert.deepEqual(nearby('a b c d e f g ', ''), ['... b c d e f g ', ''])
+  assert.deepEqual(nearby('a ', ' b'), ['a ', ' b'])
 })
