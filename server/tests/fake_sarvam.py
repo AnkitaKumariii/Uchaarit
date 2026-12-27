@@ -51,6 +51,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.translations = []
     app.state.missing = set()  # Parts of a situation that the learner has not said. See scene.py.
     app.state.questions = QUESTIONS
+    app.state.probes = []  # The follow-ups in an interview about a resume.
+    app.state.findings = ""
     app.state.resume = {}  # What is found in a document.
     app.state.documents = []  # Each document that was sent, and the form around it.
     app.state.document_status = ["pending", "running", "completed"]  # One for each time the app asks.
@@ -172,6 +174,12 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             content = "A game, nice. Who plays it?"
         elif body["messages"][0]["content"].startswith("Someone explained a project"):
             content = "So, you made a game."
+        elif body["messages"][0]["content"].startswith("You are a calm, sharp interviewer"):
+            content = app.state.probes.pop(0) if app.state.probes else "NEXT."
+        elif body["messages"][0]["content"].startswith("You are an AI interviewer in a practice"):
+            content = "I work for no company, but teams are often small."
+        elif body["messages"][0]["content"].startswith("You check a practice interview"):
+            content = app.state.findings
         elif body["messages"][0]["content"].startswith("You are a calm, fair interviewer"):
             content = "I see. What was that like?"
         elif body["messages"][0]["content"].startswith("Someone who already speaks English well"):

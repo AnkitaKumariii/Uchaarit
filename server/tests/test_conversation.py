@@ -96,11 +96,12 @@ class Browser:
 
 
 @asynccontextmanager
-async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday", role=None, questions_delay=0.0, listener=None, level="", speed="", resume=None, questions=None, adult=False, gemini_key="", refuse_keyterms=""):
+async def conversation(script, settings=SETTINGS, limits=None, phrase=None, fail_chat=False, first=None, people=None, cookie=None, mode="everyday", role=None, questions_delay=0.0, listener=None, level="", speed="", resume=None, questions=None, adult=False, gemini_key="", refuse_keyterms="", probes=(), findings=""):
     fake = create_fake(script)
     fake.state.fail_chat = fail_chat
     fake.state.questions_delay = questions_delay
     fake.state.refuse_keyterms = refuse_keyterms
+    fake.state.probes, fake.state.findings = list(probes), findings
     fake.state.questions = questions or fake.state.questions
     async with serve(fake) as sarvam_port:
         client = AsyncSarvamAI(

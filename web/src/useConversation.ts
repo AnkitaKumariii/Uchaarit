@@ -254,7 +254,8 @@ export function useConversation(onFirstAnswer: () => void) {
   const start = useCallback(
     async (chosen: Mode, { phrase, goal, role, resume, listener, help }: Options = {}) => {
       const alone = chosen === 'everyday' || chosen === 'interview'
-      if (alone) phrase ??= due() // With other people, the coach does not choose the questions.
+      if (resume) phrase = goal = undefined // That interview has its own plan.
+      else if (alone) phrase ??= due() // With other people, the coach does not choose the questions.
       const kind: Talk = alone ? chosen : 'everyday' // The chat in which their mistakes come back.
       const speaker = new Speaker()
       const tape = new Tape()

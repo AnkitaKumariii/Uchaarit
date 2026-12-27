@@ -117,6 +117,8 @@ class Settings:
     wait_for_resume: float = 60.0
     ask_about_resume: float = 1.5  # How often we ask Sarvam if it is ready.
 
+    resume_seconds: int = 10 * 60  # An interview about a resume goes deeper, so it is longer than other chats online.
+
     # With this many seconds left, the interviewer asks the last question.
     last_question_at: float = 100.0
 
