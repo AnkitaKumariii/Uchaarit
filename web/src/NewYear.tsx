@@ -7,78 +7,92 @@ type Props = {
   run: Run | null // None if they have not joined.
   name: string // From their account. Empty for visitors.
   onJoin: () => void
+  onSpeak?: () => void // Missing if they have no talks left today.
   onShoutout: (name: string | null) => void
 }
 
-/** One 45-second talk a day, up to the certificate. */
-export function NewYear({ offer, run, name, onJoin, onShoutout }: Props) {
+/** One 45-second talk a day, up to the certificate: a strip on top of the start page, and the rest when they ask for it. */
+export function NewYear({ offer, run, name, onJoin, onSpeak, onShoutout }: Props) {
+  const more = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
-  const [written, setWritten] = useState(name)
-  if (!run && !offer.open) return null
+  if (run ? run.state === 'over' && !offer.open : !offer.open) return null
   const finished = run?.state === 'finished'
-  const show = (
-    <button className={finished && !open ? undefined : 'quiet'} aria-expanded={open} onClick={() => setOpen(!open)}>
-      {open ? 'Hide the certificate' : finished ? 'Get your certificate' : 'See the certificate'}
-    </button>
-  )
+  const show = () => {
+    setOpen(true)
+    more.current?.showModal()
+  }
+  const speakNow = run?.state === 'on' && run.starts_in === 0 && !run.today && onSpeak
 
   return (
-    <section className="today new-year" aria-label="New Year challenge">
-      <h2>New Year challenge</h2>
-      {!run ? (
-        <>
-          <p>
-            Speak for 45 seconds a day, for {offer.length} days. Finish to earn a certificate, and a shoutout from us if you
-            want one.
-          </p>
-          <p className="small">
-            {offer.starts_in > 0 ? `It starts on ${dateOf(offer.starts)}.` : `Join by ${dateOf(offer.last_start)}.`} You can miss
-            up to {count(offer.misses)}.
-          </p>
-          <div>
-            <button onClick={onJoin}>Join the challenge</button>
-            {show}
-          </div>
-        </>
-      ) : (
-        <>
-          <Dots done={run.days} of={offer.length} />
-          <p>{howItGoes(run, offer)}</p>
-          <div>
-            {run.state === 'over' ? offer.open && <button onClick={onJoin}>Start again</button> : show}
-          </div>
-        </>
-      )}
-      {open && run?.state !== 'over' && (
-        <>
-          {finished && (
-            <label>
-              Name on the certificate
-              <input value={written} maxLength={60} onChange={(event) => setWritten(event.target.value)} />
-            </label>
+    <aside className="strip" aria-label="New Year challenge">
+      <div>
+        <p>
+          <b>New Year challenge</b> <span>{run ? howItGoes(run, offer) : invitation(offer)}</span>
+        </p>
+        {run && !finished && <Days done={run.days} of={offer.length} />}
+        <div className="actions">
+          {!run && <button onClick={onJoin}>Join</button>}
+          {run?.state === 'over' && <button onClick={onJoin}>Start again</button>}
+          {speakNow && <button onClick={speakNow}>Speak now</button>}
+          {run?.state !== 'over' && (
+            <button className={finished ? undefined : 'quiet'} onClick={show}>
+              {finished ? 'Get your certificate' : 'See the certificate'}
+            </button>
           )}
-          <Certificate
-            name={(finished ? written : name).trim() || 'Your name'}
-            days={offer.length}
-            first={(finished && run.first) || offer.starts}
-            last={(finished && run.last) || after(offer.starts, offer.length - 1)}
-            sample={!finished}
-          />
-        </>
-      )}
-      {finished && <Shoutout agreed={run.shoutout} name={written.trim()} onChange={onShoutout} />}
-    </section>
+        </div>
+      </div>
+      <dialog ref={more} aria-label="New Year challenge" onClose={() => setOpen(false)}>
+        {open && <More offer={offer} run={run} name={name} onShoutout={onShoutout} onClose={() => more.current?.close()} />}
+      </dialog>
+    </aside>
   )
+}
+
+type MoreProps = Pick<Props, 'offer' | 'run' | 'name' | 'onShoutout'> & { onClose: () => void }
+
+function More({ offer, run, name, onShoutout, onClose }: MoreProps) {
+  const [written, setWritten] = useState(name)
+  const finished = run?.state === 'finished'
+  return (
+    <>
+      <header>
+        <h2>{finished ? 'You finished the New Year challenge!' : 'What you get at the end'}</h2>
+        <button onClick={onClose}>Close</button>
+      </header>
+      {finished ? (
+        <label>
+          Name on the certificate
+          <input value={written} maxLength={60} onChange={(event) => setWritten(event.target.value)} />
+        </label>
+      ) : (
+        <p>
+          Speak for 45 seconds a day, on {offer.length} days. You can miss up to {count(offer.misses)}. Any topic counts, if you
+          go on for the full 45 seconds.
+        </p>
+      )}
+      <Certificate
+        name={finished ? written.trim() : ''}
+        days={offer.length}
+        last={(finished && run.last) || after(offer.starts, offer.length - 1)}
+      />
+      {finished && <Shoutout agreed={run.shoutout} name={written.trim()} onChange={onShoutout} />}
+    </>
+  )
+}
+
+function invitation(offer: Offer): string {
+  const when = offer.starts_in > 0 ? `It starts in ${count(offer.starts_in)}.` : `Join by ${dateOf(offer.last_start)}.`
+  return `Speak for 45 seconds a day, for ${offer.length} days, and earn a certificate. ${when}`
 }
 
 function howItGoes(run: Run, offer: Offer): string {
   if (run.state === 'finished') return `You spoke on ${count(offer.length)}. Well done!`
   if (run.state === 'over')
     return `You missed more than ${count(offer.misses)}, so this round is over. You spoke on ${count(run.days)}.`
-  if (run.starts_in > 0) return `You're in! It starts in ${count(run.starts_in)}. You can practise with any topic until then.`
+  if (run.starts_in > 0) return `You're in! It starts in ${count(run.starts_in)}.`
   const misses = run.can_miss > 0 ? `You can still miss ${count(run.can_miss)}.` : "You can't miss any more days."
   return `${run.days} of ${count(offer.length)} done. ${
-    run.today ? 'Today counts, so come back tomorrow.' : 'Speak on any topic for the full 45 seconds, and today counts.'
+    run.today ? 'Come back tomorrow.' : 'Speak for the full 45 seconds today.'
   } ${misses}`
 }
 
@@ -86,7 +100,7 @@ function after(day: string, days: number): string {
   return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10)
 }
 
-function Dots({ done, of }: { done: number; of: number }) {
+function Days({ done, of }: { done: number; of: number }) {
   return (
     <ol className="days-done" role="img" aria-label={`${done} of ${count(of)} done`}>
       {Array.from({ length: of }, (_, i) => (
@@ -96,9 +110,8 @@ function Dots({ done, of }: { done: number; of: number }) {
   )
 }
 
-type CertificateProps = { name: string; days: number; first: string; last: string; sample: boolean }
-
-function Certificate({ name, days, first, last, sample }: CertificateProps) {
+/** Without a name, it is a sample. */
+function Certificate({ name, days, last }: { name: string; days: number; last: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -107,7 +120,7 @@ function Certificate({ name, days, first, last, sample }: CertificateProps) {
     sheet.width = WIDTH
     sheet.height = HEIGHT
     let gone = false
-    draw(sheet, { name, days, first, last, sample }).then(
+    draw(sheet, { name, days, last }).then(
       () => {
         if (gone) return
         canvas.current?.getContext('2d')?.drawImage(sheet, 0, 0)
@@ -121,7 +134,7 @@ function Certificate({ name, days, first, last, sample }: CertificateProps) {
     return () => {
       gone = true
     }
-  }, [name, days, first, last, sample])
+  }, [name, days, last])
 
   const download = () =>
     canvas.current?.toBlob((picture) => {
@@ -146,11 +159,13 @@ function Certificate({ name, days, first, last, sample }: CertificateProps) {
         width={WIDTH}
         height={HEIGHT}
         role="img"
-        aria-label={`${sample ? 'Sample certificate' : 'Certificate'} for ${name}, ${count(days)}`}
+        aria-label={name ? `Certificate for ${name}, ${count(days)}` : 'Sample certificate'}
       />
-      {!sample && (
+      {name && (
         <div>
-          <button onClick={download}>Download it</button>
+          <button className="main" onClick={download}>
+            Download it
+          </button>
         </div>
       )}
     </>
