@@ -1,29 +1,76 @@
-"""Temporary: how often does Saaras write better English than was said, and what notices it? Only computer voices are used.
+"""Temporary: does listening a second time notice mistakes that Saaras tidied away, without inventing any?
 
-Run: python -m server.hidden OUTPUT.json [how many sentences of each kind]
+Run: python -m server.hidden OUTPUT.json FIRST_RUN.json [how many pairs]
 """
 
 import asyncio
-import base64
 import json
-import os
+import random
 import sys
 import time
+from array import array
 from dataclasses import replace
-
-import httpx
-from sarvamai import RealtimeAudioInput, RealtimeEnd, RealtimeError, RealtimeTranscriptFinal, RealtimeTranscriptPartial
+from difflib import SequenceMatcher
+from itertools import combinations
 
 from .azure import to_wav
 from .config import Settings
 from .fixes import plain
 from .main import load_client
-from .samples import MISTAKES, NO_MISTAKES
 from .sound import to_16k
 from .voice import speak
 
-VOICES = ("rohan_en_recovery", "neha_en_customer")
-AT_ONCE = 4
+# Each pair sounds nearly the same. The right one shows whether a second listener invents mistakes.
+PAIRS = [
+    ("I am very interesting in this job", "I am very interested in this job"),
+    ("we eated pizza after the match", "we ate pizza after the match"),
+    ("I didn't slept well last night", "I didn't sleep well last night"),
+    ("there was many people at the station", "there were many people at the station"),
+    ("the teachers was very kind to us", "the teachers were very kind to us"),
+    ("they help each others a lot", "they help each other a lot"),
+    ("I goed home early", "I went home early"),
+    ("now I am search a new job", "now I am searching for a new job"),
+    ("the bus is not came yet", "the bus has not come yet"),
+    ("he go to office by bus every day", "he goes to the office by bus every day"),
+    ("she don't like tea", "she doesn't like tea"),
+    ("my father work in a bank", "my father works in a bank"),
+    ("yesterday I cook dinner for my family", "yesterday I cooked dinner for my family"),
+    ("last year I join a new college", "last year I joined a new college"),
+    ("I have went there two times", "I have been there twice"),
+    ("I buyed a new phone last month", "I bought a new phone last month"),
+    ("he teached me how to drive", "he taught me how to drive"),
+    ("I am agree with you", "I agree with you"),
+    ("I bought two book and one pen", "I bought two books and one pen"),
+    ("I have three brother", "I have three brothers"),
+    ("my friends is waiting outside", "my friends are waiting outside"),
+    ("I am boring in the class", "I am bored in the class"),
+    ("I was so exciting to see her", "I was so excited to see her"),
+    ("he runned very fast", "he ran very fast"),
+    ("I am working here since two years", "I have been working here for two years"),
+    ("she give me some advices", "she gave me some advice"),
+    ("I want to learn driving a car", "I want to learn to drive a car"),
+    ("the childrens are playing in the park", "the children are playing in the park"),
+    ("I like to watching cricket", "I like watching cricket"),
+    ("he is more better than me", "he is better than me"),
+    ("I can speaks three languages", "I can speak three languages"),
+    ("we must to finish it today", "we must finish it today"),
+    ("I am living with my parent", "I live with my parents"),
+    ("it depend on the weather", "it depends on the weather"),
+    ("I forgetted my wallet at home", "I forgot my wallet at home"),
+    ("he said me that he is busy", "he told me that he is busy"),
+    ("one of my friend is a doctor", "one of my friends is a doctor"),
+    ("I used to played football in school", "I used to play football in school"),
+    ("the work was very tired", "the work was very tiring"),
+    ("I finish my homework and then I sleeped", "I finished my homework and then I slept"),
+]
+VOICES = (("dev_en_conversational", 0.0), ("ishita_en_social", 0.04))  # The second one has a noisy microphone.
+WAYS = {
+    "v4_hi_translit": ("saaras:v4", "translit", "hi-IN"),
+    "v3_hi_translit": ("saaras:v3", "translit", "hi-IN"),
+    "v4_en_translit": ("saaras:v4", "translit", "en-IN"),
+    "v4_hi_codemix": ("saaras:v4", "codemix", "hi-IN"),
+    "v3_en_translit": ("saaras:v3", "translit", "en-IN"),
+}
 
 
 async def patiently(work):
@@ -36,77 +83,36 @@ async def patiently(work):
             await asyncio.sleep(wait)
 
 
-async def live(client, model, sound):
-    """Final text, last partial text, and the seconds from the last sound to the final text."""
-    finals, partials = [], {}
-    async with client.speech_to_text_realtime_streaming.connect(
-        language_code="en-IN", model=model, mode="verbatim", stream_type="fast", encoding="linear16",
-        sample_rate="16000", silence_duration_ms="700",
-    ) as ears:
+def with_noise(sound: bytes, part: float) -> bytes:
+    if not part:
+        return sound
+    samples, chance = array("h", sound), random.Random(1)
+    loudest = max(map(abs, samples))
+    return array("h", (max(-32768, min(32767, int(s + chance.gauss(0, part * loudest)))) for s in samples)).tobytes()
 
-        async def send():
-            padded = sound + bytes(64_000)
-            for start in range(0, len(padded), 3200):
-                await ears.send_realtime_audio_input(
-                    RealtimeAudioInput(audio=base64.b64encode(padded[start : start + 3200]).decode())
-                )
-                await asyncio.sleep(0.09)
-            await ears.send_realtime_end(RealtimeEnd())
 
-        sender = asyncio.create_task(send())
-        async for event in ears:
-            if isinstance(event, RealtimeTranscriptPartial):
-                partials[event.utterance_idx] = event.text
-            elif isinstance(event, RealtimeTranscriptFinal):
-                finals.append(event.text)
-            elif isinstance(event, RealtimeError):
-                raise RuntimeError(f"{event.code}: {event.message}")
-            elif event.event == "session.end":
-                break
-        sender.cancel()
-    return " ".join(finals), " ".join(partials[i] for i in sorted(partials))
+def edits(heard: str, again: str) -> list[tuple]:
+    before, after = plain(heard).split(), plain(again).split()
+    steps = SequenceMatcher(None, before, after, autojunk=False).get_opcodes()
+    return [(i, j, " ".join(after[k:m])) for kind, i, j, k, m in steps if kind != "equal"]
+
+
+def nearness(text: str, said: str) -> float:
+    return SequenceMatcher(None, text.split(), plain(said).split(), autojunk=False).ratio()
+
+
+def put_in(heard: str, edit: tuple) -> str:
+    words = plain(heard).split()
+    return " ".join([*words[: edit[0]], *edit[2].split(), *words[edit[1] :]])
 
 
 async def main():
     client, settings = load_client(), Settings()
-    key, region = os.getenv("AZURE_SPEECH_KEY", "").strip(), os.getenv("AZURE_SPEECH_REGION", "").strip()
-    most = int(sys.argv[2]) if len(sys.argv) > 2 else 999
-    cases = [(True, a) for _, a in MISTAKES[:most]] + [(False, a) for _, a in NO_MISTAKES[:most]]
-    took, done, room = {}, [], asyncio.Semaphore(AT_ONCE)
+    pairs = PAIRS[: int(sys.argv[3])] if len(sys.argv) > 3 else PAIRS
+    cases = [(kind == 0, said) for pair in pairs for kind, said in enumerate(pair)]
+    took, done, room = {}, [], asyncio.Semaphore(4)
 
-    async def whole(name, sound, model, mode, language="en-IN"):
-        async def ask():
-            start = time.monotonic()
-            answer = await client.speech_to_text.transcribe(
-                file=("a.wav", to_wav(sound, 16_000), "audio/wav"), model=model, mode=mode, language_code=language
-            )
-            took.setdefault(name, []).append(time.monotonic() - start)
-            return answer.transcript
-
-        return await patiently(ask)
-
-    async def azure(sound):
-        async def ask():
-            start = time.monotonic()
-            async with httpx.AsyncClient(timeout=20) as web:
-                response = await web.post(
-                    f"https://{region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1",
-                    params={"language": "en-IN", "format": "detailed"},
-                    headers={
-                        "Ocp-Apim-Subscription-Key": key,
-                        "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000",
-                        "Accept": "application/json",
-                    },
-                    content=to_wav(sound, 16_000),
-                )
-                response.raise_for_status()
-            took.setdefault("azure", []).append(time.monotonic() - start)
-            best = (response.json().get("NBest") or [{}])[0]
-            return best.get("Lexical", "")
-
-        return await patiently(ask)
-
-    async def one(wrong, said, voice):
+    async def one(wrong, said, voice, noise):
         async with room:
 
             async def words():
@@ -118,41 +124,54 @@ async def main():
 
             audio = await patiently(make)
             if isinstance(audio, str):
-                done.append({"wrong": wrong, "said": said, "voice": voice, "failed": audio})
+                print("FAILED", said, audio)
                 return
-            sound = to_16k(audio)
-            now, old, v4, v3, v4_plain, v4_hindi = await asyncio.gather(
-                patiently(lambda: live(client, "saaras:v4", sound)),
-                patiently(lambda: live(client, "saaras:v3-realtime", sound)),
-                whole("v4", sound, "saaras:v4", "verbatim"),
-                whole("v3", sound, "saaras:v3", "verbatim"),
-                whole("v4_plain", sound, "saaras:v4", "transcribe"),
-                whole("v4_hindi", sound, "saaras:v4", "translit", "hi-IN"),
-            )
-            row = {"wrong": wrong, "said": said, "voice": voice, "v4": v4, "v3": v3, "v4_plain": v4_plain, "v4_hindi": v4_hindi}
-            row["live"], row["partial"] = now if isinstance(now, tuple) else (now, now)
-            row["old"], row["old_partial"] = old if isinstance(old, tuple) else (old, old)
-            if key and region:
-                row["azure"] = await azure(sound)
-            done.append(row)
-            print(f"{len(done)} of {len(cases) * len(VOICES)}", file=sys.stderr, flush=True)
+            wav = to_wav(with_noise(to_16k(audio), noise), 16_000)
 
-    await asyncio.gather(*(one(wrong, said, voice) for voice in VOICES for wrong, said in cases))
+            async def hear(name, model, mode, language):
+                async def ask():
+                    start = time.monotonic()
+                    answer = await client.speech_to_text.transcribe(
+                        file=("a.wav", wav, "audio/wav"), model=model, mode=mode, language_code=language
+                    )
+                    took.setdefault(name, []).append(time.monotonic() - start)
+                    return answer.transcript
+
+                return name, await patiently(ask)
+
+            # The first run showed that this writes the same as the live one.
+            heard = await asyncio.gather(
+                hear("live", "saaras:v4", "verbatim", "en-IN"), *(hear(name, *way) for name, way in WAYS.items())
+            )
+            done.append({"wrong": wrong, "said": said, "voice": voice, **dict(heard)})
+            print(len(done), file=sys.stderr, flush=True)
+
+    await asyncio.gather(*(one(wrong, said, *voice) for voice in VOICES for wrong, said in cases))
     with open(sys.argv[1], "w") as file:
         json.dump(done, file)
-    ways = [w for w in ("live", "partial", "old", "old_partial", "v4", "v3", "v4_plain", "v4_hindi", "azure") if any(w in d for d in done)]
-    print("SECONDS (middle)", {name: round(sorted(times)[len(times) // 2], 2) for name, times in took.items()})
+
+    print("SECONDS (middle, slowest)", {n: (round(sorted(t)[len(t) // 2], 2), round(max(t), 2)) for n, t in took.items()})
     for wrong in (True, False):
-        rows = [d for d in done if d["wrong"] is wrong and "live" in d]
+        rows = [d for d in done if d["wrong"] is wrong]
         print("WRONG ENGLISH" if wrong else "RIGHT ENGLISH", len(rows), "clips. Written exactly as said:")
-        print({way: sum(plain(d[way]) == plain(d["said"]) for d in rows if way in d) for way in ways})
-    print("Every clip that the live text did not write exactly, or where the partial or Azure did not:")
+        print({way: sum(plain(d[way]) == plain(d["said"]) for d in rows) for way in ("live", *WAYS)})
+        for size in (1, 2, 3):
+            for group in combinations(WAYS, size):
+                nearer = further = 0
+                for d in rows:
+                    for edit in set.intersection(*(set(edits(d["live"], d[way])) for way in group)):
+                        better = nearness(put_in(d["live"], edit), d["said"]) - nearness(plain(d["live"]), d["said"])
+                        nearer, further = nearer + (better > 0), further + (better <= 0)
+                print(f"  {' + '.join(group)}: {nearer} changes nearer to what was said, {further} not")
+    print("Every clip where one of them differs from what was said:")
     for d in done:
-        if "failed" in d:
-            print("FAILED", d)
-        elif any(plain(d[w]) != plain(d["said"]) for w in ("live", "partial", "azure") if w in d):
-            print(f"\n{'W' if d['wrong'] else 'R'} {d['voice'][:5]} said: {d['said']}")
-            print("\n".join(f"  {way}: {d[way]}" for way in ways if way in d and plain(d[way]) != plain(d["said"])))
+        if any(plain(d[w]) != plain(d["said"]) for w in ("live", *WAYS)):
+            print(f"{'W' if d['wrong'] else 'R'} {d['voice'][:3]} said: {d['said']}")
+            print("\n".join(f"  {way}: {d[way]}" for way in ("live", *WAYS) if plain(d[way]) != plain(d["said"])))
+    print("From the first run, every clip where v4_hindi differs from live:")
+    for d in json.load(open(sys.argv[2])):
+        if "live" in d and plain(d["live"]) != plain(d["v4_hindi"]):
+            print(f"{'W' if d['wrong'] else 'R'} said: {d['said']}\n  live: {d['live']}\n  v4_hindi: {d['v4_hindi']}")
 
 
 asyncio.run(main())
