@@ -290,7 +290,7 @@ async def main(only: str) -> None:
         results = []
         for answer, bad, why in NOT_TO_REPEAT:
             theirs, whole = await coach.chances_of_sentence(answer, bad)
-            kept_out = theirs < settings.sure_it_means_the_same or whole < settings.sure_of_sentence
+            kept_out = theirs < settings.sure_it_is_theirs or whole < settings.sure_of_sentence
             results.append((kept_out, bad, f"{why}. What they said: {theirs:.2f}, good: {whole:.2f}"))
         for asked, answer in [*RUN_ON, *MISTAKES[::3]]:  # One at a time, to stay under Sarvam's limit.
             began = time.monotonic()
@@ -568,7 +568,7 @@ async def main(only: str) -> None:
         results = [(bool(b), answer, b or "left out") for (_, answer, _), b in zip(WHOLE_ANSWERS, better)]
         texts = [(asked, answer, b, True) for (asked, answer, _), b in zip(WHOLE_ANSWERS, better) if b]
         texts += [(*sample, False) for sample in WHOLE_ANSWERS]
-        chances = await asyncio.gather(*(coach.chances_good(*text) for *text, _ in texts))
+        chances = await asyncio.gather(*(coach.chance_of_same_facts(*text) for *text, _ in texts))
         for (_, _, text, same), chance in zip(texts, chances):
             results.append(((chance >= wanted) == same, text, f"{chance:.2f}, should be {'the same facts' if same else 'changed facts'}"))
         return score(results)

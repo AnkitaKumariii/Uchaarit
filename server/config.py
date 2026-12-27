@@ -66,8 +66,11 @@ class Settings:
     # without it. In our few tests, good versions scored 0.94 or more, and a subtly wrong one 0.87.
     sure_of_same_facts: float = 0.9
 
-    # Before a sentence is shown or said for them to repeat: at least this chance that it is whole, correct and natural.
-    sure_of_sentence: float = 0.8
+    # Before a sentence is shown or said for them to repeat: at least this chance that it is whole, correct and natural,
+    # and that it is what they said. In our tests, 26 of 26 good sentences scored 0.75 or more, and 23 of 24 bad ones 0.70 or
+    # less. Sentences that changed the facts scored 0.24 or less for the second.
+    sure_of_sentence: float = 0.75
+    sure_it_is_theirs: float = 0.6
 
     # For advanced learners: at least this chance that another way to say a correct sentence is clearly more natural, and
     # that it means the same. In our 14 tests, these limits showed 5 of 8 good ones, and none that changed the meaning or was

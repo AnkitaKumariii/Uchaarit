@@ -289,14 +289,13 @@ _IS_THEIRS = (
 )
 
 
-def _whole(name: str) -> tuple[str, str, str]:
-    """For Prism. Every sentence that they will repeat must pass, because each word of it can be right and the whole still wrong."""
-    return (
-        f"A learner of English will repeat {name} aloud as an example of good English. Is it good enough for that?",
-        f"{name} is complete and correct, makes sense to someone who hears nothing else, and a fluent speaker would say it that way",
-        f"{name} has a mistake, stops halfway, has words left hanging, runs sentences together, or its meaning is odd or unclear",
-    )
-
+# Every sentence that they will repeat must pass this, because each word can be right and the whole still wrong. Prism must
+# see the sentence alone: beside the learner's broken words, it called good sentences bad.
+_WHOLE = (
+    "A learner of English will repeat sentence aloud as an example of good English. Is it good enough for that?",
+    "sentence is complete and correct, makes sense to someone who hears nothing else, and a fluent speaker would say it that way",
+    "sentence has a mistake, stops halfway, has words left hanging, runs sentences together, or its meaning is odd or unclear",
+)
 
 _FULLER_PROMPT = """
 You help someone who is learning to speak English. They gave a very short spoken answer. Show
@@ -543,13 +542,13 @@ class Coach:
             if plain(text) == plain(answer):
                 return None
             state = {"question": question, "answer": without_fillers(answer), "guess": text}
-            chances = await self._judge(state, meant=_COULD_MEAN, whole=_whole("guess"))
+            chances, whole = await asyncio.gather(self._judge(state, meant=_COULD_MEAN), self.chance_whole(text))
             chance = chances["meant"]
         except Exception as error:
             log.warning("Could not guess what they meant (%s).", type(error).__name__)
             return None
-        note("FIX", f'perhaps they meant: "{text}", chance: {chance:.2f}, chance it is a good sentence: {chances["whole"]:.2f}')
-        sure = chance >= self._settings.sure_of_guess and chances["whole"] >= self._settings.sure_of_sentence
+        note("FIX", f'perhaps they meant: "{text}", chance: {chance:.2f}, chance it is a good sentence: {whole:.2f}')
+        sure = chance >= self._settings.sure_of_guess and whole >= self._settings.sure_of_sentence
         return Fix(None, text, chance=chance, guess=True) if sure else None
 
     async def line(self, instructions: str, so_far: str, name: str) -> str:
@@ -788,15 +787,16 @@ class Coach:
         better = standard(better)
         if tidy(better).lower() == tidy(answer).lower():
             return ""
-        same, whole = await self.chances_good(question, answer, better)
+        same, whole = await asyncio.gather(self.chance_of_same_facts(question, answer, better), self.chance_whole(better))
         note("REPORT", f'stronger answer: "{better}", chance it is only what they said: {same:.2f}, chance it is good: {whole:.2f}')
         return better if same >= self._settings.sure_of_same_facts and whole >= self._settings.sure_of_sentence else ""
 
-    async def chances_good(self, question: str, answer: str, better: str) -> tuple[float, float]:
-        """That it is only what they said, and that it is good English from start to end."""
-        state = {"question": question, "answer": answer, "better": better}
-        chances = await self._judge(state, same=SAME_FACTS, whole=_whole("better"))
-        return chances["same"], chances["whole"]
+    async def chance_of_same_facts(self, question: str, answer: str, better: str) -> float:
+        return (await self._judge({"question": question, "answer": answer, "better": better}, same=SAME_FACTS))["same"]
+
+    async def chance_whole(self, sentence: str) -> float:
+        """That it is good English from start to end."""
+        return (await self._judge({"sentence": sentence}, whole=_WHOLE))["whole"]
 
     async def check_talk(self, topic: str, points: list[str], talk: str) -> tuple[list[str], list[int]]:
         """Which parts of a good short talk it has, and which of the points it covers."""
@@ -889,12 +889,12 @@ class Coach:
             log.warning("Could not check a sentence (%s).", type(error).__name__)
             return 0.0
         note("FIX", f'sentence: "{sentence}", chance it is what they said: {theirs:.2f}, chance it is good: {whole:.2f}')
-        return whole if theirs >= self._settings.sure_it_means_the_same else 0.0
+        return whole if theirs >= self._settings.sure_it_is_theirs else 0.0
 
     async def chances_of_sentence(self, answer: str, sentence: str) -> tuple[float, float]:
         state = {"answer": without_fillers(answer), "sentence": sentence}
-        chances = await self._judge(state, theirs=_IS_THEIRS, whole=_whole("sentence"))
-        return chances["theirs"], chances["whole"]
+        chances, whole = await asyncio.gather(self._judge(state, theirs=_IS_THEIRS), self.chance_whole(sentence))
+        return chances["theirs"], whole
 
     async def _sure_fixes(self, answer: str, corrected: str, sentences: str, known: list[Change]) -> list[Fix]:
         """Compare the two in code, and keep the changes that are surely right. The surest is first."""
@@ -931,10 +931,11 @@ class Coach:
             "fuller says what the learner clearly meant, using only the question and the answer",
             "fuller adds something they did not say, or the answer was unclear, a greeting or a question",
         )
-        chances = await self._judge({"question": question, "answer": answer, "fuller": text}, fair=fair, whole=_whole("fuller"))
+        state = {"question": question, "answer": answer, "fuller": text}
+        chances, whole = await asyncio.gather(self._judge(state, fair=fair), self.chance_whole(text))
         chance = chances["fair"]
-        note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}, chance it is a good sentence: {chances["whole"]:.2f}')
-        sure = chance >= self._settings.sure_of_fuller and chances["whole"] >= self._settings.sure_of_sentence
+        note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}, chance it is a good sentence: {whole:.2f}')
+        sure = chance >= self._settings.sure_of_fuller and whole >= self._settings.sure_of_sentence
         return Fix(None, text, chance=chance) if sure else None
 
     async def _more_natural(self, question: str, answer: str) -> Fix | None:
@@ -955,8 +956,8 @@ class Coach:
 
     async def chances_natural(self, question: str, answer: str, better: str) -> tuple[float, float, float]:
         state = {"question": question, "answer": without_fillers(answer), "better": better}
-        chances = await self._judge(state, natural=_MORE_NATURAL, same=SAME_FACTS, whole=_whole("better"))
-        return chances["natural"], chances["same"], chances["whole"]
+        chances, whole = await asyncio.gather(self._judge(state, natural=_MORE_NATURAL, same=SAME_FACTS), self.chance_whole(better))
+        return chances["natural"], chances["same"], whole
 
     async def _correct(self, question: str, answer: str, prompt: str = _CORRECT_PROMPT) -> str:
         corrected = await self._think(prompt, _asked(question, answer), max_tokens=600)
