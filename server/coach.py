@@ -528,6 +528,10 @@ class Coach:
         text = re.sub(rf"^{name}:\s*", "", text.split("\n")[0].replace("*", "")).strip(' "')
         return text if text.endswith((".", "?", "!")) and len(text.split()) <= LONGEST_LINE else ""
 
+    async def read_through(self, instructions: str, said: str) -> str:
+        """Notes on a whole conversation, for the report."""
+        return await self._think(instructions, said, max_tokens=500, quoted=True)
+
     async def chances(self, state: dict, questions: dict[str, tuple[str, str, str]]) -> dict[str, float]:
         """How sure Prism is of each part of a situation. See scene.py."""
         found = await self._judge(state, **questions)

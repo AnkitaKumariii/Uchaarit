@@ -1,4 +1,5 @@
 import { isSentence } from './sentences.ts'
+import type { Section } from './shown'
 import { SITUATIONS } from './situations.ts'
 import type { Part } from './topics'
 import type { Mode } from './useConversation'
@@ -55,6 +56,7 @@ export type Report = {
     best_sentence: string
   } | null
   situation?: { about: string; parts: { name: string; there: boolean }[] } | null // Practised with other people.
+  sections?: Section[] // An interview about a resume.
 }
 
 export const TOPICS: Record<Topic, string> = {

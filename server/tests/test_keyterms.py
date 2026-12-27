@@ -34,6 +34,7 @@ def test_names_and_job_words_come_once_and_within_sarvams_limits():
     assert keyterms() is None
     assert keyterms("x" * (LONGEST + 1)) is None
     assert len(json.loads(keyterms(others=[f"A{n}" for n in range(MOST + 5)]))) == MOST
+    assert json.loads(keyterms(others=["Infosys, Pune", "Pune", "TCS; Mumbai,"])) == ["Infosys", "Pune", "TCS", "Mumbai"]
     assert set(TERMS) <= set(ROLES)
 
 
@@ -59,6 +60,14 @@ async def test_a_chat_goes_on_without_the_words_if_sarvam_refuses_them(how):
         assert ["keyterms" in options for options in sarvam.listened] == [True, False]
         said = [m["text"] for m in browser.log[:ready] if m["type"] == "coach"]
         assert said and all(b.startswith(a) for a, b in zip(said, said[1:])), said  # The coach did not begin again.
+
+
+async def test_an_employer_with_a_comma_is_not_refused():
+    found = {"work": [{"name": "Intern", "place": "Infosys, Pune", "details": ""}]}
+    async with conversation(["Hello."], mode="interview", role="software", resume=json.dumps(found)) as (browser, sarvam):
+        await browser.speak()
+        await browser.until(type="answer")
+        assert len(sarvam.listened) == 1 and {"Infosys", "Pune"} <= set(json.loads(sarvam.listened[0]["keyterms"]))
 
 
 async def test_an_everyday_chat_listens_only_for_the_name():

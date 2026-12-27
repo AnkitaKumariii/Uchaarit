@@ -1850,6 +1850,7 @@ header .end {
 .highlights p:has(.badge),
 .kind {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
 }

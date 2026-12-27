@@ -12,6 +12,7 @@ import re
 import sys
 import time
 from dataclasses import replace
+from functools import partial
 
 from sarvamai import RealtimeAudioInput, RealtimeConfigUpdate, RealtimeEnd, RealtimeError, RealtimeTranscriptFinal
 
@@ -21,6 +22,7 @@ from .azure import assess
 from .bring_back import Phrase
 from .coach import Coach
 from .config import SPEEDS, Settings
+from .deep_interview import DeepInterview, topics
 from .fixes import Fix
 from .delivery import Word, measure
 from .chat_report import Mistake
@@ -33,10 +35,11 @@ from .main import load_client
 from .opening_list import EVERYDAY
 from .openings import Deck, new_subjects
 from .own_language import LANGUAGES, Language, translate, translate_coach
-from .questions import write_from_resume, write_questions
+from .questions import write_first_questions, write_questions
 from .report import Report
-from .resume import extract
+from .resume import Resume, extract
 from .samples import (
+    A_CANDIDATE,
     A_CHAT,
     A_RESUME,
     A_SALES_INTERVIEW,
@@ -51,6 +54,7 @@ from .samples import (
     CLEAR,
     COACH_SAYS,
     FALSE_REASONS,
+    FOUND_IN_RESUME,
     IN_A_DISCUSSION,
     IN_A_STANDUP,
     INTERVIEW_ANSWERS,
@@ -443,13 +447,41 @@ async def main(only: str) -> None:
         lines += ["what Gemini gets:", *found.notes]
         for name, key in (("Sarvam", ""), ("Gemini, or Sarvam if a warning says so", os.getenv("GEMINI_API_KEY", "").strip())):
             if key or name == "Sarvam":
-                asked = await write_from_resume(role.job, role.field, role.subjects, found, client, settings, key)
-                lines += [f"Questions from {name}:", *(f"      {q}" for q in asked)]
+                asked = await write_first_questions(topics(found), role.job, role.subjects, client, settings, key)
+                lines += [f"First questions from {name}:", *(f"      {q}" for q in asked)]
         await transcribe(client, settings, bytes(24_000), terms=keyterms("Asha", "software", found.names))
         lines.append("Saaras takes the names to listen for")
         text = "\n      ".join(lines)
         if not found.projects or not found.work or re.search(r"pizza|98765|@", text, re.IGNORECASE):
             raise RuntimeError(text)
+        return text
+
+    async def deep() -> str:
+        """In writing, with 105B as the candidate. Read it: do the follow-ups dig into what was said, and is the report fair?"""
+        role = ROLES["software"]
+        write = partial(write_first_questions, job=role.job, subjects=role.subjects, client=client, settings=settings)
+        interview = DeepInterview(role, Resume.model_validate(FOUND_IN_RESUME), write, settings.resume_seconds)
+        await interview.prepare(settings.resume_seconds)
+        interviewer = Coach(client, settings, "interview", interview.opening)
+        interviewer.remember("assistant", interview.opening)
+        lines, slowest = [f"Interviewer: {interview.opening}"], 0.0
+        for number in range(20):
+            way = "general and a little vague, without an example" if number % 3 == 1 else "exact, with one real detail"
+            answer = await interviewer.read_through(A_CANDIDATE.format(way=way), interviewer.last_question)
+            history, started = [*interviewer.history, {"role": "user", "content": answer}], time.monotonic()
+            said = "".join([piece async for piece in interview.reply(interviewer, history)])
+            slowest = max(slowest, time.monotonic() - started)
+            interviewer.remember("user", answer)
+            interviewer.remember("assistant", said)
+            lines += [f"Candidate: {answer}", f"Interviewer: {said}"]
+            if said.endswith(GOODBYE):
+                break
+        lines.append(f"slowest reply {slowest:.1f}s")
+        for section in await interview.findings(interviewer, interviewer.history):
+            lines += [section.title, *(f"      {f.name}, {f.level}: {f.quote or '-'} / {f.add or '-'}" for f in section.findings)]
+        text = "\n      ".join(lines)
+        if GOODBYE not in text:
+            raise RuntimeError(f"it did not come to an end\n      {text}")
         return text
 
     async def whole_interview() -> str:
@@ -649,6 +681,7 @@ async def main(only: str) -> None:
         "Pronunciation: which sound was swapped? (Bulbul, Azure)": pronouncing,
         "Interview questions (Gemini or 105B)": interviewing,
         "A resume, and questions about it (Document AI, 105B, Gemini)": resume,
+        "A deep interview about a resume, from start to end (105B)": deep,
         "A short interview, from start to end": whole_interview,
         "Situations: what the learner covered (Prism)": scene_parts,
         "Situations: standup, discussion and project, from start to end": situations,
