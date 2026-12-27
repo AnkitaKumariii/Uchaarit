@@ -79,6 +79,49 @@ test('trying it early does not use up its turn', () => {
   assert.equal(due()?.recalled, 0)
 })
 
+const mistake = (name: string) => ({ said: `he go ${name}`, better: `he goes ${name}`, aloud: `he goes ${name}` })
+
+test('new mistakes every day do not push out the one they are learning', () => {
+  remember(mistake('home'), 'everyday')
+  for (let day = 1; day <= 12; day++) {
+    daysLater(1)
+    const phrase = due()
+    answered(phrase)
+    if (phrase?.better === 'he goes home') recalled(phrase)
+    if (day > 1) remember(mistake(`there ${day}`), 'everyday')
+  }
+  assert.ok(!progress().phrases.some((p) => p.better === 'he goes home'))
+})
+
+test('one they keep getting wrong lets others have a turn', () => {
+  remember(mistake('home'), 'everyday')
+  daysLater(1)
+  recalled(due()!)
+  remember(mistake('there'), 'everyday')
+  daysLater(3)
+  assert.equal(due()?.better, 'he goes home')
+  answered(due()) // And they get it wrong.
+  daysLater(1)
+  assert.equal(due()?.better, 'he goes there')
+})
+
+test('of the phrases never right yet, the newest comes back first', () => {
+  remember(mistake('home'), 'everyday')
+  remember(mistake('there'), 'everyday')
+  daysLater(1)
+  assert.equal(due()?.better, 'he goes there')
+})
+
+test('a full list keeps what they are learning, and drops the oldest of the others', () => {
+  remember(mistake('home'), 'everyday')
+  daysLater(1)
+  recalled(due()!)
+  for (let n = 1; n <= 20; n++) remember(mistake(`there ${n}`), 'everyday')
+  const kept = progress().phrases.map((p) => p.better)
+  assert.equal(kept.length, 20)
+  assert.ok(kept.includes('he goes home') && !kept.includes('he goes there 1') && kept.includes('he goes there 20'))
+})
+
 test('making the same mistake again starts it over', () => {
   remember(fix, 'everyday')
   daysLater(1)
