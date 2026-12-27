@@ -96,10 +96,12 @@ def create_app(
                 interview = None
                 if role:
                     also = LEVELS[level].questions
+                    # Google allows Gemini only for adults. People with an account said so when they signed in.
+                    key = gemini_key if account or "adult" in browser.query_params else ""
                     if theirs:
-                        write = partial(write_from_resume, role.job, role.field, role.subjects, theirs, client, timed, gemini_key, also=also)
+                        write = partial(write_from_resume, role.job, role.field, role.subjects, theirs, client, timed, key, also=also)
                     else:
-                        write = partial(write_questions, role.job, role.field, role.subjects, client, timed, gemini_key, also=also)
+                        write = partial(write_questions, role.job, role.field, role.subjects, client, timed, key, also=also)
                     interview = Interview(role, write, timed.last_question_at, " ".join(theirs.lines) if theirs else "")
                 await Session(
                     browser,

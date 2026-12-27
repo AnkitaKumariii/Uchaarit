@@ -1,3 +1,4 @@
+import { isAdult } from './age'
 import { nextCard } from './deck'
 import type { ChallengeTake } from './reports'
 import { ROLES } from './roles'
@@ -70,7 +71,7 @@ export async function findTopic(choice: Choice, besides = ''): Promise<Topic> {
   const answer = await fetch('/topics', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...choice, besides, deck: listed ? nextCard(`-${choice.area}-${choice.level}`) : '' }),
+    body: JSON.stringify({ ...choice, besides, adult: isAdult(), deck: listed ? nextCard(`-${choice.area}-${choice.level}`) : '' }),
   }).catch(() => null)
   if (answer?.ok) return answer.json()
   const detail = answer?.status === 422 ? (await answer.json()).detail : null

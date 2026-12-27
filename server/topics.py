@@ -214,6 +214,7 @@ class Wanted(BaseModel):
     level: str = Field(pattern=f"^({EASY}|{MEDIUM}|{HARD})$")
     besides: str = Field(default="", max_length=200)
     deck: str = Field(default="", max_length=20)  # See openings.py.
+    adult: bool = False  # They said so. Google allows Gemini only for adults.
 
 
 def routes(client: AsyncSarvamAI, settings: Settings, gemini_key: str = "", today=today_in_india) -> APIRouter:
@@ -243,7 +244,7 @@ def routes(client: AsyncSarvamAI, settings: Settings, gemini_key: str = "", toda
         written.clear()
         written[day] = so_far + 1
         try:
-            return await write(area, wanted.level, wanted.besides, client, settings, gemini_key)
+            return await write(area, wanted.level, wanted.besides, client, settings, gemini_key if wanted.adult else "")
         except NotAnArea:
             raise HTTPException(422, NOT_AN_AREA)
 
