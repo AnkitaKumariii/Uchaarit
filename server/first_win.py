@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from .delivery import Delivery
 from .fixes import Fix
 from .openings import Deck
+from .second_try import MOVE_ON, Verdict
 
 HELLO = "Hi, I'm your English coach. Take your time, I'll wait."
 LISTEN = "Now listen to yourself, before and after."
@@ -86,20 +87,21 @@ def ask_for_second_take(fix: Fix | None, delivery: Delivery | None, reason: str 
 
 def before_listening(reaction: str, first: Delivery | None, second: Delivery | None) -> str:
     """What the coach says before they hear both tries. With no word times there is no recording to play."""
-    return f"{reaction or 'Thank you.'} {LISTEN if first and second else ''}".strip()
+    return f"{reaction} {LISTEN if first and second else ''}".strip()
 
 
-def after_listening(fix: Fix | None, fixed: bool | None, first: Delivery | None, second: Delivery | None) -> str:
-    """What changed, then what happens next. Only what is true, so fewer pauses are counted."""
+def after_listening(verdict: Verdict, before: Fix | None, first: Delivery | None, second: Delivery | None) -> str:
+    """What changed, then what happens next. Fewer pauses only count when the words were right."""
+    if verdict.try_again:
+        return f"{MOVE_ON} {CARRY_ON}"
     said = []
-    if fix and fixed:
+    if verdict.right and before:
+        now = "you said it right, in your own words" if verdict.own_words else f"you said: {before.better}"
         said.append(
-            f"The first time, you said: {fix.said}. The second time, you said: {fix.better}."
-            if fix.said
-            else "Your second answer was a fuller one."
+            f"The first time, you said: {before.said}. The second time, {now}."
+            if before.said
+            else "Your second answer was a better way to say it."
         )
-    elif fix and fixed is False:
-        said.append(f"The part to practise is: {fix.better}.")
-    if first and second and second.long_pauses < first.long_pauses:
+    if verdict.right and first and second and second.long_pauses < first.long_pauses:
         said.append(f"Your long pauses went from {first.long_pauses} to {second.long_pauses or 'none'}.")
     return " ".join([*said, CARRY_ON])

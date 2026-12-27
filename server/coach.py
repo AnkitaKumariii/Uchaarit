@@ -230,6 +230,11 @@ Reply with the corrected answer alone.
 """.strip()
 
 # For Prism: the question, when it is yes, and when it is no.
+_SAYS_THE_SAME = (
+    "Is answer an attempt to say target, in any words and with any mistakes?",
+    "answer is an attempt at it: right, broken, reworded or slightly misheard, with the same main point",
+    "answer is about something else, says the opposite, or replies to the teacher",
+)
 _HAS_MISTAKE = (
     "A learner of English said this answer aloud, and it was written down word for word. Is there a mistake in its English?",
     "a word is wrong, missing or extra, or a verb form, tense, article, preposition, plural or word order is wrong, "
@@ -840,6 +845,16 @@ class Coach:
         listed = "\n".join(f"{number}. {sentence}" for number, sentence in enumerate(found, 1))
         chosen = re.match(r"\d+", await self._think(BEST_SENTENCE, f"Topic: {topic}\n{listed}", max_tokens=10))
         return found[int(chosen[0]) - 1] if chosen and 1 <= int(chosen[0]) <= len(found) else ""
+
+    async def chances_of_second_try(self, question: str, target: str, answer: str) -> tuple[float, float]:
+        """That it says what the target says, and that there is a mistake in it."""
+        answer = without_fillers(answer)
+        same, mistake = await asyncio.gather(
+            self._judge({"target": target, "answer": answer}, same=_SAYS_THE_SAME),
+            self._judge({"question": question, "answer": answer}, mistake=_HAS_MISTAKE),
+        )
+        note("FIX", f"second try, chance it says the same: {same['same']:.2f}, chance of a mistake: {mistake['mistake']:.2f}")
+        return same["same"], mistake["mistake"]
 
     async def mistake(self, question: str, answer: str) -> Fix | None:
         return next(iter(await self.mistakes(question, answer)), None)
