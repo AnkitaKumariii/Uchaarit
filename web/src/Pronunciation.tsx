@@ -2,7 +2,6 @@ import { type FormEvent, type ReactNode, useState } from 'react'
 import { bare, ownSet, type SoundSet, useSoundSets, wordsOf } from './sounds'
 import { useSounds } from './useSounds'
 import { VoiceGrid } from './VoiceGrid'
-import { Wordmark } from './Wordmark'
 
 type PractiseSoundsProps = { onOpen: () => void; onChat?: () => void } // onChat only if they have a chat left.
 
@@ -32,11 +31,12 @@ type SoundsProps = {
   sets: SoundSet[]
   open: 'choose' | SoundSet
   onOpen: (open: 'choose' | SoundSet) => void
+  onChat?: () => void // Only if they have a chat left.
   onLeave: () => void
 }
 
 /** Choose what to practise, then say its sentences one by one. */
-export function Sounds({ sets, open, onOpen, onLeave }: SoundsProps) {
+export function Sounds({ sets, open, onOpen, onChat, onLeave }: SoundsProps) {
   const [chose, setChose] = useState(false) // Otherwise a report opened the set, and they go back there.
   if (open !== 'choose') return <Practice key={open.id} set={open} onLeave={chose ? () => onOpen('choose') : onLeave} />
 
@@ -77,6 +77,13 @@ export function Sounds({ sets, open, onOpen, onLeave }: SoundsProps) {
           <li>There is no score, and you don't need to change your accent.</li>
           <li>Microsoft Azure checks your recording and does not keep it.</li>
         </ol>
+        {onChat && (
+          <div className="or-chat">
+            <p>Or just chat, and find out which words were unclear.</p>
+            <button onClick={onChat}>Chat with checking on</button>
+            <p className="small">In that chat, your answers also go to Microsoft Azure. You can switch it off in the settings.</p>
+          </div>
+        )}
       </div>
     </Page>
   )
@@ -262,7 +269,7 @@ function Page({ onLeave, children }: { onLeave: () => void; children: ReactNode 
   return (
     <main className="start">
       <header>
-        <Wordmark />
+        <p className="title">Pronunciation</p>
         <button className="end" onClick={onLeave}>
           Back
         </button>

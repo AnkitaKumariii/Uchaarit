@@ -26,9 +26,9 @@ export function Report({ report, earlier, fresh, message, audio, onPractise, chi
   const phrase = fresh ? next() : undefined
 
   return (
-    <main className="start report">
+    <main className="start report" data-fresh={fresh}>
       <header>
-        <Wordmark />
+        {fresh ? <Wordmark /> : <p className="title">Progress</p>}
         <p className="small">
           {challenge ? challenge.area : kindOf(report)}, {dayOf(report)}
         </p>
