@@ -41,7 +41,7 @@ class ResumeSession(Session):
             take = describe_take(answer.text, words)
             await self._send(type="answer", number=answer.number, take=take, reply_seconds=self._seconds_since_speech())
             self._replying_to = (answer, words)
-            self._in_background(self._show_fix(answer, fixing))
+            self._in_background(self._show_fix(answer, fixing, words))
 
         try:
             async with ahead(self._deep.reply(self._coach, history)) as reply:

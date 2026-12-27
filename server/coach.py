@@ -39,6 +39,7 @@ from .fixes import (
 )
 from .interview import LAST_WORDS, REACTION, WAIT, Interview, Move
 from .own_language import EXPLAIN_PROMPT, SIMPLE_PROMPT, Language, says_note, to_explain, to_simplify
+from .second_hearing import only_difference
 
 log = logging.getLogger(__name__)
 
@@ -847,6 +848,17 @@ class Coach:
     async def mistakes(self, question: str, answer: str) -> list[Fix]:
         """The ones that are surely mistakes. The surest is first."""
         return (await self._find_mistakes(question, answer))[0]
+
+    async def tidied_away(self, question: str, heard: str, again: str) -> Change | None:
+        """A mistake that only the second listener wrote. See second_hearing.py."""
+        change = only_difference(heard, again)
+        if not change:
+            return None
+        doubtful, (right,) = await asyncio.gather(
+            self._chance_of_mistake(question, again), self._chances_right(without_fillers(heard), [change], [])
+        )
+        note("FIX", f'heard again: "{change.said}" for "{change.better}", chance it is a mistake: {right:.2f}')
+        return change if doubtful >= self._settings.sure_of_mistake and right >= self._settings.sure_of_fix else None
 
     async def _find_mistakes(self, question: str, answer: str) -> tuple[list[Fix], bool]:
         """Then: is there probably a mistake that we can't put right?"""

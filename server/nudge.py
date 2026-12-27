@@ -4,10 +4,9 @@ The coach says back what they said and asks for a better way. If that does not w
 Only then does it give the answer. The words are fixed, so the coach cannot give the answer away by accident.
 """
 
-import re
 from dataclasses import dataclass
 
-from .fixes import Fix, plain
+from .fixes import Fix, plain, sound_alike
 
 # Ways to say each thing, because learners hear these more often than anything else. {said} is their sentence with the mistake in it.
 ASKS = (
@@ -109,8 +108,4 @@ def worth_asking(fix: Fix | None) -> bool:
     When several words are missing, as in "yesterday market vegetable", they need the sentence and not a question."""
     if not fix or not fix.said or not fix.aloud or len(fix.better.split()) - len(fix.said.split()) >= _TOO_MANY_MISSING:
         return False
-    return _sound(fix.said) != _sound(fix.better)
-
-
-def _sound(words: str) -> str:
-    return re.sub(r"[\W_]", "", words.lower())
+    return not sound_alike(fix.said, fix.better)

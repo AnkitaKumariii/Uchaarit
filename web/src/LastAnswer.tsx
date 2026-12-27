@@ -34,7 +34,7 @@ const NOTHING_SHOWN: Record<Doubt, string> = {
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
 export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, language, onExplain, onAgain, onPlaying, onHeardBoth }: Props) {
-  const { explained, fix, first, second, fixed, recalled, selfFixed, advice } = answer
+  const { explained, fix, first, second, fixed, recalled, selfFixed, advice, perhaps } = answer
   const kind = fix?.said && !fix.guess ? kindOfFix(fix.said, fix.better) : null
   if (fixing || (fix === undefined && !advice && !second && !recalled)) return null
 
@@ -67,7 +67,12 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
             </p>
           </div>
         ) : (
-          fix === null && !recalled && <p>{NOTHING_SHOWN[answer.doubt ?? '']}</p>
+          fix === null && !recalled && !perhaps && <p>{NOTHING_SHOWN[answer.doubt ?? '']}</p>
+        )}
+        {perhaps && (
+          <p>
+            If you said “{perhaps.said}”, the right way is <mark>{perhaps.better}</mark>
+          </p>
         )}
         {explained && <Explained explained={explained} onExplain={onExplain} />}
       </div>

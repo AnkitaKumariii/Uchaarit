@@ -220,6 +220,11 @@ def standard(text: str) -> str:
     return text
 
 
+def sound_alike(words: str, others: str) -> bool:
+    """Such as "its" and "it's"."""
+    return re.sub(r"[\W_]", "", words.lower()) == re.sub(r"[\W_]", "", others.lower())
+
+
 def spelled_out(question: str, answer: str) -> bool:
     """Did they say single letters? Saaras writes some of them as words, such as "and" for N and "why" for Y."""
     about_spelling = "spell" in f"{question} {answer}".lower()

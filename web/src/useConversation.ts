@@ -38,6 +38,9 @@ export type Take = { text: string; delivery: Delivery | null; audio: string | nu
 
 export type Doubt = '' | 'unchecked' | 'unclear' | 'unsure'
 
+/** A mistake they may have made. The first listener wrote good English, and the second one did not. */
+export type Perhaps = { said: string; better: string }
+
 export type Answer = {
   number: number
   replySeconds: number | null
@@ -50,6 +53,7 @@ export type Answer = {
   advice?: string // What was missing from an interview answer.
   fix?: Fix | null // undefined while we wait, null when there is nothing to fix.
   doubt?: Doubt // Without a fix: why we can't say that the answer was right.
+  perhaps?: Perhaps | null
 }
 
 type ServerTake = Omit<Take, 'audio'> & { clip: { start: number; end: number } | null }
@@ -60,7 +64,7 @@ type Message<T> =
   | { type: 'scene'; about: string }
   | { type: 'you' | 'hint' | 'notice'; text: string }
   | { type: 'answer'; number: number; take: T; reply_seconds: number | null }
-  | { type: 'fix'; number: number; fix: Fix | null; doubt: Doubt }
+  | { type: 'fix'; number: number; fix: Fix | null; doubt: Doubt; perhaps: Perhaps | null }
   | { type: 'recalled'; number: number }
   | { type: 'nudge'; number: number } // The coach asks them to fix it. The page must not show the answer yet.
   | { type: 'nudged'; number: number; right: boolean }
@@ -156,7 +160,7 @@ function update(view: View, message: Message<Take>): View {
       }
     }
     case 'fix':
-      return { ...view, answers: change(message.number, { fix: message.fix, doubt: message.doubt }) }
+      return { ...view, answers: change(message.number, { fix: message.fix, doubt: message.doubt, perhaps: message.perhaps }) }
     case 'recalled':
       return { ...view, answers: change(message.number, { recalled: true }) }
     case 'nudge':
