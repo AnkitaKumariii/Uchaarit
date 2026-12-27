@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { signedIn } from './age'
 import type { Offer, Run } from './resolution'
 import { onChange, progress, saved, type SavedProgress, sync, unsaved } from './memory'
 
@@ -47,6 +48,7 @@ export function useAccount() {
 
   const show = useCallback((look: Look) => {
     if (look.registration) sync(look.account && { progress: look.account.progress })
+    signedIn(look.account !== null) // They said that they are 18 or older.
     setLook(look)
     return push()
   }, [])

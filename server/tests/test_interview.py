@@ -2,6 +2,7 @@
 
 import json
 
+import httpx
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -9,6 +10,7 @@ from fastapi.responses import JSONResponse
 from server import questions
 from server.config import Settings
 from server.interview import GOODBYE, LAST_ONE, ROLES, WAIT, Interview
+from server.main import create_app
 from server.questions import ENOUGH, usable, write_questions
 from server.session import INTERVIEW_OVER
 from server.tests.fake_sarvam import QUESTIONS
@@ -145,6 +147,26 @@ async def test_there_are_always_questions(gemini, status, written, caplog):
         await server.__aexit__(None, None, None)
     assert found[0] == "Why do you want to work in sales?" and len(usable(found)) >= ENOUGH
     assert "secret-key" not in caplog.text
+
+
+@pytest.mark.parametrize("adult", [True, False])
+async def test_gemini_is_only_for_adults(gemini, adult):
+    """In the interview, and for a subject they type for the 45-second challenge."""
+    state, server = await gemini()
+    try:
+        async with conversation(["I am from Pune."], mode="interview", role="sales", adult=adult, gemini_key="key") as (browser, _):
+            ready = await answer(browser)
+            await browser.until(after=ready, type="coach", text=FOLLOW_UP)
+        assert bool(state.asked) == adult
+
+        state.asked.clear()
+        transport = httpx.ASGITransport(create_app(None, Settings(), gemini_key="key"))
+        async with httpx.AsyncClient(transport=transport, base_url="https://coach.test", headers={"Origin": "https://coach.test"}) as page:
+            wanted = {"area": "nursing", "level": "easy", "adult": adult}
+            assert (await page.post("/topics", json=wanted)).status_code == 200
+        assert bool(state.asked) == adult
+    finally:
+        await server.__aexit__(None, None, None)
 
 
 async def test_without_a_key_gemini_is_not_asked(gemini):

@@ -452,6 +452,33 @@ nav {
   padding: 0.7rem 1.2rem;
 }
 
+.age {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.age label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.age input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--ink);
+}
+
+.link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  border: 0;
+  border-radius: 0.2em;
+  padding: 0;
+}
+
 .resume {
   display: grid;
   justify-items: start;

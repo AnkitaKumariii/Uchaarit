@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isAdult } from './age'
 import { type Level, Mic, Speaker } from './audio'
 import { nextCard } from './deck'
 import type { Run } from './resolution'
@@ -297,6 +298,7 @@ export function useConversation(onFirstAnswer: () => void) {
       if (phrase) asked.set('phrase', '')
       else if (goal) asked.set('first', goal)
       if (role) asked.set('role', role)
+      if (role && isAdult()) asked.set('adult', '')
       if (resume) asked.set('resume', '')
       if (listener) asked.set('listener', listener)
       const socket = new WebSocket(`${scheme}://${location.host}/talk/${chosen}?${asked}`)
