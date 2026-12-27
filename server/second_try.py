@@ -6,12 +6,13 @@ English.
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from difflib import SequenceMatcher
 from enum import Enum
 
 from .coach import Coach
 from .config import Settings
-from .fixes import Fix, contains, ended, plain, used
+from .fixes import CLOSE_ENOUGH, Fix, contains, ended, plain, used
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +96,11 @@ async def judge(coach: Coach, settings: Settings, question: str, first: str, fix
     if mistake:
         # One that was in the first answer, and that the coach did not mention, is not held against them.
         ours = whole and contains(target, mistake.better)
-        return Verdict(Kind.MISTAKE, mistake) if ours or not contains(first, mistake.said or "") else right
+        if not ours and contains(first, mistake.said or ""):
+            return right
+        # Give them the sentence they were trying to say, unless they went another way and there is a good one for that.
+        close = SequenceMatcher(None, plain(target).split(), plain(second).split()).ratio() >= CLOSE_ENOUGH
+        return Verdict(Kind.MISTAKE, replace(mistake, aloud=target) if whole and (close or not mistake.aloud) else mistake)
     if said_it:
         return right
     # Something is wrong, but we can't say what.

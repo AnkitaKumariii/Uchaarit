@@ -45,9 +45,11 @@ async def test_what_was_said_comes_first(second, coach, kind):
 
 
 async def test_a_new_mistake_is_the_one_to_put_right():
-    goed = Fix("I goed", "I went", aloud="Yesterday I went to college.")
-    found = await verdict("Yesterday I goed to college.", FakeCoach(wrong=0.9, mistake=goed))
-    assert found.fix is goed and found.spoken().startswith("Not yet. You said: I goed.")
+    found = await verdict("Yesterday I goed to college.", FakeCoach(wrong=0.9, mistake=Fix("I goed to", "I went to")))
+    assert found.spoken() == "Not yet. You said: I goed to. The right way is: Yesterday I went to college."
+    own_way = Fix("I are studying", "I was studying", aloud="I was studying at college.")
+    found = await verdict("All day long I are studying at college.", FakeCoach(wrong=0.9, mistake=own_way))
+    assert found.fix is own_way
 
 
 async def test_an_old_mistake_that_was_never_mentioned_is_not_held_against_them():
