@@ -176,6 +176,16 @@ async def test_when_azure_does_not_follow(monkeypatch):
     assert await close.check(words("shop is not open")) is None
 
 
+async def test_a_small_lead_is_let_through(monkeypatch):
+    async def assess(_, text, *__):
+        return [Said(word, (Sound("p", {"f": 100, "p": 90}),)) for word in text.split()]
+
+    monkeypatch.setattr("server.azure.assess", assess)
+    close, _ = listener()
+    close.add(bytes(SECOND * 6), SECOND * 6)
+    assert (await close.check(words("put it there"))).wrong == ()
+
+
 def test_long_answers_are_cut_at_the_longest_pause():
     first, second = words("one two three", start=0, each=4), words("four five six", start=14, each=4)
     assert split([*first, *second], 25) == [first, second]
