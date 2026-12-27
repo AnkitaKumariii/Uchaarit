@@ -46,6 +46,7 @@ export type Report = {
   stronger: { question: string; said: string; better: string } | null
   advice: { question: string; advice: string }[]
   recalled: string
+  unclear?: { word: string; wanted: string; heard: string; clear_later: boolean }[] | null // null if it was not checked.
   challenge: {
     topic: string
     area: string

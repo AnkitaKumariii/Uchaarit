@@ -34,6 +34,9 @@ export type Delivery = {
 
 export type InMyLanguage = { language: string; text: string | null } // null while it is on its way, empty if it failed.
 
+export type Unclear = { word: string; wanted: string; heard: string; tip: string }
+export type Sounds = { wrong: Unclear[]; problem: '' | 'unchecked' | 'used_up' } // The clearest first.
+
 export type Take = { text: string; delivery: Delivery | null; audio: string | null }
 
 export type Doubt = '' | 'unchecked' | 'unclear' | 'unsure'
@@ -51,6 +54,7 @@ export type Answer = {
   fix?: Fix | null // undefined while we wait, null when there is nothing to fix.
   small?: boolean // There was a mistake. Without a fix, it was too small for this learner's level.
   doubt?: Doubt // Without a fix: why we can't say that the answer was right.
+  sounds?: Sounds // Its pronunciation, if they switched that on.
 }
 
 type ServerTake = Omit<Take, 'audio'> & { clip: { start: number; end: number } | null }
@@ -79,6 +83,7 @@ type Message<T> =
   | { type: 'interrupted'; number: number | null } // The answer with this number goes on.
   | { type: 'report'; report: Report; kept: boolean } // Kept in their account.
   | { type: 'ended'; message: string }
+  | ({ type: 'sounds'; number: number } & Sounds)
   | { type: 'audio_end' }
 
 export type View = {
@@ -158,6 +163,8 @@ function update(view: View, message: Message<Take>): View {
     }
     case 'fix':
       return { ...view, answers: change(message.number, { fix: message.fix, small: message.small, doubt: message.doubt }) }
+    case 'sounds':
+      return { ...view, answers: change(message.number, { sounds: message }) }
     case 'recalled':
       return { ...view, answers: change(message.number, { recalled: true }) }
     case 'nudge':
@@ -270,7 +277,7 @@ export function useConversation(onFirstAnswer: () => void) {
         if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(data)
       }
 
-      const tell = ({ level, speed }: Settings) => [`level:${level}`, `speed:${speed}`].forEach(send)
+      const tell = ({ level, speed, sounds }: Settings) => [`level:${level}`, `speed:${speed}`, `sounds:${sounds}`].forEach(send)
       session.unfollow = follow(tell)
 
       const hear = (block: ArrayBuffer) => {

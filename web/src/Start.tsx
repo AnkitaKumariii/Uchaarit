@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { useAccount } from './account'
 import { PractiseSounds } from './Pronunciation'
-import type { SoundSet } from './sounds'
+import { keep } from './settings'
 import { SpeakToday } from './SpeakToday'
 import type { Topic } from './topics'
 import { Briefing } from './Briefing'
@@ -30,7 +30,7 @@ type Props = {
   onProgress: () => void
   onStart: (mode: Mode, options?: Options) => void
   onChallenge: (topic?: Topic) => void
-  onSounds: (sets: SoundSet[]) => void
+  onSounds: () => void
 }
 
 export function Start({ message, people, keeping, onNotNow, onProgress, onStart, onChallenge, onSounds }: Props) {
@@ -154,7 +154,19 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
                       : "You've used your free 45-second challenges. Sign in to get more every day."}
                   </p>
                 )}
-                {!usedUp && <PractiseSounds onOpen={onSounds} />}
+                {!usedUp && (
+                  <PractiseSounds
+                    onOpen={onSounds}
+                    onChat={
+                      canTalk
+                        ? () => {
+                            keep({ sounds: 'on' })
+                            onStart('everyday')
+                          }
+                        : undefined
+                    }
+                  />
+                )}
               </div>
             )}
             {offerToSave && (
