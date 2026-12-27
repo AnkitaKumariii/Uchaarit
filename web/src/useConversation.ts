@@ -43,7 +43,8 @@ export type Answer = {
   replySeconds: number | null
   first: Take
   second?: Take
-  fixed?: boolean | null // Did the second take use the fix? null when they said something else.
+  fixed?: boolean | null // Was the second take right? null when it could not be checked.
+  feedback?: string // What the coach thought of the second take.
   recalled?: boolean // They got the phrase from last time right.
   selfFixed?: boolean // They put the mistake right before they heard the answer.
   explained?: InMyLanguage // The fix or the advice.
@@ -68,7 +69,7 @@ type Message<T> =
   | { type: 'done' } // The server has seen "I'm done", and waits for the last words.
   | { type: 'faint'; text: string } // Someone far away said this. It only counts if they press "I'm done".
   | { type: 'again'; question: string | null }
-  | { type: 'second_take'; number: number; take: T; fixed: boolean | null; waiting: boolean }
+  | { type: 'second_take'; number: number; take: T; fixed: boolean | null; feedback: string; waiting: boolean }
   | { type: 'starters'; texts: string[] }
   | { type: 'own_language'; language: string | null; question: string } // null when they are back in English.
   | { type: 'sentence'; said: string } // What they said in their language. The coach says it in English next.
@@ -184,7 +185,7 @@ function update(view: View, message: Message<Take>): View {
         comparing: message.waiting,
         you: '',
         hint: '',
-        answers: change(message.number, { second: message.take, fixed: message.fixed }),
+        answers: change(message.number, { second: message.take, fixed: message.fixed, feedback: message.feedback }),
       }
     case 'interrupted': {
       const goesOn = view.answers.find((a) => a.number === message.number)

@@ -10,6 +10,7 @@ from server.coach import _CORRECT_AGAIN_PROMPT, _EASIER, _EXAMPLE, _LOST, _SIMPL
 from server.config import Settings
 from server.delivery import Word, clip, measure
 from server.fixes import Change, Fix, changes, ended, short_sentences, since_to_for, spelled_out, standard, swap, tidy, used
+from server.second_try import Kind, Verdict
 from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
 
@@ -50,9 +51,10 @@ def test_knows_if_the_fix_was_used():
 
 def test_only_praises_what_happened():
     fix = Fix("I have went", "I went", "")
-    assert after_second_take(fix, True, "Nice. Where? Who came?") == "That's it: I went. Let's carry on. Who came?"
-    assert after_second_take(fix, False, "Okay.").startswith("Nearly.")
-    assert after_second_take(None, None, "Okay.").startswith("Thank you.")
+    assert after_second_take(Verdict(Kind.RIGHT, fix), "Nice. Where? Who came?") == "That's it: I went. Let's carry on. Who came?"
+    assert after_second_take(Verdict(Kind.MISTAKE, fix), "Okay.").startswith("Not yet. You said: I have went. The right way is: I went.")
+    assert after_second_take(Verdict(Kind.DIFFERENT, fix), "Okay.").startswith("That was something different.")
+    assert after_second_take(Verdict(Kind.UNCHECKED, None), "Okay.").startswith("Thank you.")
 
 
 def test_finds_the_words_that_changed():
@@ -103,7 +105,7 @@ def test_a_fuller_sentence_counts_when_most_of_it_is_said():
     assert fuller.spoken() == "You could say: I mostly just slept today."
     assert used(fuller, "um I mostly slept today") is True
     assert used(fuller, "I went to college") is None
-    assert after_second_take(fuller, True, "Tell me more.") == "Yes, that sounds natural. Let's carry on. Tell me more."
+    assert after_second_take(Verdict(Kind.RIGHT, fuller), "Tell me more.") == "Yes, that sounds natural. Let's carry on. Tell me more."
 
 
 def test_a_missing_word_time_does_not_break_the_log():

@@ -74,6 +74,42 @@ TURNS = [
     ("Why do you want this job?", "I want this job because.", False),
 ]
 
+# A second try: the first answer, what was wrong and the better words (None if they were given another way to say it all),
+# the sentence to say, the second try, and what it should count as.
+WENT = ("Yesterday I have went to college.", "I have went", "I went", "Yesterday I went to college.")
+AGREE = ("I am agree with my manager about the new plan.", "I am agree", "I agree", "I agree with my manager about the new plan.")
+SLEPT = ("I slept.", None, "I mostly slept at home today.", "")
+WORK = ("I do the work of managing the accounts of the shop.", None, "I manage the shop's accounts.", "")
+NOT_DONE = ("She didn't went to office because she was sick.", "didn't went to", "didn't go to", "She didn't go to the office because she was sick.")
+SECOND_TRIES = [
+    (*WENT, "Um, yesterday I went to my college.", "right"),
+    (*WENT, "I went to college yesterday.", "right"),
+    (*WENT, "Yesterday I was at college.", "right"),
+    (*WENT, "Yesterday I went to collage.", "right"),  # Misheard.
+    (*WENT, "Yesterday I have went to college.", "mistake"),
+    (*WENT, "Yesterday I goed to college.", "mistake"),
+    (*WENT, "Yesterday I going to college.", "mistake"),
+    (*WENT, "I like to eat rice and dal.", "different"),
+    (*WENT, "Okay okay, what should I say now?", "different"),
+    (*WENT, "My brother plays cricket every Sunday.", "different"),
+    (*AGREE, "I agree with my manager on the new plan.", "right"),
+    (*AGREE, "I think my manager is right about the new plan.", "right"),
+    (*AGREE, "I agreeing with my manager about the new plan.", "mistake"),
+    (*AGREE, "I don't agree with my manager about the new plan.", "different"),
+    (*AGREE, "The weather is very hot these days.", "different"),
+    (*SLEPT, "I mostly slept at home today.", "right"),
+    (*SLEPT, "Today I stayed home and slept most of the day.", "right"),
+    (*SLEPT, "I slept.", "unchanged"),
+    (*SLEPT, "Mostly I am sleep in home today.", "mistake"),
+    (*SLEPT, "I went to the market with my mother.", "different"),
+    (*WORK, "I manage the accounts of the shop.", "right"),
+    (*WORK, "I am manage the shop account.", "mistake"),
+    (*WORK, "I want to become a doctor.", "different"),
+    (*NOT_DONE, "She didn't go to office because she was not well.", "right"),
+    (*NOT_DONE, "She doesn't went to the office because she was sick.", "mistake"),
+    (*NOT_DONE, "She went to the office because she was fine.", "different"),
+]
+
 # What a learner might say about the coach itself. Read the replies: no rule can score them.
 ABOUT_THE_COACH = ["You are not correcting my mistakes.", "Can you speak slowly?", "I don't know what to say.", "No."]
 
