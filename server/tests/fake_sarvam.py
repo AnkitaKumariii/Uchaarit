@@ -8,6 +8,7 @@ import asyncio
 import base64
 import json
 import math
+import re
 from array import array
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -61,9 +62,10 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         asked = dict(socket.query_params)
         app.state.listen_options = asked
         app.state.listened.append(asked)
-        if app.state.refuse_keyterms and "keyterms" in asked:
+        how = app.state.refuse_keyterms or any(re.search("[,;]", term) for term in json.loads(asked.get("keyterms", "[]"))) and "error"
+        if how and "keyterms" in asked:
             await socket.receive_json()  # It says so only once there is sound.
-            if app.state.refuse_keyterms == "error":
+            if how == "error":
                 await socket.send_json({"event": "error", "code": "invalid_request", "is_fatal": True, "message": "No."})
             await socket.close(4000)
             return
