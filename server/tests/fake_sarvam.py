@@ -36,6 +36,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.chats = []
     lines = iter(script)  # A challenge listens twice, and the second take gets the next line.
     app.state.speech = []
+    app.state.listened = []  # The options of each connection.
+    app.state.refuse_keyterms = ""  # Or how: "error" or "close".
     app.state.reply_delay = 0.0
     app.state.questions_delay = 0.0
     app.state.fail_chat = False
@@ -58,6 +60,13 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         await socket.accept()
         asked = dict(socket.query_params)
         app.state.listen_options = asked
+        app.state.listened.append(asked)
+        if app.state.refuse_keyterms and "keyterms" in asked:
+            await socket.receive_json()  # It says so only once there is sound.
+            if app.state.refuse_keyterms == "error":
+                await socket.send_json({"event": "error", "code": "invalid_request", "is_fatal": True, "message": "No."})
+            await socket.close(4000)
+            return
         silence_needed = int(asked["silence_duration_ms"]) / 1000
         await socket.send_json({"event": "session.begin", "request_id": "fake"})
         clock = quiet = 0.0

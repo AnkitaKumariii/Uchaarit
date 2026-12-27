@@ -445,6 +445,8 @@ async def main(only: str) -> None:
             if key or name == "Sarvam":
                 asked = await write_from_resume(role.job, role.field, role.subjects, found, client, settings, key)
                 lines += [f"Questions from {name}:", *(f"      {q}" for q in asked)]
+        await transcribe(client, settings, bytes(24_000), terms=keyterms("Asha", "software", found.names))
+        lines.append("Saaras takes the names to listen for")
         text = "\n      ".join(lines)
         if not found.projects or not found.work or re.search(r"pizza|98765|@", text, re.IGNORECASE):
             raise RuntimeError(text)
