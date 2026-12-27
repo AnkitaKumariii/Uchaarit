@@ -23,7 +23,7 @@ SITE = "https://coach.test"
 FRIDAY, SATURDAY = date(2026, 12, 25), date(2026, 12, 26)
 OFFER = {"open": True, "length": 21, "misses": 3, "starts": "2027-01-01", "starts_in": 7, "last_start": "2027-01-31"}
 PROGRESS = {
-    "phrases": [{"said": "I have went", "better": "I went", "aloud": "I went home", "mode": "everyday", "due": 20_812, "recalled": 1}],
+    "phrases": [{"said": "I have went", "better": "I went", "aloud": "I went home.", "mode": "everyday", "due": 20_812, "recalled": 1}],
     "streak": 4,
     "lastDay": 20_811,
     "days": [20_810, 20_811],

@@ -10,7 +10,7 @@ from server.openings import opening
 from server.tests.test_conversation import DECK, EVERYDAY, SETTINGS, conversation
 
 ASKING = replace(SETTINGS, ask_first=True)
-FIX = Fix("I have went", "I went", aloud="Yesterday I went to college")
+FIX = Fix("I have went", "I went", aloud="Yesterday I went to college.")
 SAID = "Yesterday I have went to college."
 NUDGE = Nudge(FIX, SAID, 1)
 CHOICE = "Which one sounds right? First: Yesterday I went to college. Or second: Yesterday I have went to college."
@@ -152,6 +152,7 @@ async def test_everyday_chat_has_no_interview_advice():
 
 def test_only_what_can_be_heard_is_asked():
     assert worth_asking(FIX)
+    assert not worth_asking(replace(FIX, aloud=""))  # There is no good sentence to say.
     assert not worth_asking(None)
     assert not worth_asking(Fix(None, "I just slept today."))
     assert not worth_asking(Fix("its good", "it's good"))

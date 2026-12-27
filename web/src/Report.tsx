@@ -154,7 +154,7 @@ function Best({ best }: { best: NonNullable<Made['best']> }) {
     case 'recalled':
       return (
         <>
-          You remembered <mark>{best.better}</mark> from an earlier chat.
+          You remembered <mark>{best.better.replace(/\.$/, '')}</mark> from an earlier chat.
         </>
       )
     case 'fewer_pauses':

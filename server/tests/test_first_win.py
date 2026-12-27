@@ -112,15 +112,15 @@ def pauses(count: int) -> Delivery:
 def test_what_the_coach_says():
     fuller = Fix(None, "I love cricket.")
     assert ask_for_second_take(fuller, None) == "You could say: I love cricket. Now say your answer that way."
-    went = Fix("I have went", "I went")
-    assert ask_for_second_take(went, None) == "Small fix: I went. Now say your whole answer again."
-    assert ask_for_second_take(went, None, "It is over.") == "Small fix: I went. It is over. Now say your whole answer again."
+    went = Fix("I have went", "I went", aloud="I went home.")
+    assert ask_for_second_take(went, None) == "Small fix: I went home. Now say your whole answer again."
+    assert ask_for_second_take(went, None, "It is over.") == "Small fix: I went home. It is over. Now say your whole answer again."
     assert ask_for_second_take(None, pauses(3)).endswith("try to pause less.")
     assert ask_for_second_take(None, pauses(0)).endswith("add one small detail.")
 
 
 def test_what_the_coach_says_around_the_replay():
-    went = Fix("I have went", "I went")
+    went = Fix("I have went", "I went", aloud="I went home.")
     assert before_listening("That's it: I went.", pauses(1), pauses(1)) == f"That's it: I went. {LISTEN}"
     assert before_listening("", pauses(1), None) == "Thank you."  # Nothing will play.
     assert after_listening(None, None, pauses(3), pauses(0)) == f"Your long pauses went from 3 to none. {CARRY_ON}"

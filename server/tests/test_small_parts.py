@@ -9,7 +9,7 @@ from server.care import needs_care
 from server.coach import _CORRECT_AGAIN_PROMPT, _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
 from server.config import Settings
 from server.delivery import Word, clip, measure
-from server.fixes import Change, Fix, changes, since_to_for, spelled_out, standard, swap, tidy, used
+from server.fixes import Change, Fix, changes, ended, sentence_with, since_to_for, spelled_out, standard, swap, tidy, used
 from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
 
@@ -148,11 +148,6 @@ def test_short_forms_count_as_the_long_ones():
     assert used(Fix("didn't got", "didn't get"), "I did not get the bus") is True
 
 
-def test_the_part_said_aloud_is_not_cut_short():
-    answer = "I answered all of them but I was nervous so I forget my own project name"
-    assert [c.phrase for c in changes(answer, answer.replace("forget", "forgot"))] == ["I forgot my own project name"]
-
-
 def test_being_lost_is_noticed_only_when_it_is_the_whole_point():
     for answer in ("I don't know.", "I really do not know", "I do not know what to say."):
         assert is_lost(_STUCK, answer)
@@ -173,15 +168,6 @@ def test_someone_stuck_twice_gets_an_example_for_the_first_question():
     coach.remember("user", "I don't know")
     coach.remember("assistant", "That's fine. Music or sport?")
     assert coach._help_if_lost("I don't know") == (_EXAMPLE, "What do you enjoy?")
-
-
-def test_the_part_said_aloud_leaves_out_other_mistakes():
-    answer = "my father have a shop and my mother do not work outside"
-    corrected = "my father has a shop and my mother does not work outside"
-    assert [c.phrase for c in changes(answer, corrected)] == [
-        "my father has a shop",
-        "my mother does not work outside",
-    ]
 
 
 def test_what_counts_as_cutting_in():
@@ -319,6 +305,12 @@ class CoachWith(Coach):
     async def _correct(self, question, answer, prompt=""):
         return standard(self._change(answer))
 
+    async def _as_sentences(self, question, corrected):
+        return ended(corrected)
+
+    async def _is_good(self, question, answer, sentence):
+        return True
+
     async def _judge(self, state, **questions):
         return dict.fromkeys(questions, self._chance)
 
@@ -357,6 +349,9 @@ class Judge(Coach):
     async def _correct(self, question, answer, prompt=""):
         self.tries += prompt == _CORRECT_AGAIN_PROMPT
         return self._again if prompt == _CORRECT_AGAIN_PROMPT else self._first
+
+    async def _as_sentences(self, question, corrected):
+        return ""
 
     async def _judge(self, state, **questions):
         if "mistake" in questions:
@@ -399,8 +394,33 @@ def test_corrections_go_on_when_that_question_fails():
 
 
 def test_a_correction_is_said_in_its_sentence():
-    fix = Fix("on good thing", "on the good things", aloud="I focus on the good things in life")
-    assert (fix.sentence_before, fix.sentence) == ("I focus on good thing in life", "I focus on the good things in life")
-    for aloud in ("", "I focus on the good things " + "every day " * 6):  # Not known, or too long to say.
-        fix = Fix("on good thing", "on the good things", aloud=aloud)
-        assert (fix.sentence_before, fix.sentence) == ("on good thing", "on the good things")
+    fix = Fix("on good thing", "on the good things", aloud="I focus on the good things, and I'm happy.")
+    assert (fix.sentence_before, fix.spoken()) == ("I focus on good thing, and I'm happy", f"Small fix: {fix.aloud}")
+    fix = Fix("on good thing", "on the good things")  # There is no good sentence with it.
+    assert (fix.sentence_before, fix.spoken()) == ("on good thing", "You said: on good thing. The right words are: on the good things.")
+    assert fix.as_dict()["aloud"] == ""
+
+
+def test_the_sentence_with_a_correction():
+    text = "It means it's good to start anything. My father has a shop, and he does not go out. He is kind"
+    assert sentence_with("it means it's", text) == "It means it's good to start anything."
+    assert sentence_with("a shop and he", text) == "My father has a shop, and he does not go out."
+    assert sentence_with("he is", text) == "He is kind."
+    assert sentence_with("anything my father", text) == sentence_with("he was", text) == ""
+    assert sentence_with("I went", "I went " + "very " * 13 + "far.") == ""  # Too long to say.
+
+
+@pytest.mark.parametrize("weak, aloud", [("", "It means it is good to start anything."), ("whole", ""), ("same", "")])
+def test_a_sentence_is_only_used_if_all_of_it_is_good(weak, aloud):
+    class Strict(CoachWith):
+        _as_sentences, _is_good = Coach._as_sentences, Coach._is_good
+
+        async def _think(self, instructions, asked, max_tokens, quoted=False):
+            return "It means it is good to start anything. It will be favorable."
+
+        async def _judge(self, state, **questions):
+            return {name: 0.6 if name == weak else 0.95 for name in questions}
+
+    coach = Strict(lambda answer: answer.replace("Means it", "It means it"), 0.95)
+    (fix,) = asyncio.run(coach.mistakes("", "Means it is good to start anything it will be favorable That's why"))
+    assert (fix.better, fix.aloud) == ("It means", aloud)

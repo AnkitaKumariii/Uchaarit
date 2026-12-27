@@ -5,8 +5,8 @@ import json
 from server.bring_back import WELCOMES, read_phrase
 from server.tests.test_conversation import DECK, EVERYDAY, conversation
 
-PHRASE = json.dumps({"said": "I have went", "better": "I went", "aloud": "I went home"})
-WELCOME = f"{DECK.deal(WELCOMES).format(phrase='I went home')} Where did you go last weekend?"
+PHRASE = json.dumps({"said": "I have went", "better": "I went", "aloud": "I went home."})
+WELCOME = f"{DECK.deal(WELCOMES).format(phrase='I went home.')} Where did you go last weekend?"
 PRAISE = "Well done, you remembered the phrase from last time."
 
 
