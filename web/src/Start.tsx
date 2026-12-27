@@ -66,140 +66,143 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
   }
 
   return (
-    <main className="start">
-      <header>
-        <Wordmark />
-        <div className="controls">
-          {canTalk && <SettingsMenu />}
-          {canRegister && (
-            <>
-              <span>
-                {freeLeft} <i>{freeLeft === 1 ? 'free chat' : 'free chats'}</i> left
-              </span>
-              <button onClick={() => setRegistering(true)}>Sign in</button>
-            </>
-          )}
-          {account && (
-            <>
-              <span>
-                {account.chats_left} <i>{account.chats_left === 1 ? 'chat' : 'chats'}</i> left <i>today</i>
-              </span>
-              <button onClick={onProgress}>Progress</button>
-            </>
-          )}
-        </div>
-      </header>
-
-      <div className="split">
-        <div className="choose">
-          <h1 className={isNew() ? undefined : 'home'}>Speak English with a coach who lets you finish.</h1>
-          {(message || people.problem) && (
-            <p className="notice" role="alert">
-              {people.problem || message}
-            </p>
-          )}
-          {registration && !account && (usedUp || registering) ? (
-            <Register
-              registration={registration}
-              usedUp={usedUp}
-              joining={joining}
-              onSignIn={joining ? people.signInAndJoin : people.signIn}
-              onBack={usedUp && !registering ? undefined : later}
-            />
-          ) : doneToday ? (
-            <h2>You've used all your chats for today. Come back tomorrow!</h2>
-          ) : isNew() ? (
-            <Welcome onStart={onStart} />
-          ) : pickingRole ? (
-            <RolePicker onPick={(role, resume) => onStart('interview', { role, resume })} onBack={() => setPickingRole(false)} />
-          ) : situation ? (
-            <Briefing
-              situation={situation}
-              onStart={(options) => onStart(situation, options)}
-              onBack={() => setSituation(null)}
-            />
-          ) : (
-            <nav className="cards" aria-label="Choose a conversation">
-              <Card name="Everyday chat" short="An easy talk about anything" tag="Solo" first onClick={() => onStart('everyday')} />
-              <Card name="Job interview" short="Questions for the job you want" tag="Any job" onClick={() => setPickingRole(true)} />
-              {(Object.keys(SITUATIONS) as Situation[]).map((name) => (
-                <Card key={name} {...SITUATIONS[name]} onClick={() => setSituation(name)} />
-              ))}
-            </nav>
-          )}
-          {choosing && (
-            <div className="extras">
-              {registration && (
-                <NewYear
-                  key={account?.email}
-                  offer={registration.new_year}
-                  run={account?.new_year ?? null}
-                  name={account?.name ?? ''}
-                  onJoin={() => {
-                    if (account) return void people.joinNewYear()
-                    setJoining(true)
-                    setRegistering(true)
-                  }}
-                  onShoutout={people.setShoutout}
-                />
-              )}
-              {challengesLeft > 0 ? (
-                <SpeakToday onChallenge={onChallenge} />
-              ) : (
-                <p className="small">
-                  {account
-                    ? "You've used all your 45-second challenges for today. You'll get more tomorrow."
-                    : "You've used your free 45-second challenges. Sign in to get more every day."}
-                </p>
-              )}
-              {!usedUp && <PractiseSounds onOpen={onSounds} />}
-            </div>
-          )}
-          {offerToSave && (
-            <section className="invite" aria-label="Save your streak">
-              <p>Save your streak and your reports, and see how your English changes over time. It's free.</p>
-              <div>
-                <button onClick={() => setRegistering(true)}>Save your streak</button>
-                <button className="quiet" onClick={later}>
-                  Not now
-                </button>
-              </div>
-            </section>
-          )}
-        </div>
-
-        <div className="thinking">
-          <div className="panel thought">
-            <Cloud />
-            {comesBack ? (
-              <NextTime
-                onForget={() => setForgotten((now) => !now)}
-                onTry={canTalk ? (phrase) => onStart(phrase.mode, { phrase }) : undefined}
-              />
-            ) : (
-              <Example />
+    <>
+      {choosing && registration && (
+        <NewYear
+          key={account?.email}
+          offer={registration.new_year}
+          run={account?.new_year ?? null}
+          name={account?.name ?? ''}
+          onJoin={() => {
+            if (account) return void people.joinNewYear()
+            setJoining(true)
+            setRegistering(true)
+          }}
+          onSpeak={challengesLeft > 0 ? () => onChallenge() : undefined}
+          onShoutout={people.setShoutout}
+        />
+      )}
+      <main className="start">
+        <header>
+          <Wordmark />
+          <div className="controls">
+            {canTalk && <SettingsMenu />}
+            {canRegister && (
+              <>
+                <span>
+                  {freeLeft} <i>{freeLeft === 1 ? 'free chat' : 'free chats'}</i> left
+                </span>
+                <button onClick={() => setRegistering(true)}>Sign in</button>
+              </>
+            )}
+            {account && (
+              <>
+                <span>
+                  {account.chats_left} <i>{account.chats_left === 1 ? 'chat' : 'chats'}</i> left <i>today</i>
+                </span>
+                <button onClick={onProgress}>Progress</button>
+              </>
             )}
           </div>
-          <div className="trail" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </div>
-          <Mascot />
-        </div>
-      </div>
+        </header>
 
-      <footer>
-        <p className="small">
-          Your voice goes to Sarvam, which turns it into text. Your recordings stay in this tab and are deleted when you end
-          the chat. {account ? 'Your account keeps your reports, phrases and streak.' : 'Only this browser remembers your phrases and streak.'}{' '}
-          <a href="/privacy.html">What we keep</a>
-        </p>
-        {account && (
-          <SignedIn name={account.name} email={account.email} onSignOut={people.signOut} onDelete={people.remove} />
-        )}
-      </footer>
-    </main>
+        <div className="split">
+          <div className="choose">
+            <h1 className={isNew() ? undefined : 'home'}>Speak English with a coach who lets you finish.</h1>
+            {(message || people.problem) && (
+              <p className="notice" role="alert">
+                {people.problem || message}
+              </p>
+            )}
+            {registration && !account && (usedUp || registering) ? (
+              <Register
+                registration={registration}
+                usedUp={usedUp}
+                joining={joining}
+                onSignIn={joining ? people.signInAndJoin : people.signIn}
+                onBack={usedUp && !registering ? undefined : later}
+              />
+            ) : doneToday ? (
+              <h2>You've used all your chats for today. Come back tomorrow!</h2>
+            ) : isNew() ? (
+              <Welcome onStart={onStart} />
+            ) : pickingRole ? (
+              <RolePicker onPick={(role, resume) => onStart('interview', { role, resume })} onBack={() => setPickingRole(false)} />
+            ) : situation ? (
+              <Briefing
+                situation={situation}
+                onStart={(options) => onStart(situation, options)}
+                onBack={() => setSituation(null)}
+              />
+            ) : (
+              <nav className="cards" aria-label="Choose a conversation">
+                <Card name="Everyday chat" short="An easy talk about anything" tag="Solo" first onClick={() => onStart('everyday')} />
+                <Card name="Job interview" short="Questions for the job you want" tag="Any job" onClick={() => setPickingRole(true)} />
+                {(Object.keys(SITUATIONS) as Situation[]).map((name) => (
+                  <Card key={name} {...SITUATIONS[name]} onClick={() => setSituation(name)} />
+                ))}
+              </nav>
+            )}
+            {choosing && (
+              <div className="extras">
+                {challengesLeft > 0 ? (
+                  <SpeakToday onChallenge={onChallenge} />
+                ) : (
+                  <p className="small">
+                    {account
+                      ? "You've used all your 45-second challenges for today. You'll get more tomorrow."
+                      : "You've used your free 45-second challenges. Sign in to get more every day."}
+                  </p>
+                )}
+                {!usedUp && <PractiseSounds onOpen={onSounds} />}
+              </div>
+            )}
+            {offerToSave && (
+              <section className="invite" aria-label="Save your streak">
+                <p>Save your streak and your reports, and see how your English changes over time. It's free.</p>
+                <div>
+                  <button onClick={() => setRegistering(true)}>Save your streak</button>
+                  <button className="quiet" onClick={later}>
+                    Not now
+                  </button>
+                </div>
+              </section>
+            )}
+          </div>
+
+          <div className="thinking">
+            <div className="panel thought">
+              <Cloud />
+              {comesBack ? (
+                <NextTime
+                  onForget={() => setForgotten((now) => !now)}
+                  onTry={canTalk ? (phrase) => onStart(phrase.mode, { phrase }) : undefined}
+                />
+              ) : (
+                <Example />
+              )}
+            </div>
+            <div className="trail" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </div>
+            <Mascot />
+          </div>
+        </div>
+
+        <footer>
+          <p className="small">
+            Your voice goes to Sarvam, which turns it into text. Your recordings stay in this tab and are deleted when you end
+            the chat. {account ? 'Your account keeps your reports, phrases and streak.' : 'Only this browser remembers your phrases and streak.'}{' '}
+            <a href="/privacy.html">What we keep</a>
+          </p>
+          {account && (
+            <SignedIn name={account.name} email={account.email} onSignOut={people.signOut} onDelete={people.remove} />
+          )}
+        </footer>
+      </main>
+    </>
   )
 }
 
