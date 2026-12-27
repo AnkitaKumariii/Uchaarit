@@ -7,10 +7,13 @@ export const LEVELS = {
 }
 export const SPEEDS = { slow: { name: 'Slow' }, normal: { name: 'Normal' }, fast: { name: 'Fast' } }
 
-export type Settings = { level: keyof typeof LEVELS; speed: keyof typeof SPEEDS }
+/** Checking the pronunciation in a chat. Only some copies of this website can. See server/listen_closely.py. */
+export const SOUNDS = { off: { name: 'Off' }, on: { name: 'On' } }
+
+export type Settings = { level: keyof typeof LEVELS; speed: keyof typeof SPEEDS; sounds: keyof typeof SOUNDS }
 
 const KEY = 'uchaarit-settings'
-const USUAL: Settings = { level: 'intermediate', speed: 'normal' }
+const USUAL: Settings = { level: 'intermediate', speed: 'normal', sounds: 'off' }
 
 const followers = new Set<(now: Settings) => void>()
 let chosen: Settings | null = null // For when the browser keeps nothing.
@@ -38,10 +41,11 @@ export function follow(follower: (now: Settings) => void): () => void {
 
 export function read(): Settings {
   try {
-    const { level, speed } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+    const { level, speed, sounds } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
     return {
       level: Object.hasOwn(LEVELS, level) ? level : USUAL.level,
       speed: Object.hasOwn(SPEEDS, speed) ? speed : USUAL.speed,
+      sounds: Object.hasOwn(SOUNDS, sounds) ? sounds : USUAL.sounds,
     }
   } catch {
     return USUAL

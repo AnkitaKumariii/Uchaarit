@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import { useAccount } from './account'
 import { Helping } from './Briefing'
 import { Challenge } from './Challenge'
@@ -13,8 +13,10 @@ import type { Report as Made } from './reports'
 import { Report } from './Report'
 import { afterTalk } from './resolution'
 import { Sounds } from './Pronunciation'
-import type { SoundSet } from './sounds'
+import { SaidWrong } from './SaidWrong'
+import { ownSet, type SoundSet, useSoundSets } from './sounds'
 import { SettingsMenu } from './Settings'
+import { follow, settings } from './settings'
 import { othersIn } from './situations'
 import { Start } from './Start'
 import { Translate } from './Translate'
@@ -65,7 +67,9 @@ export default function App() {
   const saved = useReports(people.account?.email)
   const [page, setPage] = useState<'start' | 'progress' | Made>('start')
   const [challenge, setChallenge] = useState<{ topic?: Topic } | null>(null)
-  const [sounds, setSounds] = useState<SoundSet[] | null>(null)
+  const soundSets = useSoundSets()
+  const [practising, setPractising] = useState<'choose' | SoundSet | null>(null)
+  const checksSounds = useSyncExternalStore(follow, settings).sounds === 'on' && soundSets.length > 0
   const [seen, setSeen] = useState<Made | null>(null) // The last chat's report, once they have moved on.
 
   if (!talk.mode) {
@@ -102,7 +106,8 @@ export default function App() {
         </>
       )
     }
-    if (sounds) return <Sounds sets={sounds} onLeave={() => setSounds(null)} />
+    const practiseWords = soundSets.length ? async (words: string[]) => setPractising(await ownSet(words)) : undefined
+    if (practising) return <Sounds sets={soundSets} open={practising} onOpen={setPractising} onLeave={() => setPractising(null)} />
     if (challenge)
       return (
         <Challenge
@@ -115,7 +120,7 @@ export default function App() {
       )
     if (result && result.report !== seen)
       return (
-        <Report report={result.report} earlier={saved.reports} fresh message={talk.ending}>
+        <Report report={result.report} earlier={saved.reports} fresh message={talk.ending} onPractise={practiseWords}>
           {afterReport(result, () => setSeen(result.report))}
         </Report>
       )
@@ -131,7 +136,7 @@ export default function App() {
       )
     if (typeof page === 'object')
       return (
-        <Report report={page} earlier={saved.reports.slice(saved.reports.indexOf(page) + 1)}>
+        <Report report={page} earlier={saved.reports.slice(saved.reports.indexOf(page) + 1)} onPractise={practiseWords}>
           <button onClick={() => setPage('progress')}>Back to your progress</button>
         </Report>
       )
@@ -147,7 +152,7 @@ export default function App() {
         }}
         onStart={talk.start}
         onChallenge={(topic) => setChallenge({ topic })}
-        onSounds={setSounds}
+        onSounds={() => setPractising('choose')}
       />
     )
   }
@@ -181,6 +186,7 @@ export default function App() {
           <SettingsMenu short note="Changes start with the coach's next words." />
           <button onClick={talk.end}>End chat</button>
         </div>
+        {checksSounds && <p className="checking">Checking pronunciation</p>}
         {others.length > 0 && <People names={others} turn={listening ? 'You' : view.turn === 'speaking' ? view.name : ''} />}
       </header>
 
@@ -269,6 +275,14 @@ export default function App() {
           onAgain={talk.again}
           onPlaying={onPlaying}
           onHeardBoth={talk.heardBoth}
+        />
+      )}
+      {latest?.sounds && view.nudge === null && (
+        <SaidWrong
+          key={`sounds ${latest.number}`}
+          sounds={latest.sounds}
+          canPlay={idle && playing === null && !view.comparing}
+          onPlaying={setDeaf}
         />
       )}
       {SHOW_DETAILS && <Details answers={view.answers} />}

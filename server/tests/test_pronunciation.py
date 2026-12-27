@@ -17,10 +17,12 @@ from sarvamai.environment import SarvamAIEnvironment
 
 from server.config import SPEEDS
 from server import pronunciation
-from server.azure import Azure, Said, Sound, read
+from server.azure import Azure, Ear, Said, Sound, read
 from server.main import create_app
-from server.pronunciation import BUSY, SENTENCES, TRY_AGAIN, USED_UP, Sentence, judge
-from server.pronunciation_list import SETS
+from server.pronunciation import BUSY, SENTENCES, TRY_AGAIN, USED_UP, Sentence, judge, own_sentence
+from server.pronunciation_list import PAIRS, SETS
+from server.pronunciation_list import S_SH as S_AND_SH
+from server.swaps import swaps
 from server.tests.fake_sarvam import create_fake
 from server.tests.test_conversation import LOUD, SETTINGS, serve
 
@@ -30,7 +32,7 @@ A_SECOND = LOUD * 10
 SHIRT = Sentence("*She* *sent* the *shirt* back to the *shop*.")
 S_SH = SETS["s-sh"]
 CLEAR = {"heard": True, "word": None, "swap": None}
-SH_AS_S = {"wanted": "SH", "heard": "S"}
+SH_AS_S = {"wanted": "SH", "heard": "S", "tip": S_AND_SH.tip}
 TOO_CLOSE = 17  # One "leave" for "live". Azure gave both sounds 100, so it is let through.
 REAL = json.loads((Path(__file__).parent / "azure_answers.json").read_text())
 
@@ -41,7 +43,7 @@ def answer(**heard) -> dict:
     for word in SHIRT.words:
         likes = heard.get(word, 5.0)
         nbest = [{"Phoneme": "ʃ", "Score": 80.0}, {"Phoneme": "s", "Score": likes}]
-        phonemes = [{"Phoneme": "ʃ", "AccuracyScore": 90.0, "NBestPhonemes": nbest}]
+        phonemes = [{"Phoneme": "ʃ", "AccuracyScore": 90.0, "NBestPhonemes": nbest}, {"Phoneme": "ɚ", "AccuracyScore": 90.0}]
         words.append({"Word": word, "ErrorType": "Omission"} if likes is None else {"Word": word, "ErrorType": "None", "Phonemes": phonemes})
     return {"RecognitionStatus": "Success", "NBest": [{"Words": words}]}
 
@@ -128,12 +130,13 @@ async def test_one_at_a_time(monkeypatch):
 async def test_the_daily_limit(monkeypatch):
     day = [date(2026, 12, 26)]
     app = FastAPI()
-    app.include_router(pronunciation.routes(None, replace(SETTINGS, azure_seconds_a_day=2), Azure("k", "r"), lambda: day[0]))
+    settings = replace(SETTINGS, azure_seconds_a_day=2)
+    app.include_router(pronunciation.routes(None, settings, Ear(Azure("k", "r"), settings, lambda: day[0])))
 
     async def assess(*_):
         return [Said(word) for word in SHIRT.words]
 
-    monkeypatch.setattr(pronunciation, "assess", assess)
+    monkeypatch.setattr("server.azure.assess", assess)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=SITE, headers={"Origin": SITE}) as page:
         answers = [await page.post(TRY, content=A_SECOND) for _ in range(3)]
         assert [a.status_code for a in answers] == [200, 200, 503]
@@ -192,6 +195,14 @@ def test_what_real_azure_heard(case):
     assert judged["heard"] and judged["word"] == (None if right else target)
 
 
+def test_no_other_pair_is_found_in_what_real_azure_heard_right():
+    right = [case for case in REAL if case["sentence"].split("*")[1].lower() == case["said"]]
+    assert len(right) > 15
+    for case in right:
+        words = dict(enumerate(read(case["azure"])))
+        assert swaps(words, PAIRS, lead=SETTINGS.sure_of_swap) == [], case["said"]
+
+
 def test_a_word_that_was_left_out_comes_first():
     swap = (Sound("ʃ", {"s": 100, "ʃ": 4}),)
     said = [Said(word, swap if word == "she" else (), missed=word == "shirt") for word in SHIRT.words]
@@ -227,8 +238,81 @@ def test_the_region_is_read_as_the_portal_shows_it(monkeypatch):
 
 def test_every_sentence_can_be_matched():
     for name, one in SETS.items():
-        assert len(one.sentences) == 5
+        assert 6 <= len(one.sentences) <= 8
         for sentence in SENTENCES[name]:
-            assert sentence.targets, sentence.text
             assert sentence.marked.count("*") == 2 * len(sentence.targets)
-            assert sentence.text.replace(" ", "")[:-1].isalpha(), sentence.text
+            assert own_sentence(sentence.text) == sentence.text
+            targets = {sentence.words[place] for place in sentence.targets}
+            assert bool(targets) == (len(one.pairs) == 1), sentence.text
+
+
+# --- Their own words ----------------------------------------------------
+
+
+async def test_their_own_words(monkeypatch):
+    async with practice(monkeypatch) as (page, azure, sarvam):
+        kept = (await page.post("/pronunciation/own", json={"texts": ["She sent the shirt  back to the shop.", "wi-fi"]})).json()
+        assert [s["text"] for s in kept["sentences"]] == ["She sent the shirt back to the shop.", "wi fi"]
+        azure.answer = answer(shirt=100.0)
+        checked = await page.post(f"/pronunciation/{kept['id']}/0", content=A_SECOND)
+        assert checked.json() == {"heard": True, "word": 3, "swap": SH_AS_S}
+        await page.get(f"/pronunciation/{kept['id']}/0/voice", params={"word": 3})
+        assert sarvam.speech == ["shirt."]
+        assert (await page.post("/pronunciation/own-gone/0", content=A_SECOND)).status_code == 404
+
+
+@pytest.mark.parametrize("texts", [["I have 3 cats"], ["नमस्ते"], [""], ["..."], ["a " * 100], ["one"] * 2 + [f"w{'o' * n}" for n in range(12)]])
+async def test_own_words_that_are_refused(monkeypatch, texts):
+    async with practice(monkeypatch) as (page, _, _):
+        refused = await page.post("/pronunciation/own", json={"texts": texts})
+        assert refused.status_code == 422 and isinstance(refused.json()["detail"], str)
+    async with practice(monkeypatch, origin="https://evil.test") as (page, _, _):
+        assert (await page.post("/pronunciation/own", json={"texts": ["shop"]})).status_code == 403
+
+
+async def test_only_the_newest_own_words_are_kept(monkeypatch):
+    async with practice(monkeypatch, replace(SETTINGS, own_kept=1)) as (page, _, _):
+        first, second = [(await page.post("/pronunciation/own", json={"texts": [t]})).json()["id"] for t in ("shop", "ship")]
+        assert (await page.get(f"/pronunciation/{first}/0/voice")).status_code == 404
+        assert (await page.get(f"/pronunciation/{second}/0/voice")).status_code == 200
+
+
+# --- Any word, in swaps.py --------------------------------------------------
+
+
+def said(word: str, *sounds: tuple[str, str]) -> Said:
+    """The sound that was wanted, and the one that was heard."""
+    return Said(word, tuple(Sound(wanted, {heard: 100.0, wanted: 100.0 if heard == wanted else 5.0}) for wanted, heard in sounds))
+
+
+def found_in(*words: Said) -> list[str]:
+    return [words[swap.place].word for swap in swaps(dict(enumerate(words)), PAIRS)]
+
+
+def test_a_vowel_only_counts_in_a_short_clear_word():
+    live, city = said("live", ("l", "l"), ("ɪ", "i"), ("v", "v")), said("city", ("s", "s"), ("ɪ", "i"), ("t", "t"), ("i", "ɪ"))
+    assert found_in(live) == ["live"]
+    assert found_in(city, said("the", ("ð", "ð"), ("i", "ɪ")), said("been", ("b", "b"), ("ɪ", "i"), ("n", "n"))) == []
+
+
+def test_the_vowels_of_bed_bad_and_bud():
+    bad = said("bad", ("b", "b"), ("æ", "ɛ"), ("d", "d"))
+    bud = said("cut", ("k", "k"), ("ʌ", "æ"), ("t", "t"))
+    either = said("catch", ("k", "k"), ("æ", "ɛ"), ("tʃ", "tʃ"))
+    assert found_in(bad, bud, either) == ["bad", "cut"]
+
+
+def test_sounds_that_blend_into_the_next_word_are_right():
+    this, year, book = said("this", ("ð", "ð"), ("ɪ", "ɪ"), ("s", "ʃ")), said("year", ("j", "j")), said("book", ("b", "b"))
+    assert found_in(this, year) == []
+    assert found_in(this, book) == ["this"]
+    question = said("question", ("k", "k"), ("w", "w"), ("ɛ", "ɛ"), ("s", "ʃ"), ("tʃ", "tʃ"), ("ə", "ə"), ("n", "n"))
+    lunch, chair = said("lunch", ("l", "l"), ("ʌ", "ʌ"), ("n", "n"), ("tʃ", "ʃ")), said("chair", ("tʃ", "ʃ"), ("ɛɹ", "ɛɹ"))
+    assert found_in(question, lunch, chair) == ["chair"]
+
+
+def test_a_small_lead_only_counts_when_the_sentence_is_about_the_sound():
+    """Real Azure gave a right "put" 10 more for F than for P."""
+    close = [Said("put", (Sound("p", {"f": 100, "p": 90}),)), Said("it")]
+    assert judge(Sentence("*Put* it."), close, SETS["f-p"], lead=15)["word"] == 0
+    assert judge(Sentence("Put it."), close, SETS["office"], lead=15) == CLEAR

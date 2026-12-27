@@ -13,20 +13,20 @@ beforeEach(() => {
 test('a choice is remembered, and leaves the other one alone', () => {
   keep({ level: 'beginner' })
   keep({ speed: 'slow' })
-  assert.deepEqual(read(), { level: 'beginner', speed: 'slow' })
+  assert.deepEqual(read(), { level: 'beginner', speed: 'slow', sounds: 'off' })
 })
 
 test('something odd in the browser means the usual settings', () => {
-  for (const odd of ['hello', 'null', '{"level":"toString","speed":7}']) {
+  for (const odd of ['hello', 'null', '{"level":"toString","speed":7,"sounds":true}']) {
     kept.set('uchaarit-settings', odd)
-    assert.deepEqual(read(), { level: 'intermediate', speed: 'normal' })
+    assert.deepEqual(read(), { level: 'intermediate', speed: 'normal', sounds: 'off' })
   }
 })
 
 test('it works when the browser keeps nothing', () => {
   Object.assign(globalThis, { localStorage: undefined })
-  keep({ level: 'advanced', speed: 'fast' })
-  assert.deepEqual(settings(), { level: 'advanced', speed: 'fast' })
+  keep({ level: 'advanced', speed: 'fast', sounds: 'on' })
+  assert.deepEqual(settings(), { level: 'advanced', speed: 'fast', sounds: 'on' })
 })
 
 test('a chat hears about changes until it ends', () => {

@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
 from . import chatlog, pronunciation, registration, resume, topics
-from .azure import Azure
+from .azure import Azure, Ear
 from .bring_back import WELCOMES, Phrase, read_phrase
 from .challenge_session import ChallengeSession
 from .chat_report import practice
@@ -49,10 +49,11 @@ def create_app(
     azure: Azure | None = None,
 ) -> FastAPI:
     limits = limits or Limits()
+    ear = Ear(azure, settings) if azure else None
     app = FastAPI(title="Uchaarit", docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(registration.routes(people))
     app.include_router(topics.routes(client, settings, gemini_key))
-    app.include_router(pronunciation.routes(client, settings, azure))
+    app.include_router(pronunciation.routes(client, settings, ear))
     app.include_router(resume.routes(client, settings))
 
     @app.websocket("/talk/{mode}")
@@ -85,6 +86,8 @@ def create_app(
                         keyterms=terms,
                         level=chosen(browser, "level", LEVELS, USUAL),
                         speed=chosen(browser, "speed", SPEEDS, "normal"),
+                        ear=ear,
+                        sounds=browser.query_params.get("sounds", ""),
                     ).run()
                     return
                 phrase = await phrase_from(browser, deck)
@@ -116,6 +119,8 @@ def create_app(
                             keyterms=keyterms(account.name if account else "", job, theirs.names),
                             level=level,
                             speed=chosen(browser, "speed", SPEEDS, "normal"),
+                            ear=ear,
+                            sounds=browser.query_params.get("sounds", ""),
                         ).run()
                         return
                     write = partial(write_questions, role.job, role.field, role.subjects, client, timed, key, also=also)
@@ -136,6 +141,8 @@ def create_app(
                     keyterms=keyterms(account.name if account else "", job),
                     level=level,
                     speed=chosen(browser, "speed", SPEEDS, "normal"),
+                    ear=ear,
+                    sounds=browser.query_params.get("sounds", ""),
                 ).run()
         except WebSocketDisconnect:
             pass  # They left before the chat began.

@@ -92,6 +92,7 @@ from .scene import LISTENERS, SCENES, Line, exchanges, remembered, scene_for, tr
 from .scene_session import WHAT_WENT_WELL
 from .session import describe
 from .sound import to_16k
+from .swaps import places
 from .topic_list import EASY, HARD, MEDIUM
 from .topics import LISTED, NotAnArea, Topic, chance_of_area
 from .topics import write as write_topic
@@ -658,10 +659,11 @@ async def main(only: str) -> None:
 
             sound = to_16k(b"".join([chunk async for chunk in speak(client, settings, text())]))
             words = await assess(azure, sentence.text, sound, settings.mic_rate, settings.wait_for_azure)
+            about = sentence.targets or range(len(sentence.words))
             judged = pronunciation.judge(sentence, words, pronunciation.SETS[name])
             place, swap = judged["word"], judged["swap"]
             got = sentence.words[place] if place is not None else None
-            targets = [w for p, w in pronunciation.places(sentence, words).items() if p in sentence.targets]
+            targets = [w for p, w in places(sentence.words, words).items() if p in about]
             scores = f"{swap['heard']} instead of {swap['wanted']}. " if swap else ""
             scores += "; ".join(map(pronunciation.describe, targets)) or "nothing heard"
             results.append((bool(words) and got == wanted, said or sentence.text, f"{got or 'all clear'}, should be {wanted or 'all clear'}. {scores}"))

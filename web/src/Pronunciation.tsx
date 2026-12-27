@@ -1,52 +1,69 @@
-import { type ReactNode, useEffect, useState } from 'react'
-import { bare, type SoundSet, soundSets, wordsOf } from './sounds'
+import { type FormEvent, type ReactNode, useState } from 'react'
+import { bare, ownSet, type SoundSet, useSoundSets, wordsOf } from './sounds'
 import { useSounds } from './useSounds'
 import { VoiceGrid } from './VoiceGrid'
 import { Wordmark } from './Wordmark'
 
+type PractiseSoundsProps = { onOpen: () => void; onChat?: () => void } // onChat only if they have a chat left.
+
 /** On the start page, if this website offers it. */
-export function PractiseSounds({ onOpen }: { onOpen: (sets: SoundSet[]) => void }) {
-  const [sets, setSets] = useState<SoundSet[]>([])
-  useEffect(() => {
-    let gone = false
-    soundSets().then(
-      (found) => gone || setSets(found),
-      (error) => console.warn(error),
-    )
-    return () => {
-      gone = true
-    }
-  }, [])
-  if (!sets.length) return null
+export function PractiseSounds({ onOpen, onChat }: PractiseSoundsProps) {
+  if (!useSoundSets().length) return null
 
   return (
-    <section className="today" aria-label="Pronunciation practice">
+    <section className="today" aria-label="Pronunciation">
       <h2>
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M3 8v4m3.5-7v10M10 2v16m3.5-13v10M17 8v4" />
         </svg>
-        Pronunciation practice
+        Pronunciation
       </h2>
-      <p>Sounds that people often mix up</p>
+      <p>Practise sentences or your own words, or just chat and find out which words were unclear.</p>
       <div>
-        <button onClick={() => onOpen(sets)}>Practise pronunciation</button>
+        <button onClick={onOpen}>Practise</button>
+        {onChat && <button onClick={onChat}>Chat with checking on</button>}
       </div>
+      {onChat && <p className="small">In that chat, your answers also go to Microsoft Azure. You can switch it off in the settings.</p>}
     </section>
   )
 }
 
-/** Choose a sound, then say its sentences one by one. */
-export function Sounds({ sets, onLeave }: { sets: SoundSet[]; onLeave: () => void }) {
-  const [set, setSet] = useState<SoundSet | null>(null)
-  if (set) return <Practice key={set.id} set={set} onLeave={() => setSet(null)} />
+type SoundsProps = {
+  sets: SoundSet[]
+  open: 'choose' | SoundSet
+  onOpen: (open: 'choose' | SoundSet) => void
+  onLeave: () => void
+}
+
+/** Choose what to practise, then say its sentences one by one. */
+export function Sounds({ sets, open, onOpen, onLeave }: SoundsProps) {
+  const [chose, setChose] = useState(false) // Otherwise a report opened the set, and they go back there.
+  if (open !== 'choose') return <Practice key={open.id} set={open} onLeave={chose ? () => onOpen('choose') : onLeave} />
+
+  const pick = (set: SoundSet) => {
+    setChose(true)
+    onOpen(set)
+  }
+  const pairs = sets.filter((one) => one.tip)
+  const themes = sets.filter((one) => !one.tip)
 
   return (
     <Page onLeave={onLeave}>
       <div className="choose">
         <h1 className="topic">What would you like to say more clearly?</h1>
+        <OwnWords onPick={pick} />
+        <h2>Sentences for everyday life</h2>
+        <nav className="themes" aria-label="Choose a subject">
+          {themes.map((one) => (
+            <button key={one.id} onClick={() => pick(one)}>
+              {one.name}
+            </button>
+          ))}
+        </nav>
+        <h2>Sounds that people mix up</h2>
         <nav className="goals" aria-label="Choose a sound">
-          {sets.map((one) => (
-            <button key={one.id} onClick={() => setSet(one)}>
+          {pairs.map((one) => (
+            <button key={one.id} onClick={() => pick(one)}>
               {one.name}
               <span>{examples(one)}</span>
             </button>
@@ -62,6 +79,41 @@ export function Sounds({ sets, onLeave }: { sets: SoundSet[]; onLeave: () => voi
         </ol>
       </div>
     </Page>
+  )
+}
+
+function OwnWords({ onPick }: { onPick: (set: SoundSet) => void }) {
+  const [text, setText] = useState('')
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setProblem('')
+    try {
+      // Each line is one thing to say.
+      onPick(await ownSet(text.split('\n').map((line) => line.trim()).filter(Boolean)))
+    } catch (error) {
+      setProblem((error as Error).message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="own-words" onSubmit={submit}>
+      <label htmlFor="own-words">Your own words or sentences</label>
+      <textarea
+        id="own-words"
+        rows={2}
+        maxLength={1000}
+        placeholder="Type a word or a sentence. Start a new line for the next one."
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      {problem && <p className="notice">{problem}</p>}
+      <button disabled={busy || !text.trim()}>Practise these</button>
+    </form>
   )
 }
 
@@ -88,14 +140,14 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
               </button>
             )}
             <button className={again.length ? '' : 'main'} onClick={onLeave}>
-              Choose another sound
+              Practise something else
             </button>
           </div>
         </div>
         <div className="panel">
           <div className="notes">
             <h2>{set.name}</h2>
-            <p>{set.tip}</p>
+            <p>{set.tip || 'Say the words slowly first, then at your usual speed.'}</p>
           </div>
         </div>
       </Page>
@@ -150,11 +202,15 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
           ) : !result.heard ? (
             <p>We didn't hear the sentence. Say it a little louder, close to the microphone.</p>
           ) : word === null ? (
-            <p>{list(sentence.targets.map((place) => `"${bare(words[place])}"`))} came through clearly.</p>
+            <p>
+              {sentence.targets.length
+                ? `${list(sentence.targets.map((place) => `"${bare(words[place])}"`))} came through clearly.`
+                : 'That was clear. We heard no mixed-up sounds.'}
+            </p>
           ) : (
             <>
               <p>{result.swap ? `In "${name}", we heard ${result.swap.heard} instead of ${result.swap.wanted}.` : `We didn't hear "${name}".`} Listen to it, then say the sentence again.</p>
-              <p className="hint">{set.tip}</p>
+              <p className="hint">{result.swap?.tip ?? set.tip}</p>
             </>
           )}
         </div>
