@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Level, Mic, Speaker } from './audio'
 import { nextCard } from './deck'
+import type { Run } from './resolution'
 import { answered, bringBack, due, type Phrase, recalled, remember } from './memory'
 import type { Report } from './reports'
 import type { Resume } from './resume'
@@ -220,7 +221,7 @@ export function explain(error: unknown): string {
 }
 
 type Live = { socket?: WebSocket; mic?: Mic; speaker?: Speaker; tape?: Tape; deaf?: boolean; answered?: boolean; result?: Result; unfollow?: () => void }
-export type Result = { report: Report; kept: boolean }
+export type Result = { report: Report; kept: boolean; new_year?: Run | null } // Only a 45-second talk has the last one.
 
 const WAIT_FOR_REPORT = 20_000 // Milliseconds.
 const LATER = 2 // Days. A mistake the coach did not mention comes back after the ones it did.

@@ -1,6 +1,6 @@
 """Accounts, kept in a Postgres database: who someone is, their progress and how many chats and challenges they had today.
 
-Their reports are kept too, see chat_report.py. No voice and no conversations are.
+Their reports are kept too, see chat_report.py, and their days in the New Year challenge, see new_year.py. No voice and no conversations are.
 """
 
 import asyncio
@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from .chat_report import Report
 from .limits import today_in_india
+from .new_year import Run, can_start, first_day
 
 log = logging.getLogger(__name__)
 
@@ -52,10 +53,17 @@ create table if not exists reports (
     google_id text not null references accounts on delete cascade,
     report jsonb not null
 );
+create table if not exists new_year (
+    google_id text primary key references accounts on delete cascade,
+    started date not null,
+    days date[] not null default '{}',
+    shoutout text
+);
 create index if not exists reports_of on reports (google_id, id);
 alter table accounts enable row level security;
 alter table sign_ins enable row level security;
 alter table reports enable row level security;
+alter table new_year enable row level security;
 """
 
 
@@ -71,6 +79,7 @@ class Account:
     progress: dict | None
     chats_left: int  # Today.
     challenges_left: int = CHALLENGES_A_DAY
+    new_year: Run | None = None  # None if they have not joined.
 
 
 def hashed(token: str) -> str:
@@ -86,10 +95,14 @@ def _read(saved: str) -> Report | None:
         return None
 
 
+def _run_in(row: asyncpg.Record) -> Run:
+    return Run(row["started"], tuple(sorted(row["days"])), row["shoutout"])
+
+
 class Accounts:
     def __init__(self, url: str, today: Callable[[], date] = today_in_india):
         self._url = url
-        self._today = today
+        self.today = today
         self._pool: asyncpg.Pool | None = None
         self._connecting = asyncio.Lock()
 
@@ -108,10 +121,11 @@ class Accounts:
     async def find(self, token: str) -> Account | None:
         rows = await self._run(
             """select google_id, name, email, progress, case when chat_day = $2 then chats else 0 end as chats,
-                case when chat_day = $2 then challenges else 0 end as challenges
-            from accounts join sign_ins using (google_id)
+                case when chat_day = $2 then challenges else 0 end as challenges,
+                started, days, shoutout
+            from accounts join sign_ins using (google_id) left join new_year using (google_id)
             where token_hash = $1 and since > now() - make_interval(days => $3)""",
-            hashed(token), self._today(), SIGNED_IN_DAYS,
+            hashed(token), self.today(), SIGNED_IN_DAYS,
         )
         if not rows:
             return None
@@ -124,6 +138,7 @@ class Accounts:
             progress,
             chats_left=max(0, CHATS_A_DAY - row["chats"]),
             challenges_left=max(0, CHALLENGES_A_DAY - row["challenges"]),
+            new_year=_run_in(row) if row["started"] else None,
         )
 
     async def save_progress(self, google_id: str, progress: dict) -> None:
@@ -142,8 +157,37 @@ class Accounts:
                 chats = $3 + case when chat_day = $2 then chats else 0 end,
                 challenges = $4 + case when chat_day = $2 then challenges else 0 end
             where google_id = $1""",
-            google_id, self._today(), chats, challenges,
+            google_id, self.today(), chats, challenges,
         )
+
+    async def join_new_year(self, google_id: str) -> None:
+        """Starts the challenge, or starts it again if they missed too many days."""
+        today = self.today()
+        run = await self._new_year(google_id)
+        if can_start(today) and (run is None or run.over(today)):
+            await self._run(
+                """insert into new_year (google_id, started) values ($1, $2)
+                on conflict (google_id) do update set started = $2, days = '{}', shoutout = null""",
+                google_id, first_day(today),
+            )
+
+    async def add_new_year_day(self, google_id: str) -> Run | None:
+        """They gave a whole talk today. Returns their challenge, or None if they are not in it."""
+        today = self.today()
+        run = await self._new_year(google_id)
+        if run is None or today < run.started or today in run.days or run.finished or run.over(today):
+            return run
+        await self._run(
+            "update new_year set days = array_append(days, $2) where google_id = $1 and not $2 = any(days)", google_id, today
+        )
+        return await self._new_year(google_id)
+
+    async def set_shoutout(self, google_id: str, name: str | None) -> None:
+        await self._run("update new_year set shoutout = $2 where google_id = $1", google_id, name)
+
+    async def _new_year(self, google_id: str) -> Run | None:
+        rows = await self._run("select started, days, shoutout from new_year where google_id = $1", google_id)
+        return _run_in(rows[0]) if rows else None
 
     async def save_report(self, google_id: str, report: Report) -> None:
         """If it was saved before, this takes its place. A challenge gets its second take later."""

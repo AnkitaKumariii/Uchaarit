@@ -11,6 +11,7 @@ import { People } from './People'
 import { Progress } from './Progress'
 import type { Report as Made } from './reports'
 import { Report } from './Report'
+import { afterTalk } from './resolution'
 import { Sounds } from './Pronunciation'
 import type { SoundSet } from './sounds'
 import { SettingsMenu } from './Settings'
@@ -69,14 +70,18 @@ export default function App() {
 
   if (!talk.mode) {
     const { result } = talk
-    const afterReport = ({ report, kept }: Result, leave: () => void) => {
+    const run = people.account?.new_year
+    const afterReport = ({ report, kept, new_year }: Result, leave: () => void) => {
       const go = (next: 'start' | 'progress') => {
         leave()
         setPage(next)
         if (kept) saved.load()
       }
+      const now = challenge && (new_year ?? run)
+      const newYear = now && people.registration && afterTalk(now, people.registration.new_year)
       return (
         <>
+          {newYear && <p className="counted">{newYear}</p>}
           <button className={challenge ? '' : 'main'} onClick={() => go('start')}>
             Done
           </button>
@@ -102,6 +107,7 @@ export default function App() {
       return (
         <Challenge
           today={challenge.topic}
+          counts={run?.state === 'on' && run.starts_in === 0 && !run.today}
           onFirstTalk={onFirstTalk}
           onLeave={() => setChallenge(null)}
           afterReport={(result) => afterReport(result, () => setChallenge(null))}

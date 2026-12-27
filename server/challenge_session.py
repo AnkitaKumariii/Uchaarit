@@ -25,6 +25,7 @@ from .delivery import Delivery, Word, measure
 from .fixes import said_better, tidy
 from .keyterms import keyterms, short_forms
 from .limits import Limits, Refused
+from .new_year import WHOLE_TALK
 from .session import Answer, ListeningError, describe, describe_event, friendly, join
 from .topics import LISTED, Topic
 
@@ -52,6 +53,7 @@ class ChallengeSession:
         count: Callable[[], Awaitable[None]] | None = None,
         keep_report: Callable[[Report], Awaitable[bool]] | None = None,
         name: str = "",
+        whole_talk: Callable[[], Awaitable[dict | None]] | None = None,
     ):
         self._browser = browser
         self._client = client
@@ -60,6 +62,8 @@ class ChallengeSession:
         self._count = count
         self._keep_report = keep_report  # None for visitors.
         self._name = name  # Empty for visitors.
+        self._whole_talk = whole_talk  # Counts the day for the New Year challenge. None for visitors.
+        self._heard = 0  # Bytes of sound in this take.
         self._keyterms: str | None = None
         self._coach = Coach(client, settings, "everyday")
 
@@ -101,7 +105,10 @@ class ChallengeSession:
                 await self._problem(friendly(error))
                 continue
             kept = bool(self._keep_report) and await self._keep_report(report)
-            await self._browser.send_json({"type": "report", "report": report.model_dump(mode="json"), "kept": kept})
+            new_year = await self._whole_talk() if self._whole_talk and self._heard >= WHOLE_TALK * self._most_sound else None
+            await self._browser.send_json(
+                {"type": "report", "report": report.model_dump(mode="json"), "kept": kept, "new_year": new_year}
+            )
             takes += 1
             if takes == TAKES:
                 return
@@ -135,11 +142,15 @@ class ChallengeSession:
             raise WebSocketDisconnect(message.get("code", 1000))
         return message
 
+    @property
+    def _most_sound(self) -> int:
+        return self._settings.challenge_seconds * self._settings.mic_rate * 2
+
     async def _sound(self):
         """The talk, up to its time limit."""
-        left = self._settings.challenge_seconds * self._settings.mic_rate * 2
+        self._heard = 0
         wait: float | None = THINK_LIMIT
-        while left > 0:
+        while (left := self._most_sound - self._heard) > 0:
             try:
                 message = await asyncio.wait_for(self._receive(), wait)
             except asyncio.TimeoutError:
@@ -148,7 +159,7 @@ class ChallengeSession:
                 return
             if audio := message.get("bytes"):
                 yield audio[:left]
-                left -= len(audio)
+                self._heard += len(audio[:left])
 
     # --- To Sarvam ---------------------------------------------------------
 

@@ -21,6 +21,7 @@ DATABASE = os.getenv("TEST_DATABASE_URL", "")
 NOWHERE = "postgresql://nobody@127.0.0.1:1/none"
 SITE = "https://coach.test"
 FRIDAY, SATURDAY = date(2026, 12, 25), date(2026, 12, 26)
+OFFER = {"open": True, "length": 21, "misses": 3, "starts": "2027-01-01", "starts_in": 7, "last_start": "2027-01-31"}
 PROGRESS = {
     "phrases": [{"said": "I have went", "better": "I went", "aloud": "I went home", "mode": "everyday", "due": 20_812, "recalled": 1}],
     "streak": 4,
@@ -98,11 +99,12 @@ async def test_without_the_database_people_can_still_talk():
 
 @needs_database
 async def test_progress_follows_them_to_another_device(accounts):
+    accounts.today = lambda: FRIDAY
     async with page(accounts) as laptop, page(accounts) as phone:
         visitor = (await laptop.get("/account")).json()
-        assert visitor == {"registration": {"client_id": "client-id", "free_chats": 3, "free_challenges": 3, "chats_a_day": 3, "challenges_a_day": 3}, "account": None}
+        assert visitor == {"registration": {"client_id": "client-id", "free_chats": 3, "free_challenges": 3, "chats_a_day": 3, "challenges_a_day": 3, "new_year": OFFER}, "account": None}
 
-        assert await sign_in(laptop) == {"name": "Asha", "email": "asha@example.com", "chats_left": 3, "challenges_left": 3, "progress": None}
+        assert await sign_in(laptop) == {"name": "Asha", "email": "asha@example.com", "chats_left": 3, "challenges_left": 3, "progress": None, "new_year": None}
         assert (await laptop.put("/account/progress", json=PROGRESS)).status_code == 204
         assert (await sign_in(phone))["progress"] == PROGRESS
         assert (await sign_in(page(accounts), "Ravi"))["progress"] is None
@@ -219,7 +221,7 @@ async def test_a_sign_in_ends_after_90_days(accounts):
 @needs_database
 async def test_chats_are_counted_for_each_day(accounts):
     day = FRIDAY
-    accounts._today = lambda: day
+    accounts.today = lambda: day
     token = await accounts.sign_in("id", "Asha", "asha@example.com")
     for left in (2, 1, 0, 0):
         await accounts.count_chat("id")

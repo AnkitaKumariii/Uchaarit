@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
+import type { Offer, Run } from './resolution'
 import { onChange, progress, saved, type SavedProgress, sync, unsaved } from './memory'
 
 /** Signing in, and keeping what this browser remembers in step with the account. See server/registration.py. */
 
-export type Registration = { client_id: string; free_chats: number; free_challenges: number; chats_a_day: number; challenges_a_day: number }
-type Account = { name: string; email: string; chats_left: number; challenges_left: number; progress: SavedProgress | null }
+export type Registration = { client_id: string; free_chats: number; free_challenges: number; chats_a_day: number; challenges_a_day: number; new_year: Offer }
+type Account = { name: string; email: string; chats_left: number; challenges_left: number; progress: SavedProgress | null; new_year: Run | null }
 // Without registration everything is open: it is turned off, or the database is down.
 type Look = { registration: Registration | null; account: Account | null }
 
@@ -103,5 +104,24 @@ export function useAccount() {
     [attempt, refresh],
   )
 
-  return { registration, account, problem, watch, signIn, signOut, remove }
+  const joinNewYear = useCallback(
+    () =>
+      attempt(async () => {
+        await ask('POST', '/new-year')
+        await refresh()
+      }),
+    [attempt, refresh],
+  )
+  const signInAndJoin = useCallback((credential: string) => signIn(credential).then(joinNewYear), [signIn, joinNewYear])
+  /** We may post this name, or no name. */
+  const setShoutout = useCallback(
+    (name: string | null) =>
+      attempt(async () => {
+        await ask('PUT', '/new-year/shoutout', { name })
+        await refresh()
+      }),
+    [attempt, refresh],
+  )
+
+  return { registration, account, problem, watch, signIn, signInAndJoin, signOut, remove, joinNewYear, setShoutout }
 }

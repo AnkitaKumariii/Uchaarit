@@ -155,7 +155,7 @@ export function useChallenge(topic: Topic | null, onFirstTalk: () => void) {
           tapes.current.pop()?.erase()
           stopTake(message.text)
         } else {
-          const { report, kept } = message
+          const { report, kept, new_year } = message
           const take = tapes.current.at(-1)?.cut({ start: 0, end: Infinity }) ?? null
           if (now.first) {
             now.first = false
@@ -164,7 +164,7 @@ export function useChallenge(topic: Topic | null, onFirstTalk: () => void) {
             for (const mistake of report.mistakes.slice(0, PRACTISE)) remember(mistake, 'everyday')
           }
           const open = report.challenge?.second === null
-          setState((before) => ({ ...before, stage: 'report', result: { report, kept }, audio: [...before.audio, take], open }))
+          setState((before) => ({ ...before, stage: 'report', result: { report, kept, new_year: new_year ?? before.result?.new_year }, audio: [...before.audio, take], open }))
         }
       }
     },
