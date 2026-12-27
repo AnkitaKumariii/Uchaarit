@@ -159,3 +159,13 @@ async def test_it_asks_about_a_problem_and_a_result_before_it_moves_on():
 def test_advice_that_only_repeats_them_is_replaced():
     found = read_findings(f"steps | partly | {SAID} | {SAID}\nresult | partly | {SAID} | -", ["steps", "result"], [SAID])
     assert [f.add for f in found] == ["Say what you would do first, next and last.", "Say what changed in the end, and how you know."]
+
+
+async def test_it_asks_nothing_more_after_their_own_question():
+    class Coach:
+        async def line(self, *_):
+            return "Teams are often small. What else would you like to know?"
+
+    history = [{"role": "assistant", "content": CLOSING}, {"role": "user", "content": "How big is the team?"}]
+    said = "".join([piece async for piece in interview().reply(Coach(), history)])
+    assert said == f"Teams are often small. {REPORT_NEXT} {GOODBYE}"

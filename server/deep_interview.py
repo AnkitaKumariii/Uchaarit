@@ -54,6 +54,7 @@ _ALWAYS_READY = {
 
 # How to tell that the interviewer has asked for it.
 _ASKS_ABOUT = {
+    "reasons": re.compile(r"\bwhy\b", re.IGNORECASE),
     "problem": re.compile(r"\b(wrong|hard|hardest|difficult|problem|fail\w*|crash\w*|broke|bug)\b", re.IGNORECASE),
     "result": re.compile(r"\b(results?|how did you (know|check|test|measure)|what changed|came of)\b", re.IGNORECASE),
 }
@@ -235,6 +236,7 @@ class DeepInterview:
         answer, here = history[-1]["content"], self.place(history)
         if here == len(self.topics):
             said = await coach.line(_THEIR_QUESTION.format(job=self.role.job), answer, "Interviewer")
+            said = " ".join(sentence for sentence in re.split(r"(?<=[.!?])\s+", said) if not sentence.endswith("?"))  # It is over.
             yield f"{said or 'Thank you.'} "
             yield f"{REPORT_NEXT} {GOODBYE}"
             return

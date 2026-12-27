@@ -56,7 +56,7 @@ real interviewer for this job will talk about each of them for a few minutes: {j
 
 Rules:
 - Exactly one line for each topic, in the same order.
-- For something they made or did, ask them to explain one real part of it: what it had to do, or what they did in it. Name it
+- For something they made or did, ask what it had to do, or what they did in it. Name it
   as the resume does, or use a short form if its name is long. The follow-up questions will dig deeper.
 - For a situation from the job, describe one moment when something goes wrong, starting with You or A, and then ask: What would you
   do? It is made up, so it has nothing to do with the other topics or with anything on the resume.
