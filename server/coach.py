@@ -26,6 +26,7 @@ from .fixes import (
     ended,
     plain,
     said_better,
+    shares_a_word,
     shorter,
     short_sentences,
     since_to_for,
@@ -544,7 +545,7 @@ class Coach:
             if text.upper().startswith("NONE"):
                 return None
             text = await self._correct(question, text)  # They will say it, so it must not have a mistake of its own.
-            if plain(text) == plain(answer):
+            if plain(text) == plain(answer) or not shares_a_word(text, answer):
                 return None
             state = {"question": question, "answer": without_fillers(answer), "guess": text}
             chances, whole = await asyncio.gather(self._judge(state, meant=_COULD_MEAN), self.chance_whole(text))

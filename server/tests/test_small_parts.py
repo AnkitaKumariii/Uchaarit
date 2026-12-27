@@ -9,7 +9,7 @@ from server.care import needs_care
 from server.coach import _CORRECT_AGAIN_PROMPT, _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
 from server.config import Settings
 from server.delivery import Word, clip, measure
-from server.fixes import Change, Fix, changes, ended, short_sentences, since_to_for, spelled_out, standard, swap, tidy, used
+from server.fixes import Change, Fix, changes, ended, shares_a_word, short_sentences, since_to_for, spelled_out, standard, swap, tidy, used
 from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
 
@@ -453,3 +453,9 @@ def test_a_sentence_that_is_not_good_is_written_again(second, better):
         assert (fix.said, fix.better, fix.instead_of, fix.guess) == (None, better, "Means it is good to start anything.", False)
     else:
         assert (fix.said, fix.better, fix.aloud) == ("Means", "It means", "")
+
+
+def test_a_guess_has_one_of_their_words():
+    assert shares_a_word("I went home and slept.", "me go home sleep")
+    assert shares_a_word("I sleep a lot.", "slept")
+    assert not shares_a_word("I dreamt about something interesting.", "Yeno yeah")

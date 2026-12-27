@@ -155,6 +155,12 @@ def ended(text: str) -> str:
     return text[:1].upper() + text[1:] + ("" if text.endswith((".", "?", "!")) else ".")
 
 
+def shares_a_word(text: str, answer: str) -> bool:
+    """Or a form of one, such as "slept" for "sleep". A sentence without any is made up."""
+    starts = {word[:3] for word in plain(answer).split() if word not in {"i", "a", "the", "to"}}
+    return any(word[:3] in starts for word in plain(text).split())
+
+
 def words_changed(fixes: list[Fix]) -> int:
     """How many words were wrong, missing or extra."""
     count = 0
