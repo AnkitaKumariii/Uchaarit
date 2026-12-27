@@ -37,7 +37,7 @@ async def test_from_start_to_end():
         at = 0
         for said in (
             f"Okay, thank you. Let's begin. {ASKS[0]}",
-            PROBES[0],
+            "Okay. Why did you use React for it?",
             "Got it. What went wrong with it?",  # Only one question at a time.
             f"Okay, thank you. Let's move on. {ASKS[1]}",
             "Okay. Which part of that did you do yourself?",  # The model wanted to go on after one answer.
@@ -94,7 +94,7 @@ async def test_it_moves_on_when_the_time_for_a_topic_is_over():
         deep._began -= used * 600
         return "".join([piece async for piece in deep.reply(Coach(), history)])
 
-    assert await says(0.2) == "Okay. Why React?"
+    assert await says(0.2) == "Got it. Why React?"
     assert ASKS[1] in await says(0.4)  # 0.6 of the time has gone.
     last = await says(0.2)
     assert ASKS[2] in last and "about 2 minutes left" in last
@@ -127,10 +127,35 @@ def test_findings_need_their_own_words():
 @pytest.mark.parametrize(
     "probe, said",
     [
-        ("Okay, so you used JSON. Why not plain text?", "Got it. Why not plain text?"),
-        ("Why not plain text?", "Got it. Why not plain text?"),
+        ("Okay, so you used JSON. Why not plain text?", "All right. Why not plain text?"),
+        ("Why not plain text?", "All right. Why not plain text?"),
         ("That's fine. Which part did you do?", "That's fine. Which part did you do?"),
     ],
 )
 def test_questions_do_not_all_start_the_same_way(probe, said):
-    assert _with_a_new_start(probe, 4) == said
+    assert _with_a_new_start(probe, 3) == said
+
+
+async def test_it_asks_about_a_problem_and_a_result_before_it_moves_on():
+    deep = interview()
+    await deep.prepare(600)
+    told = []
+
+    class Coach:
+        async def help(self, _):
+            return ""
+
+        async def line(self, instructions, *_):
+            told.append(instructions.rpartition("This time, ask about this: ")[2] if "This time" in instructions else "")
+            return f"Why did you pick number {len(told)}?"
+
+    history = [{"role": "assistant", "content": ASKS[0]}, {"role": "user", "content": SAID}]
+    for _ in range(4):
+        said = "".join([piece async for piece in deep.reply(Coach(), history)])
+        history += [{"role": "assistant", "content": said}, {"role": "user", "content": SAID}]
+    assert told[:2] == ["", ""] and told[2].startswith("something that went wrong")
+
+
+def test_advice_that_only_repeats_them_is_replaced():
+    found = read_findings(f"steps | partly | {SAID} | {SAID}\nresult | partly | {SAID} | -", ["steps", "result"], [SAID])
+    assert [f.add for f in found] == ["Say what you would do first, next and last.", "Say what changed in the end, and how you know."]

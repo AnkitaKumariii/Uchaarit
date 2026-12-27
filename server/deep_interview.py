@@ -52,17 +52,34 @@ _ALWAYS_READY = {
     "steps": "What would you do first, and what would you do after that?",
 }
 
+# How to tell that the interviewer has asked for it.
+_ASKS_ABOUT = {
+    "problem": re.compile(r"\b(wrong|hard|hardest|difficult|problem|fail\w*|crash\w*|broke|bug)\b", re.IGNORECASE),
+    "result": re.compile(r"\b(results?|how did you (know|check|test|measure)|what changed|came of)\b", re.IGNORECASE),
+}
+
+# What to add next time, for when the model has no advice.
+_ADVICE = {
+    "own_part": "Say which part you did yourself.",
+    "reasons": "Say why you chose it, and what else you could have done.",
+    "problem": "Say what went wrong, and what you did about it.",
+    "result": "Say what changed in the end, and how you know.",
+    "steps": "Say what you would do first, next and last.",
+}
+
 _PROBE = """
 You are a calm, sharp interviewer for {job}, talking aloud to a candidate who is learning to speak English. You are
 talking about one thing: {topic}. You get all that was said about it so far. Write what you say next.
 
-{start}
+Write only one question, with nothing before it.
 
 You want to hear {wanted}. Find what is still missing or thin, and ask for that:
 - If their last answer was general, or said only what "we" did, ask for one exact detail of it, from a new side.
 - If it was clear and exact, go deeper. Pick up a word they used, and ask why they chose it over something else, what
   happened when it failed, how they checked it, or what they would change with ten times the users or half the time.
 - If they did not do it or do not know, first say that is fine, and then ask about a part that they did do.
+
+- If two things they said do not agree, ask in a friendly way which of them it was.
 
 Rules:
 - One question of at most 18 words, in simple, standard spoken English. Start it with what, how, why, which or tell me.
@@ -75,10 +92,8 @@ Rules:
 Their resume says about it: {says}
 """.strip()
 
-# Saying their words back shows that we listened, but it sounds like a machine when every question starts that way.
-_SAY_IT_BACK = "First 2 to 6 neutral words that show you listened, such as: So it was the sensors. Then one question."
-_ONLY_ASK = "Write only one question, with nothing before it."
-_HEARD = ("I see.", "Got it.", "All right.")
+# Said before a question. Chosen here, because the model starts every one of them with "Okay, so you ...".
+_HEARD = ("I see.", "Got it.", "Okay.", "All right.", "Thanks.")
 
 _THEIR_QUESTION = """
 You are an AI interviewer in a practice interview for {job}. You asked the candidate if they have a question for you, and
@@ -103,7 +118,8 @@ what to add next time.
   they checked it. A reason is only clear if it really explains the choice.
 - missing: they never said it.
 - Copy their words exactly, at most 20 of them in a row, and only from lines that start with Candidate. For missing, write -.
-- What to add is one friendly sentence of at most 16 simple words about their own topic. For clear, write -.
+- What to add is one friendly sentence of at most 16 simple words, starting with Say. It names what an interviewer would
+  still want to know about their own topic, and never repeats what they said. For clear, write -.
 - Judge only what they said, never their grammar or their accent. Never add a fact.
 Write only these lines.
 """.strip()
@@ -253,19 +269,21 @@ class DeepInterview:
         if answers > topic.most or self._used >= topic.ends:
             return ""
         instructions = _PROBE.format(
-            start=_SAY_IT_BACK if answers % 3 == 1 else _ONLY_ASK,
             job=self.role.job,
             topic=topic.spoken,
             says=topic.says,
             wanted="; ".join(topic.wanted.values()),
         )
+        asked = [m["content"] for m in said if m["role"] == "assistant"]
+        unasked = [name for name, words in _ASKS_ABOUT.items() if name in topic.wanted and not any(words.search(m) for m in asked)]
+        if unasked and topic.most - answers < len(unasked):  # Otherwise it can spend all its questions on their reasons.
+            instructions += f"\n\nThis time, ask about this: {topic.wanted[unasked[0]]}."
         written = await coach.line(instructions, _transcript(said), "Interviewer")
         if written.startswith("NEXT") and answers >= FEWEST_ANSWERS:
             return ""
-        asked = [m["content"] for m in said if m["role"] == "assistant"]
         probe = written[: written.find("?") + 1]  # Only one question at a time.
         if probe and "NEXT" not in probe and not any(_question(probe) in plain(words) for words in asked):
-            return probe if answers % 3 == 1 else _with_a_new_start(probe, answers)
+            return _with_a_new_start(probe, len(history) // 2)
         ready = (_ALWAYS_READY[name] for name in topic.wanted)
         return next((f"Okay. {words}" for words in ready if not any(words in m for m in asked)), "")
 
@@ -298,16 +316,17 @@ def read_findings(reply: str, wanted: list[str], answers: list[str]) -> list[Fin
         elif not plain(quote) or not any(f" {plain(quote)} " in words for words in said):
             note("REPORT", f"{name}: the words that show it were not theirs")
             continue
-        add = "" if level == "clear" or not re.search(r"\w", add) else add
+        useful = len(add.split()) > 2 and not any(plain(add) in words for words in said)  # Not their own words again.
+        add = "" if level == "clear" else add if useful else _ADVICE[name]
         found[name] = Finding(name=name, level=level, quote=quote[:500], add=add[:300])
     return [found[name] for name in wanted if name in found]
 
 
 def _with_a_new_start(probe: str, turn: int) -> str:
-    """The model likes to start each question with "Okay, so you ...", even when it is asked not to."""
+    """The next of our own few words, unless the model had something to say first, such as "That's fine."."""
     first, *rest = re.split(r"(?<=[.!])\s+", probe, maxsplit=1)
     if rest and not re.match(r"(okay|ok|so)\b", first, re.IGNORECASE):
-        return probe  # Such as "That's fine."
+        return probe
     return f"{_HEARD[turn % len(_HEARD)]} {rest[0] if rest else probe}"
 
 
