@@ -1,8 +1,8 @@
 /** What learners choose about the coach. The names are the server's, in server/level.py and server/config.py. */
 
 export const LEVELS = {
-  beginner: { name: 'Beginner', about: 'Easy words. The coach corrects the bigger mistakes and helps you fix them.' },
-  intermediate: { name: 'Intermediate', about: 'Everyday words. The coach asks you to fix a mistake yourself first.' },
+  beginner: { name: 'Beginner', about: 'Easy words. For a big mistake, the coach gives you two sentences to choose from.' },
+  intermediate: { name: 'Intermediate', about: 'Everyday words. For a big mistake, the coach asks you to fix it yourself first.' },
   advanced: { name: 'Advanced', about: 'Richer words and harder questions.' },
 }
 export const SPEEDS = { slow: { name: 'Slow' }, normal: { name: 'Normal' }, fast: { name: 'Fast' } }
