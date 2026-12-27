@@ -78,10 +78,8 @@ class Settings:
     big_fix_part: float = 0.2
 
     # At least this chance that another way to say a correct sentence is clearly more natural, and
-    # that it means the same. In our 14 tests, these limits showed 5 of 8 good ones, and none that changed the meaning or was
-    # not needed.
+    # it must also pass the two limits for a sentence above.
     sure_of_natural: float = 0.8
-    sure_it_means_the_same: float = 0.75
 
     # Answers of 2 to this many words are checked for making sense. Below this chance, the coach says
     # what they probably meant and asks if that is right. In our tests, jumbled answers scored 0.39 or less, and clear ones 0.84 or more.
@@ -113,8 +111,9 @@ class Settings:
     # usually whole sentences already.
     short_answer: int = 3
 
-    # How long the coach's reply waits for the correction, in seconds. It is usually ready first.
-    wait_for_fix: float = 1.0
+    # How long the coach's reply waits for the correction, in seconds. It is usually ready first: in our tests it took 0.5 to 0.8,
+    # and up to 1.6 for a sentence that had to be written again.
+    wait_for_fix: float = 1.5
     wait_for_first_fix: float = 3.0  # In the first win, the fix is the reply.
 
     # For a mock interview's questions: how long each source gets, in seconds. The learner is talking meanwhile.

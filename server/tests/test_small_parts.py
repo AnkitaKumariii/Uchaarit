@@ -318,7 +318,7 @@ class CoachWith(Coach):
 def test_a_known_phrase_is_corrected_without_the_model():
     coach = CoachWith(lambda answer: answer, chance=0.0)
     (fix,) = asyncio.run(coach.mistakes("", "I passed out in 2025"))
-    assert (fix.said, fix.better, fix.spoken()) == ("I passed out in", "I graduated in", "Small fix: I graduated in 2025.")
+    assert (fix.said, fix.better, fix.spoken()) == ("I passed out in", "I graduated in", "It's better to say: I graduated in 2025.")
 
 
 def test_a_grammar_mistake_comes_before_a_known_phrase():
@@ -395,7 +395,7 @@ def test_corrections_go_on_when_that_question_fails():
 
 def test_a_correction_is_said_in_its_sentence():
     fix = Fix("on good thing", "on the good things", aloud="I focus on the good things, and I'm happy.")
-    assert (fix.sentence_before, fix.spoken()) == ("I focus on good thing, and I'm happy", f"Small fix: {fix.aloud}")
+    assert (fix.sentence_before, fix.spoken()) == ("I focus on good thing, and I'm happy", f"It's better to say: {fix.aloud}")
     fix = Fix("on good thing", "on the good things")  # There is no good sentence with it.
     assert (fix.sentence_before, fix.spoken()) == ("on good thing", "You said: on good thing. The right words are: on the good things.")
     assert fix.as_dict()["aloud"] == ""

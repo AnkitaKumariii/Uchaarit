@@ -32,15 +32,13 @@ class Change:
 
 # Before a sentence with a mistake put right, and before a fuller way to say a short answer.
 CORRECTED = (
-    "Small fix",
     "It's better to say",
-    "One thing to change",
     "Say it like this",
     "A better way",
     "Here is how to say it",
-    "Let me polish that",
+    "Let me put that right",
     "Next time, say",
-    "Just one change",
+    "Let me say that again for you",
     "The usual way to say it",
 )
 FULLER = (
@@ -129,6 +127,18 @@ def changes(answer: str, corrected: str) -> list[Change]:
         better = after[max(0, b1 - 1) : b2 + 1]
         if len(said) <= LONGEST_FIX and len(better) <= LONGEST_FIX:
             found.append(Change(" ".join(said), " ".join(better)))
+    return found
+
+
+def shorter(change: Change) -> list[Change]:
+    """The change, and then without the word after it or before it. That word can be in the next sentence."""
+    said, better = change.said.split(), change.better.split()
+    found = [change]
+    if min(len(said), len(better)) > 2:
+        if said[-1] == better[-1]:
+            found.append(Change(" ".join(said[:-1]), " ".join(better[:-1])))
+        if said[0] == better[0]:
+            found.append(Change(" ".join(said[1:]), " ".join(better[1:])))
     return found
 
 

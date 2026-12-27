@@ -274,8 +274,8 @@ async def test_the_coach_says_the_correction_before_it_replies():
         await browser.speak()
         await browser.until(type="fix")
         shown = await browser.until(type="coach", text="That sounds fun. What did you do there?")
-        assert "Small fix" not in browser.log[shown]["text"]
-        assert sarvam.speech[-1].startswith("Small fix: Yesterday I went to college.")
+        assert "A better way" not in browser.log[shown]["text"]
+        assert sarvam.speech[-1].startswith("A better way: Yesterday I went to college.")
 
 
 async def test_a_short_answer_gets_a_fuller_one():

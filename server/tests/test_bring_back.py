@@ -31,7 +31,7 @@ async def test_the_same_mistake_again_is_corrected_and_not_praised():
         await browser.until(type="fix")
         await browser.until(type="audio_end", after=await browser.until(type="answer"))
         assert not [m for m in browser.log if m["type"] == "recalled"]
-        assert sarvam.speech[-1].startswith("Small fix: Yesterday I went to college.")
+        assert sarvam.speech[-1].startswith("A better way: Yesterday I went to college.")
 
 
 async def test_the_usual_opening_is_used_when_there_is_no_question():
