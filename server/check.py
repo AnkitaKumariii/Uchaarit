@@ -44,6 +44,7 @@ from .samples import (
     ALSO_NOT,
     ALSO_SUBJECTS,
     ANSWERS_TO_LEVELS,
+    BROKEN,
     BRUSHED_OFF,
     CLEAR,
     COACH_SAYS,
@@ -276,6 +277,23 @@ async def main(only: str) -> None:
                 said = "; ".join(f"{fix.said} -> {fix.better}" for fix in found.mistakes) or found.doubt or "nothing to fix"
                 results.append((bool(found.mistakes) == wrong, f"{answer} ({took:.1f}s)", said))
                 await asyncio.sleep(max(0.0, 5 - took))
+        return score(results)
+
+    async def guessing() -> str:
+        """Broken answers must get help, and never "what do you mean?". Read what the coach says, and the starters."""
+        results = []
+        for asked, answer, wanted in BROKEN:  # One at a time, to stay under Sarvam's limit.
+            one = Coach(client, settings, "everyday")
+            one.remember("assistant", asked)
+            sense = await one.chance_of_sense(answer)
+            found, says = await asyncio.gather(one.improve(asked, answer), one.help(answer))
+            better = found.fix.aloud or found.fix.better if found.fix else ""
+            right = bool(re.search(wanted, better, re.IGNORECASE)) if wanted else not (found.fix and found.fix.said)
+            chance = f"{found.fix.chance:.2f}" if found.fix else "-"
+            starter = await one.starter(asked, "")
+            said = f"sense {sense:.2f}, chance {chance}, page: {better or found.doubt}\n            coach: {says or '(chats on)'}\n            starter: {starter}"
+            results.append((right and "do you mean by" not in says, f"{asked} {answer}", said))
+            await asyncio.sleep(4)
         return score(results)
 
     async def improved(samples: list[tuple[str, str, str | None]]) -> str:
@@ -594,6 +612,7 @@ async def main(only: str) -> None:
         "Something better to say (105B)": improving,
         "Phrases that are not standard English (105B)": standard,
         "Wrong English that goes unnoticed (105B, Prism)": noticing,
+        "Broken answers: what did they mean? (105B, Prism)": guessing,
         "Last time's phrase, in a new question (105B)": asking_again,
         "Last time's phrase, right this time? (Prism)": recalling,
         "Their own fix, right or not? (Prism)": trying,

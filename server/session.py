@@ -502,7 +502,8 @@ class Session:
                 stop = advising.result()
             if not stop and may_stop and self._settings.ask_first and worth_asking(answer.fix):
                 stop = Nudge(answer.fix, answer.text, answer.number, way=way)
-            return praise if stop else join(praise, answer.fix.spoken(way) if answer.fix else "")
+            # If it is only a guess, the coach's reply asks about it.
+            return praise if stop else join(praise, answer.fix.spoken(way) if answer.fix and not answer.fix.guess else "")
 
         async def next_words(reply: AsyncIterator[str]) -> AsyncIterator[str]:
             if isinstance(stop, Advice):

@@ -66,6 +66,7 @@ class Fix:
     chance: float = 1.0  # How sure Prism was that it is right.
     aloud: str = ""  # What the coach says: the whole answer put right, or the part that changed.
     instead_of: str = ""  # Their correct answer, when better is a more natural way to say it.
+    guess: bool = False  # Their words were too broken to correct, so better is what they probably meant.
 
     def spoken(self, way: int = 0) -> str:
         """The way is any number, so that the coach does not begin each one with the same words."""
@@ -80,6 +81,7 @@ class Fix:
             "why": self.why,
             "aloud": self.aloud or self.better,
             "instead_of": self.instead_of,
+            "guess": self.guess,
         }
 
 
