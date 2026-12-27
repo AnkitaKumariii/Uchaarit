@@ -421,3 +421,35 @@ def test_a_sentence_is_only_used_if_all_of_it_is_good(weak, aloud):
     coach = Strict(lambda answer: answer.replace("Means it", "It means it"), 0.95)
     (fix,) = asyncio.run(coach.mistakes("", "Means it is good to start anything it will be favorable That's why"))
     assert (fix.better, fix.aloud) == ("It means", aloud)
+
+
+@pytest.mark.parametrize(
+    "answer, corrected, big",
+    [
+        ("yesterday I have went to college", "yesterday I went to college", False),
+        ("I bought new phone", "I bought a new phone", False),
+        ("yesterday I go to market and I buy many vegetable", "yesterday I went to the market and I bought many vegetables", True),
+    ],
+)
+def test_only_a_big_fix_is_said_aloud(answer, corrected, big):
+    coach = CoachWith(lambda _: corrected, chance=0.95)
+    assert asyncio.run(coach.improve("", answer)).fix.big is big
+
+
+@pytest.mark.parametrize("second, better", [("It is a good day to start something.", "It is a good day to start something."), ("", None)])
+def test_a_sentence_that_is_not_good_is_written_again(second, better):
+    class Again(CoachWith):
+        async def _chance_good(self, answer, sentence):
+            return 0.3
+
+        async def natural_way(self, question, answer):
+            return "It means it is good to start."
+
+        async def guess(self, question, answer):
+            return Fix(None, second, guess=True) if second else None
+
+    fix = asyncio.run(Again(lambda answer: answer.replace("Means it", "It means it"), 0.95).improve("", "Means it is good to start anything.")).fix
+    if better:
+        assert (fix.said, fix.better, fix.instead_of, fix.guess) == (None, better, "Means it is good to start anything.", False)
+    else:
+        assert (fix.said, fix.better, fix.aloud) == ("Means", "It means", "")

@@ -5,6 +5,7 @@ sometimes quoted a mistake that was not there.
 """
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
@@ -56,6 +57,16 @@ FULLER = (
 )
 
 
+# Before another way to say a whole sentence.
+NATURAL = (
+    "You could say",
+    "A more natural way to say it",
+    "Another way to say it",
+    "Or you could say",
+    "People often say it like this",
+)
+
+
 @dataclass(frozen=True)
 class Fix:
     said: str | None  # None when nothing was wrong, and better is a fuller way to say it all.
@@ -63,8 +74,9 @@ class Fix:
     why: str = ""
     chance: float = 1.0  # How sure Prism was that it is right.
     aloud: str = ""  # Their sentence put right. Empty if we are not sure that it is a good whole sentence.
-    instead_of: str = ""  # Their correct answer, when better is a more natural way to say it.
+    instead_of: str = ""  # Their own sentence, when better is another, more natural way to say all of it.
     guess: bool = False  # Their words were too broken to correct, so better is what they probably meant.
+    big: bool = False  # The coach says a big one aloud. A small one is only shown under the chat.
 
     @property
     def sentence(self) -> str:
@@ -80,7 +92,8 @@ class Fix:
     def spoken(self, way: int = 0) -> str:
         """The way is any number, so that the coach does not begin each one with the same words."""
         if self.said is None:
-            return f"{FULLER[way % len(FULLER)]}: {ended(self.better)}"
+            ways = NATURAL if self.instead_of else FULLER
+            return f"{ways[way % len(ways)]}: {ended(self.better)}"
         if not self.aloud:
             return f"You said: {self.said}. The right words are: {self.better}."
         return f"{CORRECTED[way % len(CORRECTED)]}: {self.aloud}"
@@ -130,6 +143,21 @@ def ended(text: str) -> str:
     """As a written sentence, with a capital letter and a full stop."""
     text = text.strip()
     return text[:1].upper() + text[1:] + ("" if text.endswith((".", "?", "!")) else ".")
+
+
+def words_changed(fixes: list[Fix]) -> int:
+    """How many words were wrong, missing or extra."""
+    count = 0
+    for fix in fixes:
+        said, better = Counter(plain(fix.said or "").split()), Counter(plain(fix.better).split())
+        count += max((said - better).total(), (better - said).total())
+    return count
+
+
+def closest(sentence: str, answer: str) -> str:
+    """The part of the answer that the sentence is another way to say."""
+    words = set(plain(sentence).split())
+    return max(re.split(r"(?<=[.?!])\s+", without_fillers(answer)), key=lambda part: len(words.intersection(plain(part).split())))
 
 
 def short_sentences(text: str) -> list[str]:

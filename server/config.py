@@ -72,7 +72,12 @@ class Settings:
     sure_of_sentence: float = 0.75
     sure_it_is_theirs: float = 0.6
 
-    # For advanced learners: at least this chance that another way to say a correct sentence is clearly more natural, and
+    # The coach says a correction aloud if this many words were wrong, and at least this part of the answer. Anything smaller
+    # is only shown under the chat, so that it does not stop the talk.
+    big_fix_words: int = 3
+    big_fix_part: float = 0.2
+
+    # At least this chance that another way to say a correct sentence is clearly more natural, and
     # that it means the same. In our 14 tests, these limits showed 5 of 8 good ones, and none that changed the meaning or was
     # not needed.
     sure_of_natural: float = 0.8

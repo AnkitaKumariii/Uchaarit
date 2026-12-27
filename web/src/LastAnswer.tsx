@@ -67,7 +67,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
             </p>
           </div>
         ) : (
-          fix === null && !recalled && <p>{answer.small ? 'Only a small slip there. You will see it in your report.' : NOTHING_SHOWN[answer.doubt ?? '']}</p>
+          fix === null && !recalled && <p>{NOTHING_SHOWN[answer.doubt ?? '']}</p>
         )}
         {explained && <Explained explained={explained} onExplain={onExplain} />}
       </div>
