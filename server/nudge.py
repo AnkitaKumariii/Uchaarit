@@ -72,13 +72,13 @@ class Nudge:
     @property
     def options(self) -> list[str]:
         """The right one is not always in the same place."""
-        both = [self.fix.sentence, self.fix.sentence_before]
+        both = [self.fix.sentence, f"{self.fix.sentence_before}."]
         return both if self.number % 2 else both[::-1]
 
     @property
     def _choice(self) -> str:
         first, second = self.options
-        return f"{self._one_of(CHOICES)} First: {first}. Or second: {second}."
+        return f"{self._one_of(CHOICES)} First: {first} Or second: {second}"
 
     def _one_of(self, ways: tuple[str, ...]) -> str:
         return ways[self.way % len(ways)]
@@ -97,17 +97,17 @@ class Nudge:
         return len(new) >= _ENOUGH_NEW_WORDS
 
     def praise(self) -> str:
-        return f"{self._one_of(CHOSEN if self.choosing else FIXED)}: {self.fix.sentence}."
+        return f"{self._one_of(CHOSEN if self.choosing else FIXED)}: {self.fix.sentence}"
 
     def tell(self) -> str:
-        return f"{self._one_of(TELLS)}: {self.fix.aloud or self.fix.better}."
+        return f"{self._one_of(TELLS)}: {self.fix.sentence}"
 
 
 def worth_asking(fix: Fix | None) -> bool:
-    """Only a mistake that can be heard. "Its" and "it's", or "everyday" and "every day", sound the same.
+    """Only a mistake with a good sentence to say, and one that can be heard. "Its" and "it's", or "everyday" and "every day", sound the same.
 
     When several words are missing, as in "yesterday market vegetable", they need the sentence and not a question."""
-    if not fix or not fix.said or len(fix.better.split()) - len(fix.said.split()) >= _TOO_MANY_MISSING:
+    if not fix or not fix.said or not fix.aloud or len(fix.better.split()) - len(fix.said.split()) >= _TOO_MANY_MISSING:
         return False
     return _sound(fix.said) != _sound(fix.better)
 

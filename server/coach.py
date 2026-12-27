@@ -24,6 +24,7 @@ from .fixes import (
     contains,
     plain,
     said_better,
+    sentence_with,
     since_to_for,
     spelled_out,
     standard,
@@ -265,6 +266,29 @@ _COULD_MEAN = (
     "guess fits the question, uses the ideas in answer, and adds only small words, or puts right a word that was heard wrong",
     "guess has an idea that is not in answer, leaves out most of answer, or does not fit the question",
 )
+
+_SENTENCES_PROMPT = """
+A learner of English gave a spoken answer, and most of its mistakes are already put right. Write it as clean sentences
+that they can say aloud to practise.
+
+- Complete sentences of simple, natural, standard spoken English, each with its full stop or question mark.
+- Each one must be correct and make sense to someone who hears that sentence and nothing else.
+- At most 12 words in each. Make two sentences out of a long one.
+- Change as few words as you can. Keep their facts, their tenses and their order, and add nothing.
+- Leave out what is not a sentence: words left hanging at the start or the end, words said twice, and false starts.
+
+Reply with the sentences alone.
+""".strip()
+
+
+def _whole(name: str) -> tuple[str, str, str]:
+    """For Prism. Every sentence that they will repeat must pass, because each word of it can be right and the whole still wrong."""
+    return (
+        f"A learner of English will repeat {name} aloud as an example of good English. Is it good enough for that?",
+        f"{name} is complete and correct, makes sense to someone who hears nothing else, and a fluent speaker would say it that way",
+        f"{name} has a mistake, stops halfway, has words left hanging, runs sentences together, or its meaning is odd or unclear",
+    )
+
 
 _FULLER_PROMPT = """
 You help someone who is learning to speak English. They gave a very short spoken answer. Show
@@ -511,12 +535,14 @@ class Coach:
             if plain(text) == plain(answer):
                 return None
             state = {"question": question, "answer": without_fillers(answer), "guess": text}
-            chance = (await self._judge(state, meant=_COULD_MEAN))["meant"]
+            chances = await self._judge(state, meant=_COULD_MEAN, whole=_whole("guess"))
+            chance = chances["meant"]
         except Exception as error:
             log.warning("Could not guess what they meant (%s).", type(error).__name__)
             return None
-        note("FIX", f'perhaps they meant: "{text}", chance: {chance:.2f}')
-        return Fix(None, text, chance=chance, guess=True) if chance >= self._settings.sure_of_guess else None
+        note("FIX", f'perhaps they meant: "{text}", chance: {chance:.2f}, chance it is a good sentence: {chances["whole"]:.2f}')
+        sure = chance >= self._settings.sure_of_guess and chances["whole"] >= self._settings.sure_of_sentence
+        return Fix(None, text, chance=chance, guess=True) if sure else None
 
     async def line(self, instructions: str, so_far: str, name: str) -> str:
         """What someone in a situation says next. Empty if the model failed, was cut off or wrote a speech."""
@@ -727,7 +753,7 @@ class Coach:
 
     async def explain_in(self, language: Language, fix: Fix) -> str:
         """The correction, explained in their own language. The reason was already checked in English."""
-        better = tidy(fix.aloud or fix.better)
+        better = (fix.aloud or fix.better).rstrip(" .?!")
         if fix.guess:
             teacher = f'I think you wanted to say: "{better}".'
         elif not fix.said:
@@ -754,12 +780,15 @@ class Coach:
         better = standard(better)
         if tidy(better).lower() == tidy(answer).lower():
             return ""
-        chance = await self.chance_of_same_facts(question, answer, better)
-        note("REPORT", f'stronger answer: "{better}", chance it is only what they said: {chance:.2f}')
-        return better if chance >= self._settings.sure_of_same_facts else ""
+        same, whole = await self.chances_good(question, answer, better)
+        note("REPORT", f'stronger answer: "{better}", chance it is only what they said: {same:.2f}, chance it is good: {whole:.2f}')
+        return better if same >= self._settings.sure_of_same_facts and whole >= self._settings.sure_of_sentence else ""
 
-    async def chance_of_same_facts(self, question: str, answer: str, better: str) -> float:
-        return (await self._judge({"question": question, "answer": answer, "better": better}, same=SAME_FACTS))["same"]
+    async def chances_good(self, question: str, answer: str, better: str) -> tuple[float, float]:
+        """That it is only what they said, and that it is good English from start to end."""
+        state = {"question": question, "answer": answer, "better": better}
+        chances = await self._judge(state, same=SAME_FACTS, whole=_whole("better"))
+        return chances["same"], chances["whole"]
 
     async def check_talk(self, topic: str, points: list[str], talk: str) -> tuple[list[str], list[int]]:
         """Which parts of a good short talk it has, and which of the points it covers."""
@@ -797,17 +826,18 @@ class Coach:
         """Then: is there probably a mistake that we can't put right?"""
         plain_answer = standard(answer)
         known = changes(answer, plain_answer)
-        doubtful, corrected = await asyncio.gather(
-            self._chance_of_mistake(question, answer), self._correct_twice(question, plain_answer)
+        doubtful, (corrected, sentences) = await asyncio.gather(
+            self._chance_of_mistake(question, answer), self._correct_twice(question, answer, plain_answer)
         )
         if doubtful < self._settings.surely_no_mistake:
             corrected = plain_answer
-        sure = await self._sure_fixes(answer, corrected, known)
+        sure = await self._sure_fixes(question, answer, corrected, sentences, known)
         if sure or doubtful < self._settings.sure_of_mistake:
             return sure, False
 
         corrected = await self._correct(question, plain_answer, _CORRECT_AGAIN_PROMPT)
-        sure = await self._sure_fixes(answer, corrected, known)
+        sentences = await self._as_sentences(question, corrected)
+        sure = await self._sure_fixes(question, answer, corrected, sentences, known)
         return sure, not sure and plain(corrected) != plain(answer)
 
     async def _chance_of_mistake(self, question: str, answer: str) -> float:
@@ -820,33 +850,58 @@ class Coach:
         note("FIX", f"chance of a mistake: {chance:.2f}")
         return chance
 
-    async def _correct_twice(self, question: str, answer: str) -> str:
-        """A second look catches a correction that is itself still wrong."""
+    async def _correct_twice(self, question: str, said: str, answer: str) -> tuple[str, str]:
+        """A second look catches a correction that is itself still wrong. At the same time it is made into whole sentences,
+        because a corrected answer can still have loose ends or run on."""
         corrected = await self._correct(question, answer)
-        return await self._correct(question, corrected) if changes(answer, corrected) else corrected
+        if not changes(said, corrected):
+            return corrected, ""
+        return await asyncio.gather(self._correct(question, corrected), self._as_sentences(question, corrected))
 
-    async def _sure_fixes(self, answer: str, corrected: str, known: list[Change]) -> list[Fix]:
+    async def _as_sentences(self, question: str, corrected: str) -> str:
+        try:
+            return standard(await self._think(_SENTENCES_PROMPT, _asked(question, corrected), max_tokens=600))
+        except Exception as error:  # The corrections are still worth showing.
+            log.warning("Could not write whole sentences (%s).", type(error).__name__)
+            return ""
+
+    async def _good_sentences(self, question: str, answer: str, found: list[Change], sentences: str) -> dict[Change, str]:
+        """For each change, their sentence with it. Empty if we are not sure that it is good English and what they said."""
+        with_change = {change: sentence_with(change.better, sentences) for change in found}
+        to_check = [sentence for sentence in set(with_change.values()) if sentence]
+        good = dict(zip(to_check, await asyncio.gather(*(self._is_good(question, answer, sentence) for sentence in to_check))))
+        return {change: sentence if good.get(sentence) else "" for change, sentence in with_change.items()}
+
+    async def _is_good(self, question: str, answer: str, sentence: str) -> bool:
+        try:
+            same, whole = await self.chances_good(question, without_fillers(answer), sentence)
+        except Exception as error:
+            log.warning("Could not check a sentence (%s).", type(error).__name__)
+            return False
+        note("FIX", f'sentence: "{sentence}", chance it is what they said: {same:.2f}, chance it is good: {whole:.2f}')
+        return same >= self._settings.sure_it_means_the_same and whole >= self._settings.sure_of_sentence
+
+    async def _sure_fixes(self, question: str, answer: str, corrected: str, sentences: str, known: list[Change]) -> list[Fix]:
         """Compare the two in code, and keep the changes that are surely right. The surest is first."""
         note("FIX", f'corrected answer: "{corrected}"')
         found = changes(answer, corrected)
         if not found:
             return []
 
-        chances = await self._chances_right(tidy(corrected), found, known)
+        chances, aloud = await asyncio.gather(
+            self._chances_right(tidy(corrected), found, known),
+            self._good_sentences(question, answer, [*found, *known], sentences),
+        )
         for chance, change in zip(chances, found):
             note("FIX", f'"{change.said}" to "{change.better}", chance it is right: {chance:.2f}')
-        # The whole answer is only worth saying if every change in it is right.
-        whole = tidy(corrected) if min(chances) >= self._settings.sure_of_fix else ""
-        if len(whole.split()) > LONGEST_SPOKEN:
-            whole = ""
         sure = [
-            Fix(change.said, change.better, chance=chance, aloud=whole or change.phrase)
+            Fix(change.said, change.better, chance=chance, aloud=aloud[change])
             for chance, change in zip(chances, found)
             if chance >= self._settings.sure_of_fix
         ]
         # A known phrase still counts when it was next to a change that was not right.
         sure += [
-            Fix(change.said, change.better, chance=self._settings.sure_of_fix, aloud=change.phrase)
+            Fix(change.said, change.better, chance=self._settings.sure_of_fix, aloud=aloud[change])
             for change in known
             if not any(contains(fix.said, change.said) for fix in sure)
         ]
@@ -861,9 +916,11 @@ class Coach:
             "fuller says what the learner clearly meant, using only the question and the answer",
             "fuller adds something they did not say, or the answer was unclear, a greeting or a question",
         )
-        chance = (await self._judge({"question": question, "answer": answer, "fuller": text}, fair=fair))["fair"]
-        note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}')
-        return Fix(None, text, chance=chance) if chance >= self._settings.sure_of_fuller else None
+        chances = await self._judge({"question": question, "answer": answer, "fuller": text}, fair=fair, whole=_whole("fuller"))
+        chance = chances["fair"]
+        note("FIX", f'fuller answer: "{text}", chance it is fair: {chance:.2f}, chance it is a good sentence: {chances["whole"]:.2f}')
+        sure = chance >= self._settings.sure_of_fuller and chances["whole"] >= self._settings.sure_of_sentence
+        return Fix(None, text, chance=chance) if sure else None
 
     async def _more_natural(self, question: str, answer: str) -> Fix | None:
         """Only for an answer that is short enough to say again."""
@@ -872,18 +929,19 @@ class Coach:
         text = await self.natural_way(question, answer)
         if plain(text) == plain(answer):
             return None
-        natural, same = await self.chances_natural(question, answer, text)
-        note("FIX", f'more natural: "{text}", chance it is: {natural:.2f}, chance it means the same: {same:.2f}')
+        natural, same, whole = await self.chances_natural(question, answer, text)
+        note("FIX", f'more natural: "{text}", chance it is: {natural:.2f}, means the same: {same:.2f}, is a good sentence: {whole:.2f}')
         sure = natural >= self._settings.sure_of_natural and same >= self._settings.sure_it_means_the_same
+        sure = sure and whole >= self._settings.sure_of_sentence
         return Fix(None, text, chance=natural, instead_of=tidy(answer)) if sure else None
 
     async def natural_way(self, question: str, answer: str) -> str:
         return standard(await self._think(_NATURAL_PROMPT, _asked(question, answer), max_tokens=80))
 
-    async def chances_natural(self, question: str, answer: str, better: str) -> tuple[float, float]:
+    async def chances_natural(self, question: str, answer: str, better: str) -> tuple[float, float, float]:
         state = {"question": question, "answer": without_fillers(answer), "better": better}
-        chances = await self._judge(state, natural=_MORE_NATURAL, same=SAME_FACTS)
-        return chances["natural"], chances["same"]
+        chances = await self._judge(state, natural=_MORE_NATURAL, same=SAME_FACTS, whole=_whole("better"))
+        return chances["natural"], chances["same"], chances["whole"]
 
     async def _correct(self, question: str, answer: str, prompt: str = _CORRECT_PROMPT) -> str:
         corrected = await self._think(prompt, _asked(question, answer), max_tokens=600)

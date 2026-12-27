@@ -69,6 +69,7 @@ from .samples import (
     PRONOUNCED,
     RANDOM,
     REASONS,
+    RUN_ON,
     SAME_OLD,
     SCENE_PARTS,
     SEEN,
@@ -244,7 +245,7 @@ async def main(only: str) -> None:
             better = await coach.natural_way(asked, answer)
             if plain(better) == plain(answer):
                 return False, "left alone"
-            natural, same = await coach.chances_natural(asked, answer, better)
+            natural, same, _ = await coach.chances_natural(asked, answer, better)
             shown = natural >= settings.sure_of_natural and same >= settings.sure_it_means_the_same
             return shown, f"{better} (more natural: {natural:.2f}, same meaning: {same:.2f})"
 
@@ -280,6 +281,19 @@ async def main(only: str) -> None:
                 said = "; ".join(f"{fix.said} -> {fix.better}" for fix in found.mistakes) or found.doubt or "nothing to fix"
                 results.append((bool(found.mistakes) == wrong, f"{answer} ({took:.1f}s)", said))
                 await asyncio.sleep(max(0.0, 5 - took))
+        return score(results)
+
+    async def practising() -> str:
+        """What they are given to say again must be good English from start to end. Read every sentence yourself: this only
+        counts the mistakes that got one. Takes about 3 minutes."""
+        results = []
+        for asked, answer in [*RUN_ON, *MISTAKES[::3]]:  # One at a time, to stay under Sarvam's limit.
+            began = time.monotonic()
+            found = await coach.mistakes(asked, answer)
+            took = time.monotonic() - began
+            said = "; ".join(f"{fix.better}: {fix.aloud or '(none)'}" for fix in found) or "nothing to fix"
+            results.append((bool(found) and any(fix.aloud for fix in found), f"{answer} ({took:.1f}s)", said))
+            await asyncio.sleep(max(0.0, 6 - took))
         return score(results)
 
     async def guessing() -> str:
@@ -549,7 +563,7 @@ async def main(only: str) -> None:
         results = [(bool(b), answer, b or "left out") for (_, answer, _), b in zip(WHOLE_ANSWERS, better)]
         texts = [(asked, answer, b, True) for (asked, answer, _), b in zip(WHOLE_ANSWERS, better) if b]
         texts += [(*sample, False) for sample in WHOLE_ANSWERS]
-        chances = await asyncio.gather(*(coach.chance_of_same_facts(*text) for *text, _ in texts))
+        chances = await asyncio.gather(*(coach.chances_good(*text) for *text, _ in texts))
         for (_, _, text, same), chance in zip(texts, chances):
             results.append(((chance >= wanted) == same, text, f"{chance:.2f}, should be {'the same facts' if same else 'changed facts'}"))
         return score(results)
@@ -633,6 +647,7 @@ async def main(only: str) -> None:
         "Something better to say (105B)": improving,
         "Phrases that are not standard English (105B)": standard,
         "Wrong English that goes unnoticed (105B, Prism)": noticing,
+        "Whole sentences to practise (105B, Prism)": practising,
         "Broken answers: what did they mean? (105B, Prism)": guessing,
         "Last time's phrase, in a new question (105B)": asking_again,
         "Last time's phrase, right this time? (Prism)": recalling,

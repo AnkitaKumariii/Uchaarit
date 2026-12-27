@@ -1159,9 +1159,9 @@ def describe_take(text: str, words: list[Word]) -> dict:
 def reaction_to(fix: Fix | None, fixed: bool | None) -> str:
     """Short and true. Empty when they did not use the fix, or there was none."""
     if fix and fixed:
-        return f"That's it: {fix.sentence}." if fix.said else "Yes, that sounds natural."
+        return f"That's it: {fix.sentence}" if fix.said else "Yes, that sounds natural."
     if fix and fixed is False:
-        return f"Nearly. Listen to this part: {fix.aloud or fix.better}."
+        return f"Nearly. Listen to this part: {fix.sentence}"
     return ""
 
 

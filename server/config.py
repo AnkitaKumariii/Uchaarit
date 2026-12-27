@@ -66,6 +66,9 @@ class Settings:
     # without it. In our few tests, good versions scored 0.94 or more, and a subtly wrong one 0.87.
     sure_of_same_facts: float = 0.9
 
+    # Before a sentence is shown or said for them to repeat: at least this chance that it is whole, correct and natural.
+    sure_of_sentence: float = 0.8
+
     # For advanced learners: at least this chance that another way to say a correct sentence is clearly more natural, and
     # that it means the same. In our 14 tests, these limits showed 5 of 8 good ones, and none that changed the meaning or was
     # not needed.

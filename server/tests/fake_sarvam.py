@@ -184,6 +184,9 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             content = "Thanks for trying. Is it red or green?"
         elif body["messages"][0]["content"].startswith("You help"):
             content = "I mostly slept today." if asked.endswith("I slept.") else "SAME"
+        elif body["messages"][0]["content"].startswith("A learner of English gave a spoken answer"):
+            content = asked.split("\nAnswer: ")[1]
+            content = content[:1].upper() + content[1:]
         elif "\nAnswer: " in asked:
             content = asked.split("\nAnswer: ")[1].replace("have went", "went").replace("bought car", "bought a car")
         else:

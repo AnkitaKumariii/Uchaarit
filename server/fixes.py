@@ -5,7 +5,7 @@ sometimes quoted a mistake that was not there.
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from .delivery import is_filler
@@ -17,8 +17,7 @@ _LENGTH_OF_TIME = re.compile(
 )
 
 CLOSE_ENOUGH = 0.7  # How much of a fuller sentence they must repeat, from 0 to 1.
-LONGEST_SPOKEN = 14  # Words. In a longer answer, the coach says only the part that changed.
-LINKS = {"and", "but", "so", "because", "then"}  # Where one part of a long answer ends and the next begins.
+LONGEST_SPOKEN = 14  # Words. A longer sentence is hard to say back.
 SOUNDS_LIKE_A_LETTER = {"and", "are", "be", "bee", "ex", "eye", "in", "jay", "kay", "oh", "sea", "see", "tea", "why", "you"}
 LAUGHS = {"ha", "haha", "hahaha", "heh", "hehe"}
 LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
@@ -28,7 +27,6 @@ LONGEST_FIX = 10  # Words. Anything longer is a rewrite, not one fix.
 class Change:
     said: str
     better: str
-    phrase: str = field(default="", compare=False)  # The better words with more around them, to say aloud.
 
 
 # Before a sentence with a mistake put right, and before a fuller way to say a short answer.
@@ -64,38 +62,35 @@ class Fix:
     better: str
     why: str = ""
     chance: float = 1.0  # How sure Prism was that it is right.
-    aloud: str = ""  # What the coach says: the whole answer put right, or the part that changed.
+    aloud: str = ""  # Their sentence put right. Empty if we are not sure that it is a good whole sentence.
     instead_of: str = ""  # Their correct answer, when better is a more natural way to say it.
     guess: bool = False  # Their words were too broken to correct, so better is what they probably meant.
 
     @property
     def sentence(self) -> str:
-        """The better words in their sentence, because a few words alone make little sense. Only the better words if the
-        sentence is too long to say."""
-        return self.aloud if self._fits else self.better
+        """What to say instead, with its full stop. A few words alone make little sense, so it is their sentence if there is one."""
+        return self.aloud or ended(self.better)
 
     @property
     def sentence_before(self) -> str:
         """The same sentence with this one mistake in it. Any other mistakes are already put right, so that there is only
         one to find."""
-        return swap(self.aloud, self.better, self.said) if self._fits else self.said or ""
-
-    @property
-    def _fits(self) -> bool:
-        return bool(self.said) and contains(self.aloud, self.better) and len(self.aloud.split()) <= LONGEST_SPOKEN
+        return swap(self.aloud, self.better, self.said).rstrip(".?!") if self.said and self.aloud else self.said or ""
 
     def spoken(self, way: int = 0) -> str:
         """The way is any number, so that the coach does not begin each one with the same words."""
         if self.said is None:
-            return f"{FULLER[way % len(FULLER)]}: {self.better.rstrip(' .')}."
-        return f"{CORRECTED[way % len(CORRECTED)]}: {self.aloud or self.better}."
+            return f"{FULLER[way % len(FULLER)]}: {ended(self.better)}"
+        if not self.aloud:
+            return f"You said: {self.said}. The right words are: {self.better}."
+        return f"{CORRECTED[way % len(CORRECTED)]}: {self.aloud}"
 
     def as_dict(self) -> dict:
         return {
             "said": self.said,
             "better": self.better,
             "why": self.why,
-            "aloud": self.aloud or self.better,
+            "aloud": self.aloud if self.said else ended(self.better),
             "instead_of": self.instead_of,
             "guess": self.guess,
         }
@@ -120,22 +115,29 @@ def changes(answer: str, corrected: str) -> list[Change]:
         said = before[max(0, a1 - 1) : a2 + 1]
         better = after[max(0, b1 - 1) : b2 + 1]
         if len(said) <= LONGEST_FIX and len(better) <= LONGEST_FIX:
-            found.append(Change(" ".join(said), " ".join(better), _clause(after, b1, b2)))
+            found.append(Change(" ".join(said), " ".join(better)))
     return found
 
 
 def swap(text: str, words: str, others: str) -> str:
-    """The text with the first of these words changed to the others. "To" is not found inside "together"."""
-    return re.sub(rf"(?<!\w){re.escape(words)}(?!\w)", lambda _: others, text, count=1)
+    """The text with the first of these words changed to the others. "To" is not found inside "together", and a comma or a
+    capital letter makes no difference."""
+    pattern = r"\W+".join(re.escape(word) for word in words.split())
+    return re.sub(rf"(?<!\w){pattern}(?!\w)", lambda _: others, text, count=1, flags=re.IGNORECASE)
 
 
-def _clause(words: list[str], start: int, end: int) -> str:
-    """The part of a sentence around words[start:end], from one linking word to the next."""
-    while start > 0 and words[start - 1].lower() not in LINKS:
-        start -= 1
-    while end < len(words) and words[end].lower() not in LINKS:
-        end += 1
-    return " ".join(words[start:end])
+def ended(text: str) -> str:
+    """As a written sentence, with a capital letter and a full stop."""
+    text = text.strip()
+    return text[:1].upper() + text[1:] + ("" if text.endswith((".", "?", "!")) else ".")
+
+
+def sentence_with(words: str, sentences: str) -> str:
+    """The one of these sentences that has the words. Empty if none has, or if it is too long to say."""
+    for sentence in re.split(r"(?<=[.?!])\s+", sentences.replace("’", "'").strip()):
+        if swap(sentence, words, "") != sentence:
+            return ended(sentence) if len(sentence.split()) <= LONGEST_SPOKEN else ""
+    return ""
 
 
 def since_to_for(text: str) -> str:

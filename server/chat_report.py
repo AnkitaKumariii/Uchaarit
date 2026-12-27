@@ -117,7 +117,7 @@ class Best(BaseModel):
 class Mistake(BaseModel):
     said: Text
     better: Text
-    aloud: Text
+    aloud: Text  # The better words in their sentence. Empty if there is no good one.
     why: Text = ""
     topic: Topic = OTHER
     mentioned: bool  # Did the coach talk about it in the chat?
@@ -269,7 +269,7 @@ def mistakes_in(answers: list[Answer]) -> list[Mistake]:
             found[key] = Mistake(
                 said=fix.said,
                 better=fix.better,
-                aloud=fix.aloud or fix.better,
+                aloud=fix.aloud,
                 mentioned=told or bool(before and before.mentioned),
                 fixed=right or bool(before and before.fixed),
             )
