@@ -107,7 +107,7 @@ export function Start({ message, people, keeping, onNotNow, onProgress, onStart,
           ) : isNew() ? (
             <Welcome onStart={onStart} />
           ) : pickingRole ? (
-            <RolePicker onPick={(role) => onStart('interview', { role })} onBack={() => setPickingRole(false)} />
+            <RolePicker onPick={(role, resume) => onStart('interview', { role, resume })} onBack={() => setPickingRole(false)} />
           ) : situation ? (
             <Briefing
               situation={situation}
