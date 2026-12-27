@@ -83,6 +83,7 @@ from .samples import (
     STIFF,
     STAYS,
     TALKS,
+    TIDIED,
     TRIES,
     TURNS,
     TYPED,
@@ -91,6 +92,7 @@ from .samples import (
 )
 from .scene import LISTENERS, SCENES, Line, exchanges, remembered, scene_for, transcript
 from .scene_session import WHAT_WENT_WELL
+from .second_hearing import hear_again
 from .second_try import judge
 from .session import describe
 from .sound import to_16k
@@ -100,6 +102,7 @@ from .topics import LISTED, NotAnArea, Topic, chance_of_area
 from .topics import write as write_topic
 from .turns import breaks_off
 from .voice import speak
+from .voice_tests import VOICES
 
 LEVELS = (EASY, MEDIUM, HARD)
 NAMES = "My name is Shubham Kshirsagar. I know Tally, and I have filed GST and TDS returns."
@@ -290,6 +293,30 @@ async def main(only: str) -> None:
                 results.append((bool(found.mistakes) == wrong, f"{answer} ({took:.1f}s)", said))
                 await asyncio.sleep(max(0.0, 5 - took))
         return score(results)
+
+    async def hearing_again() -> str:
+        """Wrong English that Saaras writes as good English, and good English that must stay good. Takes about 15 minutes."""
+        results, tidied, noticed = [], 0, 0
+        for voice in VOICES[:2]:
+            speaker = replace(settings, voice=voice, voice_pace=1.0)
+            for wrong, right in [*TIDIED, *(("", answer) for _, answer in NO_MISTAKES)]:
+                for said in filter(None, (wrong, right)):
+
+                    async def words(said=said):
+                        yield said + "."
+
+                    sound = to_16k(b"".join([piece async for piece in speak(client, speaker, words())]))
+                    heard = await hear_again(client, replace(settings, listen_again_model=settings.listen_model), sound)
+                    again = await hear_again(client, settings, sound)
+                    found = await coach.tidied_away(coach.opening, heard, again)
+                    shown = f'heard "{heard}", then "{again}", shown: {found.said + " -> " + found.better if found else "nothing"}'
+                    if said == right:
+                        results.append((not found, said, shown))
+                    elif plain(heard) == plain(right):
+                        tidied, noticed = tidied + 1, noticed + bool(found)
+                        results.append((True, said, shown))
+                    await asyncio.sleep(1)
+        return f"{noticed} of {tidied} tidied mistakes were noticed. Good English left alone:\n      {score(results)}"
 
     async def practising() -> str:
         """The coach must answer wrong English with a good whole sentence. Read every sentence yourself: this only counts
@@ -701,6 +728,7 @@ async def main(only: str) -> None:
         "Something better to say (105B)": improving,
         "Phrases that are not standard English (105B)": standard,
         "Wrong English that goes unnoticed (105B, Prism)": noticing,
+        "Mistakes that Saaras tidied away (Bulbul, Saaras, Prism)": hearing_again,
         "Whole sentences to practise (105B, Prism)": practising,
         "Broken answers: what did they mean? (105B, Prism)": guessing,
         "Last time's phrase, in a new question (105B)": asking_again,

@@ -56,6 +56,8 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.resume = {}  # What is found in a document.
     app.state.documents = []  # Each document that was sent, and the form around it.
     app.state.document_status = ["pending", "running", "completed"]  # One for each time the app asks.
+    app.state.heard_again = ""  # What the older Saaras writes for the same sound.
+    app.state.sounds = []  # What was sent to it.
     app.state.voices = []  # The voice of each thing said.
 
     @app.websocket("/speech-to-text-realtime/ws")
@@ -115,6 +117,13 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
                         number += 1
         except WebSocketDisconnect:
             pass
+
+    @app.post("/speech-to-text")
+    async def listen_again(request: Request):
+        app.state.sounds.append(await request.body())
+        if not app.state.heard_again:
+            return JSONResponse({"error": {"message": "busy"}}, status_code=429)
+        return {"request_id": "fake", "transcript": app.state.heard_again, "language_code": "en-IN"}
 
     @app.websocket("/text-to-speech/ws")
     async def voice(socket: WebSocket) -> None:

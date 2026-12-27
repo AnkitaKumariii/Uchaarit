@@ -34,7 +34,7 @@ from .coach import UNCHECKED, Coach
 from .config import SPEEDS, Settings
 from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_second_take, before_listening
-from .fixes import Fix, tidy
+from .fixes import Change, Fix, tidy
 from .interview import GOODBYE, ROLES, Interview
 from .listen_closely import Checked, CloseListener
 from .nearness import Nearness
@@ -42,6 +42,7 @@ from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate, translate_coach
 from .retake import Cut, after_starting_again
 from .scene import Person
+from .second_hearing import Tape, hear_again
 from .second_try import MOVE_ON, ONCE_MORE, TRIES, Verdict, judge
 from .turns import TurnTaker
 from .voice import ahead, speak
@@ -153,6 +154,7 @@ class Session:
         self._piece = -1  # The number of the last piece of speech, as Saaras counts them.
         self._piece_words = 0  # How many words of it have come.
         self._sound = 0  # Bytes from the microphone.
+        self._tape = Tape(settings.longest_to_hear_again, settings.mic_rate)
         self._cut: Cut | None = None  # Where they last pressed "Retake". See retake.py.
         self._rescue: Rescue | None = None
         self._on_screen = ""  # The coach's words there.
@@ -244,6 +246,7 @@ class Session:
                 near = self._near.add(audio, self._speech_started_at is not None, self._state == LISTENING)
                 if self._deaf or not near:
                     audio = bytes(len(audio))  # Silence, so that Saaras can finish and its word times stay right.
+                self._tape.add(audio)
                 if self._closely:
                     self._closely.add(audio, self._sound)
                 await self._pass_on(ears, audio)
@@ -569,7 +572,7 @@ class Session:
                 await self._send(type="advice", number=answer.number, text=stop.note)
             elif stop:
                 await self._send(type="nudge", number=answer.number)
-            self._in_background(self._show_fix(answer, fixing))
+            self._in_background(self._show_fix(answer, fixing, words))
             self._in_background(self._show_recall(answer, recalling))
             self._in_background(self._check_sounds(answer, words))
             if first_win:
@@ -1050,11 +1053,11 @@ class Session:
         await asyncio.wait([self._explaining(answer)], timeout=self._settings.wait_for_reason)
         return answer.fix.why if answer.fix else ""
 
-    async def _show_fix(self, answer: Answer, fixing: asyncio.Task) -> None:
+    async def _show_fix(self, answer: Answer, fixing: asyncio.Task, words: list[Word]) -> None:
         await asyncio.wait([fixing])
         if answer not in self._answers or answer.asked:  # It was taken back, or there is advice instead.
             return
-        await asyncio.wait([self._explaining(answer)])
+        _, perhaps = await asyncio.gather(asyncio.wait([self._explaining(answer)]), self._tidied_away(answer, words))
         fix = answer.fix
         note("FIX", f"shown: {fix.as_dict()}" if fix else f"nothing shown {answer.doubt}")
         await self._send(
@@ -1062,7 +1065,23 @@ class Session:
             number=answer.number,
             fix=fix.as_dict() if fix else None,
             doubt=answer.doubt,
+            perhaps={"said": perhaps.said, "better": perhaps.better} if perhaps else None,
         )
+
+    async def _tidied_away(self, answer: Answer, words: list[Word]) -> Change | None:
+        """A mistake that Saaras may have written as good English. We can't be sure, so the coach never says it."""
+        s = self._settings
+        sure_enough = not answer.doubt and not answer.mistakes and not (answer.fix and answer.fix.guess)
+        if not s.listen_again or not sure_enough or len(words) < s.listen_again_after_words:
+            return None
+        if not (sound := self._tape.cut(words)):
+            return None
+        try:
+            again = await hear_again(self._client, s, sound)
+            return await self._coach.tidied_away(answer.question, answer.text, again)
+        except Exception as error:
+            log.warning("Could not listen again (%s).", type(error).__name__)
+            return None
 
     async def _check_recall(self, answer: Answer, fixing: asyncio.Task) -> None:
         """Checks each answer until one gets the phrase from last time right."""
