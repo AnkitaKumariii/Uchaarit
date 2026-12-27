@@ -231,12 +231,9 @@ Reply with the corrected answer alone.
 
 # For Prism: the question, when it is yes, and when it is no.
 _SAYS_THE_SAME = (
-    "A learner of English was asked to say target aloud. A computer wrote down what they said as answer, and it may have "
-    "misheard a word or two. Does answer say what target says?",
-    "answer has the main point of target, in the same words or in others, with or without more around it. Its grammar does "
-    "not matter",
-    "answer is about something else, leaves out or changes the main point of target, says the opposite, or is only a remark "
-    "such as okay, what or I don't know",
+    "Is answer an attempt to say target, in any words and with any mistakes?",
+    "answer is an attempt at it: right, broken, reworded or slightly misheard, with the same main point",
+    "answer is about something else, says the opposite, or replies to the teacher",
 )
 _HAS_MISTAKE = (
     "A learner of English said this answer aloud, and it was written down word for word. Is there a mistake in its English?",

@@ -72,8 +72,9 @@ class Settings:
     sure_of_sentence: float = 0.75
     sure_it_is_theirs: float = 0.6
 
-    # At least this chance that a second try says what it was meant to say, in the same words or in others.
-    sure_it_says_the_same: float = 0.5
+    # At least this chance that a second try says what it was meant to say, in any words. In our tests,
+    # 23 that did scored 0.68 or more, and 15 that did not 0.15 or less.
+    sure_it_says_the_same: float = 0.4
 
     # The coach says a correction aloud if this many words were wrong, and at least this part of the answer. Anything smaller
     # is only shown under the chat, so that it does not stop the talk.

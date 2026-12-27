@@ -5,6 +5,7 @@ English.
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from enum import Enum
 
@@ -89,6 +90,8 @@ async def judge(coach: Coach, settings: Settings, question: str, first: str, fix
         log.warning("Could not check the second try (%s).", type(error).__name__)
         return Verdict(Kind.RIGHT if said_it else Kind.UNCHECKED, fix)
 
+    if mistake and said_it and _misheard(mistake):
+        return right
     if mistake:
         # One that was in the first answer, and that the coach did not mention, is not held against them.
         ours = whole and contains(target, mistake.better)
@@ -97,3 +100,14 @@ async def judge(coach: Coach, settings: Settings, question: str, first: str, fix
         return right
     # Something is wrong, but we can't say what.
     return Verdict(Kind.MISTAKE, Fix(None, fix.sentence)) if fix else Verdict(Kind.UNCHECKED, None)
+
+
+def _misheard(mistake: Fix) -> bool:
+    """Do the words differ only in the vowels of a longer word, as "collage" and "college" do? Then Saaras may have heard it wrong."""
+    said, better = plain(mistake.said or "").split(), plain(mistake.better).split()
+    pairs = [(a, b) for a, b in zip(said, better) if a != b]
+    return len(said) == len(better) and all(min(len(a), len(b)) >= 5 and _consonants(a) == _consonants(b) for a, b in pairs)
+
+
+def _consonants(word: str) -> str:
+    return re.sub("[aeiou]", "", word)

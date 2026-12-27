@@ -361,7 +361,7 @@ async def main(only: str) -> None:
         results = []
         for first, said, better, sentence, second, wanted in SECOND_TRIES:  # One at a time, for Sarvam's limit.
             began = time.monotonic()
-            fix = Fix(said, better, aloud=sentence)
+            fix = Fix(said, better, aloud=sentence) if said else Fix(None, better)
             verdict = await judge(coach, settings, "Tell me about your day.", first, fix, second)
             took = time.monotonic() - began
             results.append((verdict.kind.value == wanted, f"{first} > {second}", f"{verdict.kind.value}, should be {wanted} ({took:.1f}s): {verdict.spoken()}"))

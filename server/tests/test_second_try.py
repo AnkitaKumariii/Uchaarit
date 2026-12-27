@@ -56,6 +56,13 @@ async def test_an_old_mistake_that_was_never_mentioned_is_not_held_against_them(
     assert (await verdict("Yesterday I went to college and my friend are happy.", FakeCoach(wrong=0.9, mistake=old), first)).right
 
 
+@pytest.mark.parametrize(("said", "better", "right"), [("to collage", "to college", True), ("two year", "two years", False)])
+async def test_a_word_that_was_misheard_is_not_held_against_them(said, better, right):
+    second = f"Yesterday I went {said}."
+    fix = Fix("I have went", "I went", aloud=f"Yesterday I went {better}.")
+    assert (await verdict(second, FakeCoach(wrong=0.9, mistake=Fix(said, better)), fix=fix)).right is right
+
+
 async def test_the_first_answer_again_is_not_the_better_way():
     assert (await verdict("I slept.", first="I slept.", fix=FULLER)).kind is Kind.UNCHANGED
 
