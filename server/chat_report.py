@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 WAIT_FOR_COACH = 8  # Seconds. After this, the report goes out without the parts that a model writes.
 MOST_MISTAKES = 8
+MOST_UNCLEAR = 10
 FEWEST_WORDS = 8  # A shorter answer is not worth a stronger version.
 MOST_WORDS = 150
 MANY_PAUSES = 2
@@ -142,6 +143,15 @@ class Advice(BaseModel):
     advice: Text
 
 
+class Unclear(BaseModel):
+    """A word in which one sound was swapped for another."""
+
+    word: Annotated[str, Field(max_length=50)]
+    wanted: Annotated[str, Field(max_length=30)]  # The sound, such as SH.
+    heard: Annotated[str, Field(max_length=30)]
+    clear_later: bool  # They said it clearly in a later answer.
+
+
 Part = Literal["point", "reason", "example", "ending"]
 
 
@@ -204,6 +214,7 @@ class Report(BaseModel):
     natural: Annotated[list[Natural], Field(max_length=20)] = []
     stronger: Stronger | None = None
     advice: Annotated[list[Advice], Field(max_length=20)] = []
+    unclear: Annotated[list[Unclear], Field(max_length=MOST_UNCLEAR)] | None = None  # None if it was not checked.
     recalled: Text = ""  # The phrase from an earlier chat that they got right.
     challenge: Challenge | None = None  # Only after the 45-second challenge.
     situation: Situation | None = None
@@ -228,6 +239,7 @@ async def write(coach: Coach, answers: list[Answer], mode: str, role: str = "", 
         best=best_of(answers, recalled),
         mistakes=mistakes_in(answers),
         natural=natural_in(answers),
+        unclear=unclear_in(answers),
         advice=[Advice(question=asked_in(a.question)[:2000], advice=a.advice[:500]) for a in answers if a.advice][:20],
         recalled=recalled,
     )
@@ -297,6 +309,21 @@ def natural_in(answers: list[Answer]) -> list[Natural]:
     """Each better way once."""
     found = {plain(a.fix.better): a.fix for a in answers if a.fix and a.fix.instead_of}
     return [Natural(said=fix.instead_of, better=fix.better) for fix in found.values()][:20]
+
+
+def unclear_in(answers: list[Answer]) -> list[Unclear] | None:
+    """Each word once. The ones they still have to practise come first."""
+    checked = [answer.sounds for answer in answers if answer.sounds]
+    if not checked:
+        return None
+    found: dict[str, Unclear] = {}
+    for sounds in checked:
+        for word in sounds.clear & found.keys():
+            found[word] = found[word].model_copy(update={"clear_later": True})
+        for one in sounds.wrong:
+            swap = one.as_dict()
+            found[one.word] = Unclear(word=one.word[:50], wanted=swap["wanted"], heard=swap["heard"], clear_later=False)
+    return sorted(found.values(), key=lambda one: one.clear_later)[:MOST_UNCLEAR]
 
 
 def _same(fix: Fix, other: Fix | None) -> bool:

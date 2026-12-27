@@ -25,6 +25,7 @@ from sarvamai import (
 from sarvamai.core.api_error import ApiError
 
 from .advice import Advice
+from .azure import Ear
 from .bring_back import Phrase
 from .chat_report import Report, asked_in, write
 from .care import MESSAGE, needs_care
@@ -35,6 +36,7 @@ from .delivery import Delivery, Word, clip, measure
 from .first_win import ENOUGH_WORDS, FirstQuestion, after_listening, ask_for_second_take, before_listening
 from .fixes import Change, Fix, tidy, used
 from .interview import GOODBYE, ROLES, Interview
+from .listen_closely import Checked, CloseListener
 from .nearness import Nearness
 from .nudge import Nudge, worth_asking
 from .own_language import LANGUAGES, Language, translate, translate_coach
@@ -74,6 +76,7 @@ class Answer:
     advice: str = ""  # One thing about the answer itself, such as a missing example.
     explaining: asyncio.Task | None = None  # Finds the reason for the fix.
     asked: Advice | None = None  # The same advice, which the next answer may follow.
+    sounds: Checked | None = None  # Its pronunciation, if that was checked. See listen_closely.py.
     stopped: bool = False  # The coach stopped to work on this answer, so it lets the next one go on.
 
 
@@ -103,6 +106,8 @@ class Session:
         keyterms: str | None = None,
         level: str = "",
         speed: str = "normal",
+        ear: Ear | None = None,
+        sounds: str = "off",
     ):
         self._browser = browser
         self._client = client
@@ -114,6 +119,9 @@ class Session:
         self._coach = Coach(client, settings, mode, first.opening if first else opening, about, interview)
         self._choose("level", level)
         self._choose("speed", speed)
+        self._ear = ear  # None if this website can't check pronunciation.
+        self._closely: CloseListener | None = None  # None unless they switched that on.
+        self._choose("sounds", sounds)
         self._turns = TurnTaker(
             settings.patience,
             chance_finished=self._chance_finished,
@@ -236,6 +244,8 @@ class Session:
                 if self._deaf or not near:
                     audio = bytes(len(audio))  # Silence, so that Saaras can finish and its word times stay right.
                 self._tape.add(audio)
+                if self._closely:
+                    self._closely.add(audio, self._sound)
                 await self._pass_on(ears, audio)
             elif command := message.get("text"):
                 await self._obey(command)
@@ -561,6 +571,7 @@ class Session:
                 await self._send(type="nudge", number=answer.number)
             self._in_background(self._show_fix(answer, fixing, words))
             self._in_background(self._show_recall(answer, recalling))
+            self._in_background(self._check_sounds(answer, words))
             if first_win:
                 self._win = self._again = answer
                 await self._send(type="again", question=answer.question)
@@ -1065,6 +1076,25 @@ class Session:
         if answer.recalled and answer in self._answers:
             await self._send(type="recalled", number=answer.number)
 
+    async def _check_sounds(self, answer: Answer, words: list[Word]) -> None:
+        """Only if they switched it on. The coach says nothing about it, and the page shows it."""
+        close = self._closely
+        if not close:
+            return
+        await asyncio.sleep(self._settings.still_answering)
+        if answer not in self._answers:  # They carried on, so all of it comes again.
+            return
+        problem = ""
+        try:
+            if not close.used_up:
+                answer.sounds = await close.check(words)
+        except Exception as error:
+            log.warning("Could not check the pronunciation (%s).", type(error).__name__)
+        if not answer.sounds:
+            problem = "used_up" if close.used_up else "unchecked"
+        wrong = [one.as_dict() for one in answer.sounds.wrong] if answer.sounds else []
+        await self._send(type="sounds", number=answer.number, wrong=wrong, problem=problem)
+
     def _start_hint(self) -> None:
         if self._rescue or self._has_sentence:  # A few English words would not help here.
             return
@@ -1095,11 +1125,16 @@ class Session:
         return round(waited, 1)
 
     def _choose(self, setting: str, choice: str) -> None:
-        """Their level or the coach's speed. It counts from the next thing the coach says."""
+        """Their level, the coach's speed or whether to check pronunciation. It counts from the next answer."""
         if setting == "level":
             self._coach.choose_level(choice)
         elif setting == "speed" and choice in SPEEDS:
             self._settings = self._settings.at_speed(choice)
+        elif setting == "sounds" and self._ear:
+            if choice != "on":
+                self._closely = None
+            elif not self._closely:
+                self._closely = CloseListener(self._ear, self._settings, self._coach.chances)
 
     def _in_background(self, work) -> asyncio.Task:
         async def quietly() -> None:

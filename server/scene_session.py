@@ -72,6 +72,7 @@ class SceneSession(Session):
             await self._send(type="answer", number=answer.number, take=take, reply_seconds=self._seconds_since_speech())
             self._replying_to = (answer, words)
             self._in_background(self._show_fix(answer, fixing, words))
+            self._in_background(self._check_sounds(answer, words))
 
         try:
             await self._say_lines(self._lines(history, answer), answer_is_over, self._take_a_breath(answer))

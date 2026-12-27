@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { ChallengeTakes, KeyPoints } from './ChallengeReport'
 import { Correction } from './Correction'
 import { next } from './memory'
@@ -14,12 +14,13 @@ type Props = {
   fresh?: boolean // It is the report of the chat that just ended.
   message?: string
   audio?: (string | null)[] // The takes of a challenge that just ended.
+  onPractise?: (words: string[]) => Promise<void> // Their unclear words. Not there if this website can't check them.
   children: ReactNode // What they can do next.
 }
 
 /** What one chat showed: the best moment, every mistake, one answer said better, and how they spoke. */
-export function Report({ report, earlier, fresh, message, audio, children }: Props) {
-  const { best, mistakes, natural = [], stronger, advice, answers, speech, challenge, situation, sections = [] } = report
+export function Report({ report, earlier, fresh, message, audio, onPractise, children }: Props) {
+  const { best, mistakes, natural = [], stronger, advice, answers, speech, challenge, situation, unclear, sections = [] } = report
   const news = mistakes.filter((m) => !m.mentioned)
   const talkedAbout = mistakes.filter((m) => m.mentioned)
   const phrase = fresh ? next() : undefined
@@ -69,6 +70,7 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
           {news.length > 0 && <Mistakes title={challenge || situation ? 'Things to improve' : 'We also noticed'} mistakes={news} />}
           {talkedAbout.length > 0 && <Mistakes title="You worked on" mistakes={talkedAbout} />}
           {!mistakes.length && <p>We didn't find any clear mistakes.</p>}
+          {unclear && <Unclear unclear={unclear} onPractise={onPractise} />}
           {natural.length > 0 && (
             <section>
               <h2>More natural ways to say it</h2>
@@ -120,6 +122,34 @@ export function Report({ report, earlier, fresh, message, audio, children }: Pro
         </div>
       </div>
     </main>
+  )
+}
+
+type UnclearProps = { unclear: NonNullable<Made['unclear']>; onPractise?: (words: string[]) => Promise<void> }
+
+function Unclear({ unclear, onPractise }: UnclearProps) {
+  const [problem, setProblem] = useState('')
+  return (
+    <section>
+      <h2>Your pronunciation</h2>
+      {unclear.length === 0 && <p>We heard no mixed-up sounds in the answers we checked.</p>}
+      <ul>
+        {unclear.map(({ word, wanted, heard, clear_later }) => (
+          <li key={word}>
+            <p>
+              In <mark>{word}</mark>, we heard {heard} instead of {wanted}.{' '}
+              {clear_later && <span className="fixed">✓ Clear later on</span>}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {unclear.length > 0 && onPractise && (
+        <button onClick={() => onPractise(unclear.map(({ word }) => word)).catch((error: Error) => setProblem(error.message))}>
+          Practise these words
+        </button>
+      )}
+      {problem && <p className="notice">{problem}</p>}
+    </section>
   )
 }
 

@@ -152,7 +152,22 @@ class Settings:
     wait_for_azure: float = 8.0
     wait_for_voice: float = 10.0
     azure_at_once: int = 1  # All that Azure's free plan allows.
-    azure_seconds_a_day: int = 30 * 60  # The free plan has 5 hours a month.
+    azure_seconds_a_day: int = 60 * 60  # For everyone together. The free plan has 5 hours a month, and then refuses.
+    longest_own: int = 120  # Letters in one of their own sentences.
+    most_own: int = 10  # Sentences at a time.
+    own_kept: int = 300  # Lists of their own sentences, for everyone together. The oldest are forgotten first.
+
+    # Checking the pronunciation in a chat, for those who switch it on. See listen_closely.py.
+    azure_seconds_in_chats: int = 45 * 60  # Of those above.
+    wait_for_turn_in_chat: float = 25.0  # The learner is talking on meanwhile.
+    longest_piece: float = 25.0  # Seconds. Azure takes 30 at a time.
+    # How much clearer the wrong sound must be than the right one, from 0 to 100, unless a sentence is about that sound. See
+    # swaps.py. In our tests with computer voices, words said right got 10 or less, and 23 of 32 said
+    # wrong in free speech got 46 or more.
+    sure_of_swap: float = 15.0
+    # At least this chance that they meant "live" where Saaras heard "leave". In our tests, the 16 who did got 0.9 or more, and
+    # the 16 who did not 0.12 or less.
+    sure_they_meant: float = 0.8
 
     # Silence that closes one piece of speech. This is not the end of the
     # answer: turns.py decides that.
