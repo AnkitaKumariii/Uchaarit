@@ -415,7 +415,8 @@ def test_a_sentence_is_only_used_if_all_of_it_is_good(weak, aloud):
             return "It means it is good to start anything. It will be favorable."
 
         async def _judge(self, state, **questions):
-            return {name: 0.6 if name == weak else 0.95 for name in questions}
+            runs_on = "anything it" in state.get("sentence", "")
+            return {name: 0.6 if name == weak or name == "whole" and runs_on else 0.95 for name in questions}
 
     coach = Strict(lambda answer: answer.replace("Means it", "It means it"), 0.95)
     (fix,) = asyncio.run(coach.mistakes("", "Means it is good to start anything it will be favorable That's why"))
