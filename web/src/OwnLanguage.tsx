@@ -1,4 +1,4 @@
-import { LanguageSelect } from './LanguageSelect'
+import { LanguagePicker } from './LanguagePicker'
 import { nameOf } from './languages'
 
 type Props = {
@@ -16,12 +16,23 @@ export function OwnLanguage({ mine, disabled, onChoose }: Props) {
           Stuck?<i> Say it in {nameOf(mine)}</i>
         </button>
       )}
-      <LanguageSelect
-        label="Say it in your language"
-        placeholder={mine ? 'Change' : 'Stuck? Say it in your language'}
-        disabled={disabled}
-        onChoose={onChoose}
-      />
+      <LanguagePicker label={mine ? 'Say it in another language' : 'Say it in your language'} value={mine} disabled={disabled} onChoose={onChoose}>
+        {mine ? (
+          <Down />
+        ) : (
+          <>
+            Stuck?<i> Say it in your language</i>
+          </>
+        )}
+      </LanguagePicker>
     </div>
+  )
+}
+
+function Down() {
+  return (
+    <svg viewBox="0 0 10 6" aria-hidden="true">
+      <path d="m1 1 4 4 4-4" />
+    </svg>
   )
 }

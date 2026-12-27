@@ -67,6 +67,17 @@ export const TOPICS: Record<Topic, string> = {
   words: 'Choice of words',
 }
 
+/** The same, short enough for a badge. */
+export const BADGES: Record<Topic, string> = {
+  past: 'Past tense',
+  agreement: 'He goes, they go',
+  articles: 'A, an, the',
+  prepositions: 'Small words',
+  plurals: 'One and many',
+  verbs: 'Verb forms',
+  words: 'Choice of words',
+}
+
 const ENOUGH_WORDS = 40 // With fewer, the numbers of a chat say little.
 const USUAL = 5 // The chats before this one that make "your usual".
 const GROUP = 3 // The first chats, and the latest ones.
@@ -87,12 +98,20 @@ export function kindOf({ mode, role, challenge }: Report): string {
   return mode === 'interview' ? 'Job interview' : 'Everyday chat'
 }
 
+/** The name for a list that already says if it was a chat or a talk. */
+export const titleOf = (report: Report) => report.challenge?.topic ?? kindOf(report)
+
+export type Track = 'chats' | 'talks'
+
+export const on = (reports: Report[], track: Track) => reports.filter((r) => !!r.challenge === (track === 'talks'))
+
 /** Only their chats, or only their 45-second talks: whichever they do more. People speak differently in the two,
  *  so mixing them would show a change that is not there. */
 export function alike(reports: Report[]): Report[] {
-  const talks = reports.filter((r) => r.challenge)
-  return talks.length * 2 > reports.length ? talks : reports.filter((r) => !r.challenge)
+  return on(reports, mainTrack(reports))
 }
+
+export const mainTrack = (reports: Report[]): Track => (on(reports, 'talks').length * 2 > reports.length ? 'talks' : 'chats')
 
 export const dayOf = ({ made }: Report) =>
   new Date(made).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })

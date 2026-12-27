@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ChallengeTakes, KeyPoints } from './ChallengeReport'
 import { Correction } from './Correction'
 import { next } from './memory'
-import { dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './reports'
+import { BADGES, dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './reports'
 import { PARTS } from './situations'
 import { partsOf } from './topics'
 import { Wordmark } from './Wordmark'
@@ -199,16 +199,16 @@ function Mistakes({ title, mistakes }: { title: string; mistakes: Mistake[] }) {
     <section>
       <h2>{title}</h2>
       <ul>
-        {mistakes.map(({ said, better, aloud, why, fixed }) => (
+        {mistakes.map(({ said, better, aloud, why, fixed, topic }) => (
           <li key={`${said} ${better}`}>
+            <p className="kind">
+              <span className="badge">{BADGES[topic]}</span>
+              {fixed && <span className="fixed">✓ Fixed</span>}
+            </p>
             <p>
               <Correction said={said} better={better} aloud={aloud} />
             </p>
-            {(why || fixed) && (
-              <p className="small">
-                {why} {fixed && 'You got it right later.'}
-              </p>
-            )}
+            {why && <p className="small">{why}</p>}
           </li>
         ))}
       </ul>

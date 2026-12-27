@@ -121,7 +121,7 @@ button:hover:enabled {
   border-color: currentColor;
 }
 
-:is(button, select, a, input):focus-visible {
+:is(button, a, input, summary):focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
@@ -140,6 +140,45 @@ button:disabled {
 .main:hover:enabled {
   background: #45e37d;
   border-color: #45e37d;
+}
+
+/* A short label, such as the kind of a mistake. */
+.badge {
+  display: inline-block;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-radius: 99rem;
+  padding: 0.15rem 0.65rem;
+  white-space: nowrap;
+}
+
+.badge:is(.good, [data-there='true']) {
+  background: var(--green-pale);
+}
+
+.panel .badge[data-there='true'] {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+}
+
+.panel .phrases .badge {
+  color: var(--green);
+}
+
+.badge[data-there='false'] {
+  color: var(--soft);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .quiet {
@@ -259,6 +298,11 @@ nav {
   background: color-mix(in srgb, var(--green-pale) 45%, transparent);
 }
 
+.cards .badge {
+  justify-self: start;
+  margin-top: 0.5rem;
+}
+
 .faces {
   display: flex;
   margin-top: 0.5rem;
@@ -273,6 +317,30 @@ nav {
   font-size: 0.75rem;
   color: var(--soft);
   background: var(--rule);
+}
+
+[data-name] {
+  color: var(--black);
+}
+
+[data-name='Neha'] {
+  background: #ffc9d6;
+}
+
+[data-name='Rohan'] {
+  background: #c5d4ff;
+}
+
+[data-name='Dev'] {
+  background: #ffdca8;
+}
+
+[data-name='Ishita'] {
+  background: #dccbff;
+}
+
+[data-name='You'] {
+  background: var(--green-pale);
 }
 
 .faces .face + .face {
@@ -308,9 +376,66 @@ nav {
   outline-offset: -2px;
 }
 
-.goals span {
+.goals small {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--soft);
+}
+
+.goals button {
+  align-items: center;
+  gap: 1rem;
+}
+
+.goals span:last-child {
   color: var(--soft);
   text-align: right;
+}
+
+.way {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--soft);
+}
+
+.way li + li::before {
+  content: '';
+  display: inline-block;
+  width: 1.5rem;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+  border-top: 1px solid var(--rule);
+}
+
+.way [aria-current] {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.mic-check {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+}
+
+.mic-check div {
+  width: min(100%, 16rem);
+  height: 0.5rem;
+  border-radius: 99rem;
+  overflow: hidden;
+  background: var(--rule);
+}
+
+.mic-check div span {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  transform-origin: left;
+  scale: 0 1;
 }
 
 .roles {
@@ -668,10 +793,39 @@ h3 {
 
 /* Talk */
 
+/* The light behind the conversation has the colour of whoever is talking. */
+@property --glow {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
 .talk {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  background-image:
+    radial-gradient(ellipse 45rem 24rem at 50% 45%, var(--glow), transparent),
+    linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.025) 1px, transparent 1px);
+  background-size:
+    auto,
+    3rem 3rem,
+    3rem 3rem;
+  background-position: center top;
+  transition: --glow 0.6s;
+}
+
+.talk[data-turn='listening'] {
+  --glow: rgb(32 215 97 / 0.13);
+}
+
+.talk[data-turn='speaking'] {
+  --glow: rgb(138 233 255 / 0.12);
+}
+
+.talk .main:enabled {
+  box-shadow: 0 0 1.5rem rgb(32 215 97 / 0.35);
 }
 
 .talk header {
@@ -730,15 +884,6 @@ h3 {
   color: var(--green);
 }
 
-.people [aria-current='true'] .face {
-  color: var(--black);
-  background: var(--blue);
-}
-
-.people [aria-current='true']:last-child .face {
-  background: var(--green);
-}
-
 /* Between the status and the buttons if there is room, or else below them. */
 @media (min-width: 60rem) {
   .talk header:has(.people) {
@@ -781,11 +926,28 @@ h3 {
   .last {
     animation: rise 0.25s ease-out;
   }
+
+  /* From the white start page to the black conversation. */
+  .talk {
+    animation: appear 0.35s ease-out;
+  }
+
+  .ring circle + circle {
+    transition:
+      stroke-dashoffset 1s linear,
+      stroke 0.6s;
+  }
 }
 
 @keyframes breathe {
   50% {
     opacity: 0.35;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
   }
 }
 
@@ -848,9 +1010,51 @@ header .end {
   }
 }
 
-.talk [popover] {
+.talk #settings {
   inset-inline-end: clamp(1.25rem, 4vw, 3rem);
+}
+
+.talk [popover] {
   background: #1a1b1f;
+}
+
+.last [popover] {
+  background: var(--surface);
+}
+
+.languages[popover] {
+  inset: 0;
+  margin: auto;
+  width: min(24rem, calc(100vw - 2.5rem));
+  height: fit-content;
+  font-size: 1rem;
+  text-align: left;
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.25);
+
+  > p {
+    margin-bottom: 0.9rem;
+    font-weight: 500;
+  }
+
+  div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+
+  button {
+    display: grid;
+    gap: 0.1rem;
+    padding: 0.6rem 1rem;
+    border-radius: 0.75rem;
+    text-align: left;
+  }
+
+  small {
+    font-size: 0.8rem;
+    font-weight: 400;
+    opacity: 0.7;
+  }
 }
 
 @media (max-width: 40rem) {
@@ -947,22 +1151,19 @@ header .end {
     flex: 1;
   }
 
-  .dock :is(button, select) {
+  .dock > button,
+  .own-language > button {
     padding-inline: 1rem;
   }
 
   /* While they talk there is only room for the first word. */
-  .dock:has(> .main:enabled) .own-language {
-    i,
-    button + select {
-      display: none;
-    }
+  .dock:has(> .main:enabled) .own-language > button > i,
+  .dock:has(> .main:enabled) .own-language > button + button {
+    display: none;
+  }
 
-    select:only-child {
-      width: 5.4rem;
-      padding-inline: 1rem;
-      background-image: none;
-    }
+  .patient {
+    display: none;
   }
 
   .stage:has(+ .dock) {
@@ -1016,48 +1217,35 @@ header .end {
   margin-bottom: 0.6rem;
 }
 
-/* The icon after the coach's last words. Until a language is known, a list of them lies over it. */
+/* After the coach's last words: the icon, and the language once they have picked one. */
 .translate {
-  position: relative;
-  display: inline-grid;
+  display: inline-block;
   vertical-align: middle;
   margin-block: -0.75rem; /* So that the last line is no taller than the others. */
+  font-family: var(--sans);
+  letter-spacing: 0;
   color: var(--soft);
-}
 
-.translate button {
-  border: 0;
-  border-radius: 50%;
-  padding: 0;
-}
+  > button {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.95rem;
+  }
 
-.translate :is(button:hover, [aria-expanded='true']),
-.translate:hover {
-  color: var(--blue);
+  > :is(button:hover, [aria-expanded='true']) {
+    color: var(--blue);
+  }
 }
 
 .translate svg {
-  display: block;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0.65rem;
+  width: 1.4rem;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.translate select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-}
-
-.translate:has(select:focus-visible) {
-  outline: 2px solid var(--ink);
-  border-radius: 50%;
 }
 
 .translation {
@@ -1069,13 +1257,13 @@ header .end {
   margin: 0.75rem auto 0;
 }
 
-.translation select,
-.explained select {
+:is(.explained, .translation) > button {
+  border: 0;
+  padding: 0.35rem 0;
   font-size: 0.85rem;
-}
-
-.explained select {
-  margin-left: -0.25rem;
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .explained {
@@ -1118,27 +1306,17 @@ header .end {
   white-space: nowrap;
 }
 
-.own-language select:only-child,
-.next-steps select {
-  appearance: none;
-  background: no-repeat right 1.1rem center / 0.7rem
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E");
-  font-weight: 500;
-  color: var(--ink);
-  border-color: var(--rule);
-  border-radius: 99rem;
-  padding: 0.75rem 2.3rem 0.75rem 1.25rem;
+.own-language > button svg {
+  display: block;
+  width: 0.7rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
-select {
-  field-sizing: content;
-  font: inherit;
-  color: var(--soft);
-  background: var(--surface);
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-  padding: 0.6rem 0.25rem;
-  cursor: pointer;
+.own-language > button + button {
+  align-self: stretch;
+  padding-inline: 0.9rem;
 }
 
 /* The 45-second challenge */
@@ -1167,7 +1345,18 @@ select {
   gap: 0.35rem;
 }
 
+.today h2 svg {
+  width: 1.2rem;
+  fill: none;
+  stroke: #17a34a;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
 .today h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   font-size: 1rem;
 }
 
@@ -1252,8 +1441,94 @@ select {
   margin: 0;
 }
 
+.ring {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: 10.5rem;
+  aspect-ratio: 1;
+}
+
+/* So that the button is on the screen without scrolling, also on a phone. */
+.stage:has(.ring) {
+  gap: 1rem;
+  padding-block: 0.5rem;
+}
+
+.ring svg {
+  position: absolute;
+  inset: 0;
+  rotate: -90deg;
+  fill: none;
+  stroke-width: 6;
+  filter: drop-shadow(0 0 0.6rem rgb(32 215 97 / 0.35));
+}
+
+.ring circle {
+  stroke: var(--rule);
+}
+
+.ring circle + circle {
+  stroke: var(--green);
+  stroke-linecap: round;
+}
+
+.ring[data-nearly='true'] circle + circle {
+  stroke: #ffd166;
+}
+
+.pace,
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.pace li {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: 99rem;
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+
+.pace [data-now='true'] {
+  color: #ffd166;
+  border-color: currentColor;
+}
+
+.finish {
+  min-height: 1.5em;
+}
+
+.dots {
+  display: flex;
+  gap: 0.35rem;
+  width: min(100%, 14rem);
+  padding: 0;
+  list-style: none;
+}
+
+.dots li {
+  flex: 1;
+  height: 0.25rem;
+  border-radius: 99rem;
+  background: var(--rule);
+}
+
+.dots [data-is='done'] {
+  background: var(--green);
+}
+
+.dots [data-is='now'] {
+  background: var(--ink);
+}
+
 .clock {
-  font-size: clamp(4.5rem, 14vw, 8rem);
+  font-size: 3.6rem;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -1311,6 +1586,150 @@ select {
   display: grid;
   align-content: start;
   gap: 2.25rem;
+}
+
+.report .panel {
+  background-image: radial-gradient(circle at 100% 0, rgb(32 215 97 / 0.2), transparent 55%);
+}
+
+.talks {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.talks section {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.kept {
+  display: grid;
+  gap: 0.75rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 1.5rem;
+}
+
+.kept .streak {
+  border: 0;
+  padding-bottom: 0.75rem;
+}
+
+.kept .phrases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.switch {
+  display: flex;
+  border: 1px solid var(--rule);
+  border-radius: 99rem;
+  padding: 0.2rem;
+}
+
+.report header .switch {
+  margin-left: auto;
+}
+
+@media (max-width: 40rem) {
+  .report header {
+    flex-wrap: wrap;
+  }
+
+  .report header .switch {
+    order: 1;
+    margin-left: 0;
+  }
+
+  /* The icon alone, so that the coach's words don't move once a language is chosen. */
+  .translate > button > span {
+    display: none;
+  }
+
+  .ring {
+    width: 9rem;
+  }
+
+  .pace {
+    gap: 0.3rem;
+  }
+
+  .pace li {
+    padding-inline: 0.6rem;
+  }
+}
+
+.switch button {
+  border: 0;
+  padding: 0.4rem 0.9rem;
+  white-space: nowrap;
+}
+
+.highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.highlights > div {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  padding: 1rem;
+}
+
+.highlights p:has(.badge),
+.kind {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.kind {
+  margin-bottom: 0.35rem;
+}
+
+.fixed {
+  font-size: 0.85rem;
+  color: #11803a;
+}
+
+.habits li {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.habits .small {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.track {
+  width: 9rem;
+}
+
+.track span {
+  display: block;
+  height: 0.5rem;
+  min-width: 2px;
+  border-radius: 99rem;
+  background: #a5a7ae;
+}
+
+.habits .small + .small .track span {
+  background: var(--green);
+}
+
+.manage[open] {
+  display: grid;
+  gap: 0.75rem;
 }
 
 /* A long report scrolls past what matters most. */
@@ -1380,6 +1799,11 @@ summary {
   padding: 0;
 }
 
+.findings .parts li {
+  border: 0;
+  padding-block: 0.15rem;
+}
+
 .findings .past li {
   padding: 0;
 }
@@ -1404,40 +1828,62 @@ summary {
 }
 
 .bars {
+  position: relative;
   margin: 0;
-  display: grid;
-  gap: 0.75rem;
+  padding-top: 3rem;
 }
 
 .bars figcaption {
-  color: var(--soft);
+  position: absolute;
+  top: 0;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.6rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  background: #1a1b1f;
 }
 
 .bars div {
+  position: relative;
   display: flex;
-  height: 8rem;
-  border-bottom: 1px solid var(--rule);
+  justify-content: space-around; /* The note above expects each bar in the middle of its share. */
+  height: 9rem;
 }
 
 .bars button {
   flex: 1;
-  max-width: 2.5rem;
+  max-width: 3rem;
   display: flex;
   align-items: end;
   border: 0;
   border-radius: 0;
-  padding: 0 1px;
+  padding: 0 3px;
 }
 
-.bars span {
+.bars button:active:enabled {
+  transform: none;
+}
+
+.bars button span {
   width: 100%;
   background: var(--green);
-  border-radius: 4px 4px 0 0;
-  opacity: 0.55;
+  border-radius: 0.35rem;
+  opacity: 0.4;
 }
 
 .bars [aria-current='true'] span {
   opacity: 1;
+}
+
+/* The average of the first few, as in the line above. */
+.began {
+  position: absolute;
+  inset-inline: 0;
+  border-bottom: 1px dashed var(--ink);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  pointer-events: none;
 }
 
 /* Your last answer: a light sheet that comes up from the bottom. */
@@ -1526,6 +1972,29 @@ tbody td:last-child {
   gap: 0.5rem;
   padding: 0.5rem 1rem;
   white-space: nowrap;
+}
+
+/* As loud as the voice was. The second take is green, like every better version. */
+.wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 1.3rem;
+  color: var(--soft);
+}
+
+.wave span {
+  width: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.play + .play .wave {
+  color: #17a34a;
+}
+
+.panel section + section .wave {
+  color: var(--green);
 }
 
 .play svg {

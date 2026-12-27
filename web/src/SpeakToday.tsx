@@ -17,7 +17,13 @@ export function SpeakToday({ onChallenge }: { onChallenge: (topic?: Topic) => vo
 
   return (
     <section className="today" aria-label="45-second challenge">
-      <h2>{topic ? "Today's 45-second talk" : 'Speak for 45 seconds'}</h2>
+      <h2>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="M10 5.5V10l3 2" />
+        </svg>
+        {topic ? "Today's 45-second talk" : 'Speak for 45 seconds'}
+      </h2>
       {topic && <p>{topic.text}</p>}
       <div>
         {topic && <button onClick={() => onChallenge(topic)}>Speak on this topic</button>}

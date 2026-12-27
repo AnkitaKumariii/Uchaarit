@@ -27,3 +27,8 @@ export function rememberLanguage(code: string) {
 export function nameOf(code: string): string {
   return LANGUAGES.find((language) => language.code === code)?.name ?? 'your language'
 }
+
+/** Its name in its own script. */
+export function ownNameOf(code: string): string {
+  return LANGUAGES.find((language) => language.code === code)?.own ?? 'my language'
+}
