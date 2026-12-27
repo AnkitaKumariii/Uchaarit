@@ -58,7 +58,8 @@ Rules:
 - Exactly one line for each topic, in the same order.
 - For something they made or did, ask them to explain one real part of it: what it had to do, or what they did in it. Name it
   as the resume does, or use a short form if its name is long. The follow-up questions will dig deeper.
-- For a situation from the job, describe one difficult moment in a few words, and ask what they would do.
+- For a situation from the job, describe one moment when something goes wrong, starting with You or A, and then ask: What would you
+  do? It is made up, so it has nothing to do with the other topics or with anything on the resume.
 - Each is one or two short sentences of at most 24 words together, and asks only one thing.
 - Use only what the resume says. Never add a fact, a number or a result that is not there.
 - They hear it once and answer aloud. Use simple words of standard English, and nothing that needs code, a sum or a screen.

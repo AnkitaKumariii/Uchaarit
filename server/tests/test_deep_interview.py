@@ -5,7 +5,7 @@ import json
 import pytest
 
 from server.config import Settings
-from server.deep_interview import CLOSING, REPORT_NEXT, DeepInterview, read_findings, topics
+from server.deep_interview import CLOSING, REPORT_NEXT, DeepInterview, _with_a_new_start, read_findings, topics
 from server.interview import GOODBYE, ROLES
 from server.resume import Resume
 from server.session import INTERVIEW_OVER
@@ -122,3 +122,15 @@ def test_findings_need_their_own_words():
     found = read_findings(FINDINGS + "\nnonsense\nown_part | missing | - | Twice.", ["own_part", "reasons", "result"], [SAID])
     assert [(f.name, f.level, f.quote) for f in found] == [("own_part", "clear", "I have wrote the form"), ("reasons", "missing", "")]
     assert read_findings("own_part | clear | wrote the for | -", ["own_part"], [SAID]) == []  # Not whole words.
+
+
+@pytest.mark.parametrize(
+    "probe, said",
+    [
+        ("Okay, so you used JSON. Why not plain text?", "Got it. Why not plain text?"),
+        ("Why not plain text?", "Got it. Why not plain text?"),
+        ("That's fine. Which part did you do?", "That's fine. Which part did you do?"),
+    ],
+)
+def test_questions_do_not_all_start_the_same_way(probe, said):
+    assert _with_a_new_start(probe, 4) == said

@@ -56,13 +56,13 @@ _PROBE = """
 You are a calm, sharp interviewer for {job}, talking aloud to a candidate who is learning to speak English. You are
 talking about one thing: {topic}. You get all that was said about it so far. Write what you say next.
 
-First 2 to 6 neutral words that show you listened, such as: Okay, so it was the sensors. Then one question.
+{start}
 
 You want to hear {wanted}. Find what is still missing or thin, and ask for that:
 - If their last answer was general, or said only what "we" did, ask for one exact detail of it, from a new side.
 - If it was clear and exact, go deeper. Pick up a word they used, and ask why they chose it over something else, what
   happened when it failed, how they checked it, or what they would change with ten times the users or half the time.
-- If they did not do it or do not know, accept that in a few words, and ask about a part that they did do.
+- If they did not do it or do not know, first say that is fine, and then ask about a part that they did do.
 
 Rules:
 - One question of at most 18 words, in simple, standard spoken English. Start it with what, how, why, which or tell me.
@@ -74,6 +74,11 @@ Rules:
 
 Their resume says about it: {says}
 """.strip()
+
+# Saying their words back shows that we listened, but it sounds like a machine when every question starts that way.
+_SAY_IT_BACK = "First 2 to 6 neutral words that show you listened, such as: So it was the sensors. Then one question."
+_ONLY_ASK = "Write only one question, with nothing before it."
+_HEARD = ("I see.", "Got it.", "All right.")
 
 _THEIR_QUESTION = """
 You are an AI interviewer in a practice interview for {job}. You asked the candidate if they have a question for you, and
@@ -91,8 +96,12 @@ candidate showed it, only from their own words:
 
 Write one line for each, with | between the parts: its name | clear, partly or missing | their exact words that show it |
 what to add next time.
-- clear: exact and about what they really did or would do. partly: they touched on it, but it stayed general.
-  missing: they never said it.
+- Be as strict as a real interviewer, because praise that is not earned does not help them.
+- clear: a stranger would now know exactly what they did or would do, or why, or what came of it. It has a real detail.
+- partly: they touched on it, but it stayed general, they were unsure about it, or it was left unsolved or unexplained.
+  A problem is only clear with what went wrong and what they did about it. A result is only clear with what changed or how
+  they checked it. A reason is only clear if it really explains the choice.
+- missing: they never said it.
 - Copy their words exactly, at most 20 of them in a row, and only from lines that start with Candidate. For missing, write -.
 - What to add is one friendly sentence of at most 16 simple words about their own topic. For clear, write -.
 - Judge only what they said, never their grammar or their accent. Never add a fact.
@@ -244,7 +253,11 @@ class DeepInterview:
         if answers > topic.most or self._used >= topic.ends:
             return ""
         instructions = _PROBE.format(
-            job=self.role.job, topic=topic.spoken, says=topic.says, wanted="; ".join(topic.wanted.values())
+            start=_SAY_IT_BACK if answers % 3 == 1 else _ONLY_ASK,
+            job=self.role.job,
+            topic=topic.spoken,
+            says=topic.says,
+            wanted="; ".join(topic.wanted.values()),
         )
         written = await coach.line(instructions, _transcript(said), "Interviewer")
         if written.startswith("NEXT") and answers >= FEWEST_ANSWERS:
@@ -252,7 +265,7 @@ class DeepInterview:
         asked = [m["content"] for m in said if m["role"] == "assistant"]
         probe = written[: written.find("?") + 1]  # Only one question at a time.
         if probe and "NEXT" not in probe and not any(_question(probe) in plain(words) for words in asked):
-            return probe
+            return probe if answers % 3 == 1 else _with_a_new_start(probe, answers)
         ready = (_ALWAYS_READY[name] for name in topic.wanted)
         return next((f"Okay. {words}" for words in ready if not any(words in m for m in asked)), "")
 
@@ -288,6 +301,14 @@ def read_findings(reply: str, wanted: list[str], answers: list[str]) -> list[Fin
         add = "" if level == "clear" or not re.search(r"\w", add) else add
         found[name] = Finding(name=name, level=level, quote=quote[:500], add=add[:300])
     return [found[name] for name in wanted if name in found]
+
+
+def _with_a_new_start(probe: str, turn: int) -> str:
+    """The model likes to start each question with "Okay, so you ...", even when it is asked not to."""
+    first, *rest = re.split(r"(?<=[.!])\s+", probe, maxsplit=1)
+    if rest and not re.match(r"(okay|ok|so)\b", first, re.IGNORECASE):
+        return probe  # Such as "That's fine."
+    return f"{_HEARD[turn % len(_HEARD)]} {rest[0] if rest else probe}"
 
 
 def _question(words: str) -> str:
