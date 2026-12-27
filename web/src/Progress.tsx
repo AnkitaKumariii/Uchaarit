@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Parts } from './ChallengeReport'
 import { Correction } from './Correction'
 import { streak, week } from './memory'
-import { Week } from './NextTime'
 import {
   BADGES,
   type Count,
@@ -21,14 +20,14 @@ import {
   TOPICS,
   type Track,
 } from './reports'
-import { Wordmark } from './Wordmark'
+import { Week } from './Week'
 
 const MOST_BARS = 20
 
-type Props = { reports: Made[]; problem: string; onOpen: (report: Made) => void; onBack: () => void; onDelete: () => void }
+type Props = { reports: Made[]; problem: string; onOpen: (report: Made) => void; onDelete: () => void }
 
 /** How this learner's English changes, next to their own first chats. */
-export function Progress({ reports, problem, onOpen, onBack, onDelete }: Props) {
+export function Progress({ reports, problem, onOpen, onDelete }: Props) {
   const [deleting, setDeleting] = useState(false)
   const phrases = learned(reports)
   const [chosen, setChosen] = useState<Track | null>(null)
@@ -43,7 +42,7 @@ export function Progress({ reports, problem, onOpen, onBack, onDelete }: Props) 
   return (
     <main className="start report">
       <header>
-        <Wordmark />
+        <p className="title">Progress</p>
         {both && (
           <div className="switch" role="group" aria-label="What to look at">
             <button aria-pressed={track === 'chats'} onClick={() => setChosen('chats')}>
@@ -54,9 +53,6 @@ export function Progress({ reports, problem, onOpen, onBack, onDelete }: Props) 
             </button>
           </div>
         )}
-        <div className="controls">
-          <button onClick={onBack}>Back</button>
-        </div>
       </header>
 
       {problem && (

@@ -26,20 +26,20 @@ function CoachSettings() {
   )
 }
 
-/** The button that opens them. On the start page it also says what is chosen, where there is room. */
+/** The button that opens them. */
 export function SettingsMenu({ note, short }: { note?: string; short?: boolean }) {
   const { level, speed, sounds } = useSyncExternalStore(follow, settings)
   const checking = useSoundSets().length > 0 && sounds === 'on' ? ', checking pronunciation' : ''
   const chosen = `${LEVELS[level].name}, ${SPEEDS[speed].name.toLowerCase()} speed${checking}`
   return (
     <>
-      <button className="settings-button" popoverTarget="settings" aria-label={`Settings: ${chosen}`}>
+      <button className="settings-button" popoverTarget="settings" aria-label={`Settings: ${chosen}`} title={chosen}>
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M2 6h9m5 0h2M2 14h2m5 0h9" />
           <circle cx="13.5" cy="6" r="2.5" />
           <circle cx="6.5" cy="14" r="2.5" />
         </svg>
-        {!short && <span>{chosen}</span>}
+        {!short && <span>Settings</span>}
       </button>
       <div id="settings" popover="auto">
         <CoachSettings />

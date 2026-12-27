@@ -1,13 +1,16 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { useAccount } from './account'
+import { allowanceOf } from './allowance'
 import { Helping } from './Briefing'
 import { Challenge } from './Challenge'
 import type { Topic } from './topics'
 import { countFreeChallenge, countFreeChat } from './freeChats'
 import { LastAnswer, type TakeName } from './LastAnswer'
 import { myLanguage, nameOf, rememberLanguage } from './languages'
+import { NewYear } from './NewYear'
 import { OwnLanguage } from './OwnLanguage'
 import { People } from './People'
+import type { Place } from './places'
 import { Progress } from './Progress'
 import type { Report as Made } from './reports'
 import { Report } from './Report'
@@ -16,8 +19,9 @@ import { Sounds } from './Pronunciation'
 import { SaidWrong } from './SaidWrong'
 import { ownSet, type SoundSet, useSoundSets } from './sounds'
 import { SettingsMenu } from './Settings'
-import { follow, settings } from './settings'
+import { follow, keep, settings } from './settings'
 import { othersIn } from './situations'
+import { Side } from './Side'
 import { Start } from './Start'
 import { Translate } from './Translate'
 import { useReports } from './useReports'
@@ -65,7 +69,8 @@ export default function App() {
     use(code)
   }
   const saved = useReports(people.account?.email)
-  const [page, setPage] = useState<'start' | 'progress' | Made>('start')
+  const [page, setPage] = useState<Exclude<Place, 'sounds'> | Made>('home')
+  const [joining, setJoining] = useState(false) // They want to join the New Year challenge once they are signed in.
   const [challenge, setChallenge] = useState<{ topic?: Topic } | null>(null)
   const soundSets = useSoundSets()
   const [practising, setPractising] = useState<'choose' | SoundSet | null>(null)
@@ -74,19 +79,41 @@ export default function App() {
 
   if (!talk.mode) {
     const { result } = talk
-    const run = people.account?.new_year
+    const { registration, account } = people
+    const run = account?.new_year
+    const allowance = allowanceOf(people)
+
+    const start: typeof talk.start = (mode, options) => {
+      setPage('home') // For when they come back.
+      return talk.start(mode, options)
+    }
+    const open = (place: Place) => {
+      setPractising(place === 'sounds' ? 'choose' : null)
+      const toChallenge = place === 'challenge' && allowance.challengesLeft > 0
+      setChallenge(toChallenge ? {} : null)
+      setPage(place === 'sounds' || toChallenge ? 'home' : place)
+      setJoining(false)
+      if (place === 'progress') saved.load()
+      window.scrollTo(0, 0)
+    }
+    const chatWithSounds = () => {
+      setPractising(null)
+      keep({ sounds: 'on' })
+      start('everyday')
+    }
+
     const afterReport = ({ report, kept, new_year }: Result, leave: () => void) => {
-      const go = (next: 'start' | 'progress') => {
+      const go = (next: Place) => {
         leave()
-        setPage(next)
+        open(next)
         if (kept) saved.load()
       }
       const now = challenge && (new_year ?? run)
-      const newYear = now && people.registration && afterTalk(now, people.registration.new_year)
+      const newYear = now && registration && afterTalk(now, registration.new_year)
       return (
         <>
           {newYear && <p className="counted">{newYear}</p>}
-          <button className={challenge ? '' : 'main'} onClick={() => go('start')}>
+          <button className={challenge ? '' : 'main'} onClick={() => go('home')}>
             Done
           </button>
           {kept ? (
@@ -95,65 +122,107 @@ export default function App() {
             <button
               onClick={() => {
                 saved.keep(report)
-                go('start')
+                go('sign-in')
               }}
             >
               Sign in to keep this report
             </button>
           ) : (
-            people.account && <p className="notice">This report could not be saved.</p>
+            account && <p className="notice">This report could not be saved.</p>
           )}
         </>
       )
     }
     const practiseWords = soundSets.length ? async (words: string[]) => setPractising(await ownSet(words)) : undefined
-    if (practising) return <Sounds sets={soundSets} open={practising} onOpen={setPractising} onLeave={() => setPractising(null)} />
-    if (challenge)
+
+    const shown = () => {
+      if (practising)
+        return (
+          <Sounds
+            sets={soundSets}
+            open={practising}
+            onOpen={setPractising}
+            onChat={allowance.usedUp || allowance.doneToday ? undefined : chatWithSounds}
+            onLeave={() => setPractising(null)}
+          />
+        )
+      if (challenge)
+        return (
+          <Challenge
+            today={challenge.topic}
+            counts={run?.state === 'on' && run.starts_in === 0 && !run.today}
+            onFirstTalk={onFirstTalk}
+            onLeave={() => setChallenge(null)}
+            afterReport={(result) => afterReport(result, () => setChallenge(null))}
+          />
+        )
+      if (result && result.report !== seen)
+        return (
+          <Report report={result.report} earlier={saved.reports} fresh message={talk.ending} onPractise={practiseWords}>
+            {afterReport(result, () => setSeen(result.report))}
+          </Report>
+        )
+      if (typeof page === 'object')
+        return (
+          <Report report={page} earlier={saved.reports.slice(saved.reports.indexOf(page) + 1)} onPractise={practiseWords}>
+            <button onClick={() => setPage('progress')}>Back to your progress</button>
+          </Report>
+        )
+      if (page === 'progress' && account)
+        return <Progress reports={saved.reports} problem={saved.problem} onOpen={setPage} onDelete={saved.removeAll} />
+      const place = page === 'progress' || (page === 'sign-in' && account) ? 'home' : page
       return (
-        <Challenge
-          today={challenge.topic}
-          counts={run?.state === 'on' && run.starts_in === 0 && !run.today}
-          onFirstTalk={onFirstTalk}
-          onLeave={() => setChallenge(null)}
-          afterReport={(result) => afterReport(result, () => setChallenge(null))}
+        <Start
+          key={place}
+          page={place}
+          message={place === 'home' ? saved.problem || (seen ? '' : talk.ending) : ''}
+          people={people}
+          allowance={allowance}
+          joining={joining}
+          onNotNow={() => {
+            saved.keep(null)
+            open('home')
+          }}
+          onOpen={open}
+          onStart={start}
+          onChallenge={(topic) => setChallenge({ topic })}
+          onChatWithSounds={chatWithSounds}
         />
       )
-    if (result && result.report !== seen)
-      return (
-        <Report report={result.report} earlier={saved.reports} fresh message={talk.ending} onPractise={practiseWords}>
-          {afterReport(result, () => setSeen(result.report))}
-        </Report>
-      )
-    if (page === 'progress' && people.account)
-      return (
-        <Progress
-          reports={saved.reports}
-          problem={saved.problem}
-          onOpen={setPage}
-          onBack={() => setPage('start')}
-          onDelete={saved.removeAll}
-        />
-      )
-    if (typeof page === 'object')
-      return (
-        <Report report={page} earlier={saved.reports.slice(saved.reports.indexOf(page) + 1)} onPractise={practiseWords}>
-          <button onClick={() => setPage('progress')}>Back to your progress</button>
-        </Report>
-      )
+    }
+
     return (
-      <Start
-        message={saved.problem || (seen ? '' : talk.ending)}
-        people={people}
-        keeping={saved.keeping !== null}
-        onNotNow={() => saved.keep(null)}
-        onProgress={() => {
-          setPage('progress')
-          saved.load()
-        }}
-        onStart={talk.start}
-        onChallenge={(topic) => setChallenge({ topic })}
-        onSounds={() => setPractising('choose')}
-      />
+      <div className="app">
+        {registration && (
+          <NewYear
+            key={account?.email}
+            offer={registration.new_year}
+            run={run ?? null}
+            name={account?.name ?? ''}
+            onJoin={() => {
+              if (account) return void people.joinNewYear()
+              open('sign-in')
+              setJoining(true)
+            }}
+            onSpeak={allowance.challengesLeft > 0 ? () => open('challenge') : undefined}
+            onShoutout={people.setShoutout}
+          />
+        )}
+        <Side
+          here={practising ? 'sounds' : challenge ? 'challenge' : typeof page === 'object' ? 'progress' : page}
+          left={allowance.left}
+          account={account}
+          canSignIn={allowance.canRegister}
+          canPractise={!allowance.usedUp}
+          onOpen={open}
+          onSignOut={() => {
+            open('home')
+            void people.signOut()
+          }}
+          onDelete={people.remove}
+        />
+        {shown()}
+      </div>
     )
   }
 
