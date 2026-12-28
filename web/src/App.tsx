@@ -279,7 +279,9 @@ export default function App() {
         </div>
         <VoiceGrid level={talk.level} speaker={listening ? 'you' : 'coach'} />
         <div className="you">
-          <p>{view.you}</p>
+          <p className="live">
+            <span>{view.you}</span>
+          </p>
           {view.faint ? (
             <p className="hint">That sounded far away, so the coach is still waiting for you. If it was you, press "I'm done".</p>
           ) : view.hint ? (
@@ -303,6 +305,38 @@ export default function App() {
           </p>
         )}
       </section>
+
+      <div className="slot">
+        {latest ? (
+          <>
+            <LastAnswer
+              key={latest.number}
+              answer={latest}
+              checking={view.turn === 'thinking'}
+              fixing={view.nudge === latest.number}
+              again={view.again !== null}
+              canAct={idle || view.turn === 'speaking'}
+              canPlay={idle}
+              playBoth={view.comparing}
+              language={language}
+              onExplain={inLanguage((code) => talk.explainIn(latest.number, code))}
+              onAgain={talk.again}
+              onPlaying={onPlaying}
+              onHeardBoth={talk.heardBoth}
+            />
+            {latest.sounds && view.nudge === null && (
+              <SaidWrong
+                key={`sounds ${latest.number}`}
+                sounds={latest.sounds}
+                canPlay={idle && playing === null && !view.comparing}
+                onPlaying={setDeaf}
+              />
+            )}
+          </>
+        ) : (
+          <p className="calm">Your corrections will show here.</p>
+        )}
+      </div>
 
       <div className="dock">
         {view.comparing && idle ? (
@@ -330,30 +364,6 @@ export default function App() {
         />
       </div>
 
-      {latest && (
-        <LastAnswer
-          key={latest.number}
-          answer={latest}
-          fixing={view.nudge === latest.number}
-          again={view.again !== null}
-          canAct={idle || view.turn === 'speaking'}
-          canPlay={idle}
-          playBoth={view.comparing}
-          language={language}
-          onExplain={inLanguage((code) => talk.explainIn(latest.number, code))}
-          onAgain={talk.again}
-          onPlaying={onPlaying}
-          onHeardBoth={talk.heardBoth}
-        />
-      )}
-      {latest?.sounds && view.nudge === null && (
-        <SaidWrong
-          key={`sounds ${latest.number}`}
-          sounds={latest.sounds}
-          canPlay={idle && playing === null && !view.comparing}
-          onPlaying={setDeaf}
-        />
-      )}
       {SHOW_DETAILS && <Details answers={view.answers} />}
     </main>
   )

@@ -13,6 +13,7 @@ export type TakeName = (typeof NAMES)[number]
 
 type Props = {
   answer: Answer
+  checking: boolean // The coach is still thinking.
   fixing: boolean // They are putting the mistake right themselves, so do not show the answer.
   again: boolean // They are saying it again right now.
   canAct: boolean // Not while the learner is talking or the coach is thinking.
@@ -33,16 +34,31 @@ const NOTHING_SHOWN: Record<Doubt, string> = {
 }
 
 /** The one thing to fix in the last answer, and the two takes once there are two. */
-export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, language, onExplain, onAgain, onPlaying, onHeardBoth }: Props) {
+export function LastAnswer({ answer, checking, fixing, again, canAct, canPlay, playBoth, language, onExplain, onAgain, onPlaying, onHeardBoth }: Props) {
   const { explained, fix, first, second, fixed, feedback, recalled, selfFixed, advice, perhaps } = answer
   const kind = fix?.said && !fix.guess ? kindOfFix(fix.said, fix.better) : null
-  if (fixing || (fix === undefined && !advice && !second && !recalled)) return null
+  if (fixing) return null
+  if (fix === undefined && !advice && !second && !recalled) return checking && <p className="calm">Checking what you said</p>
+
+  const sayAgain = !again && !advice && (
+    <button onClick={onAgain} disabled={!canAct}>
+      {second ? 'Try once more' : 'Say it again'}
+    </button>
+  )
+  // Only something to learn gets the white card, so that they notice it.
+  if (!fix && !advice && !second && !perhaps)
+    return (
+      <div className="calm" role="status">
+        <p>{recalled ? 'You remembered the phrase from last time.' : NOTHING_SHOWN[answer.doubt ?? '']}</p>
+        {sayAgain}
+      </div>
+    )
 
   return (
     <section className="last" aria-label="Your last answer">
-      <div className="what">
+      <div className="what" aria-live="polite">
         <p className="small">
-          Your last answer {kind && <span className="badge">{BADGES[kind]}</span>}
+          {fix?.guess ? 'I think you mean' : fix ? 'Say it like this' : 'Your last answer'} {kind && <span className="badge">{BADGES[kind]}</span>}
         </p>
         {recalled && <p className="recalled">You remembered the phrase from last time.</p>}
         {advice && (
@@ -57,18 +73,14 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
               {fix.said ? (
                 <Correction said={fix.said} better={fix.better} aloud={fix.aloud} />
               ) : (
-                <>
-                  {fix.guess ? 'I think you mean:' : 'You could say:'} <mark>{fix.better}</mark>
-                </>
+                <mark>{fix.better}</mark>
               )}
             </p>
             <p className="small">{selfFixed ? `You fixed it yourself. ${fix.why}` : fix.why}</p>
           </div>
-        ) : (
-          fix === null && !recalled && !second && !perhaps && <p>{NOTHING_SHOWN[answer.doubt ?? '']}</p>
-        )}
+        ) : null}
         {perhaps && !second && (
-          <p>
+          <p className="fix">
             If you said “{perhaps.said}”, the right way is <mark>{perhaps.better}</mark>
           </p>
         )}
@@ -89,11 +101,7 @@ export function LastAnswer({ answer, fixing, again, canAct, canPlay, playBoth, l
       )}
       <div className="next-steps">
         {(fix || advice) && !explained?.text && explained?.text !== null && <Explain mine={language} onExplain={onExplain} />}
-        {!again && !advice && (
-          <button onClick={onAgain} disabled={!canAct}>
-            {second ? 'Try once more' : 'Say it again'}
-          </button>
-        )}
+        {sayAgain}
       </div>
     </section>
   )
