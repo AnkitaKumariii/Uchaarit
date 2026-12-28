@@ -142,7 +142,7 @@ class TurnTaker:
         broken_off = breaks_off(self.text)
         wait = p.wait_if_broken_off if broken_off else p.wait_if_unfinished
         try:
-            chance = 0.0 if broken_off else at_least(self.text, await self._chance_finished(self.text))
+            chance = 0.0 if broken_off else at_least(self.text, await self._chance_in_time())
         except Exception as error:
             log.warning("Finished-check failed (%s). Using the unsure wait.", type(error).__name__)
             chance = (p.finished + p.unfinished) / 2
@@ -157,6 +157,9 @@ class TurnTaker:
         elif chance < p.finished:
             await asyncio.sleep(p.wait_if_unsure)
         self._reply()
+
+    async def _chance_in_time(self) -> float:
+        return await asyncio.wait_for(self._chance_finished(self.text), self._patience.wait_for_chance)
 
     def _plan(self, chance: float, wait: float) -> str:
         p = self._patience

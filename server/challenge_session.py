@@ -18,7 +18,7 @@ from sarvamai import AsyncSarvamAI, RealtimeAudioInput, RealtimeEnd, RealtimeErr
 from .care import MESSAGE, needs_care
 from .chat_report import Challenge, ChallengeTake, Report, add_up, best_of, or_nothing, write
 from .chatlog import MicMeter, note
-from .coach import Coach
+from .coach import UNCHECKED, Coach
 from .config import Settings
 from .delivery import Delivery, Word, measure
 from .fixes import said_better, tidy
@@ -238,6 +238,7 @@ class ChallengeSession:
             or_nothing(self._coach.check_talk(topic.text, topic.points, answer.text)),
         )
         answer.mistakes = (mistakes or [])[:MOST_MISTAKES]
+        answer.doubt = UNCHECKED if mistakes is None else ""
         report, best = await asyncio.gather(
             write(self._coach, [answer], "challenge"),
             or_nothing(self._coach.best_sentence(topic.text, answer.text, mistakes or [])),

@@ -41,6 +41,7 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.refuse_keyterms = ""  # Or how: "error" or "close".
     app.state.reply_delay = 0.0
     app.state.questions_delay = 0.0
+    app.state.correction_delay = 0.0
     app.state.fail_chat = False
     app.state.topic = TOPIC
     app.state.reason = "Yesterday is finished, so it needs the simple past."
@@ -207,6 +208,7 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
             content = asked.split("\nAnswer: ")[1]
             content = content[:1].upper() + content[1:]
         elif "\nAnswer: " in asked:
+            await asyncio.sleep(app.state.correction_delay)
             content = asked.split("\nAnswer: ")[1].replace("have went", "went").replace("bought car", "bought a car")
         else:
             content = "I also like to..."

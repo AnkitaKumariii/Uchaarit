@@ -5,9 +5,10 @@ import json
 import logging
 import random
 import re
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 
+import httpx
 from sarvamai import AsyncSarvamAI
 
 from . import level
@@ -68,8 +69,9 @@ Your words are spoken aloud to someone who is learning to speak English with con
 - You are an AI. Never say that you eat, like or have done something a person would.
 - If their answer was only a few words, ask for one concrete detail: who, where, what happened, or why.
 - If they talk about you, this app or their English, answer that first, honestly and in a few words.
-  You are their English coach. Just before you speak, the app tells them about a mistake or a better
-  way to say it, so do not correct them again. If they are unhappy, say sorry and ask what would help.
+  You are their English coach. The app shows them a mistake or a better way to say it, and says the big
+  ones aloud, so do not correct them yourself. Never tell them that their sentence or their English was
+  right, good or clear, unless the notes below say so. If they are unhappy, say sorry and ask what would help.
   If they want more correction, say that you point out one thing at a time, so that it is easy to remember.
   Do not promise anything else, or explain how the app works.
 - If they did not hear or understand you, ask your last question again, about the same thing, in simpler
@@ -632,8 +634,8 @@ class Coach:
     def sure_it_is_there(self) -> float:
         return self._settings.sure_it_is_there
 
-    async def reply(self, answer: str) -> AsyncIterator[str]:
-        """Stream the coach's next words."""
+    async def reply(self, answer: str, notes: str = "") -> AsyncIterator[str]:
+        """Stream the coach's next words. The notes are what the app found in earlier answers. See about_english.py."""
         if help := await self.help(answer):
             yield help
             return
@@ -643,37 +645,39 @@ class Coach:
                 yield f"{WAIT} "
             move = await self._interview.next_move(self._history)
             if move.says:
-                yield f"{await self._reaction(move, answer)} "
+                yield f"{await self._reaction(move, answer, notes)} "
                 yield move.says
                 return
             system += f"\n\n{move.follow_up}"
         way = _REACTIONS[(self._first_reaction + len(self._history) // 2) % len(_REACTIONS)]
         system += f"\n\n{_HOW_TO_REACT.format(way=way)}"
         options = {"reasoning_effort": None} if self._settings.talk_model == self._settings.think_model else {}
-        stream = await self._client.chat.completions(
+        stream = await _try_twice(
+            self._client.chat.completions,
             model=self._settings.talk_model,
             messages=[
-                # The level comes last, because the model follows the last rules best.
-                {"role": "system", "content": join_lines(system, self.level.rules(len(self._history) // 2))},
+                # The level comes near the end, because the model follows the last rules best.
+                {"role": "system", "content": join_lines(system, self.level.rules(len(self._history) // 2), notes)},
                 *self._recent_history(),
                 {"role": "user", "content": answer},
             ],
             max_tokens=150,
             stream=True,
+            request_options=self._time_limit,
             **options,
         )
         words = (chunk.choices[0].delta.content or "" async for chunk in stream if chunk.choices)
         async for piece in without_brush_off(words):
             yield piece
 
-    async def _reaction(self, move: Move, answer: str) -> str:
+    async def _reaction(self, move: Move, answer: str, notes: str = "") -> str:
         """A few words about their answer, or about all of them at the end. Never a question."""
         try:
             if move.is_goodbye:
                 answers = [m["content"] for m in self._recent_history() if m["role"] == "user"]
                 said = await self._think(LAST_WORDS, "They said:\n" + "\n".join([*answers, answer]), max_tokens=60)
             else:
-                said = await self._think(REACTION, _asked(self.last_question, answer), max_tokens=60)
+                said = await self._think(join_lines(REACTION, notes), _asked(self.last_question, answer), max_tokens=60)
         except Exception as error:  # The question matters more than the reaction.
             log.warning("No reaction (%s).", type(error).__name__)
             said = ""
@@ -704,7 +708,7 @@ class Coach:
         if not 2 <= len(answer.split()) <= self._settings.sense_check or _only_polite(answer):
             return True
         try:
-            chance = await self.chance_of_sense(answer)
+            chance = await asyncio.wait_for(self.chance_of_sense(answer), self._settings.patience.wait_for_chance)
         except Exception as error:  # Better to chat on than to stop.
             log.warning("Sense check failed (%s).", type(error).__name__)
             return True
@@ -832,7 +836,7 @@ class Coach:
         better = (fix.aloud or fix.better).rstrip(" .?!")
         if fix.guess:
             teacher = f'I think you wanted to say: "{better}".'
-        elif not fix.said:
+        elif not fix.said and not fix.wrong:
             teacher = f'Your answer was right. A whole sentence sounds more confident: "{better}".'
         else:
             teacher = fix.why or f'The right way to say it is "{better}".'
@@ -1075,9 +1079,9 @@ class Coach:
         """What they meant, in one good sentence. For a mistake that did not become one when only the mistake was put right.
         If the first try is not good enough, the second is simpler."""
         if len(text.split()) <= LONGEST_SPOKEN and await self._chance_good(answer, text) >= self._settings.sure_of_sentence:
-            return Fix(None, ended(text), instead_of=closest(text, answer))
+            return Fix(None, ended(text), instead_of=closest(text, answer), wrong=True)
         simple = await self.guess(question, answer)
-        return simple and Fix(None, simple.better, instead_of=closest(simple.better, answer))
+        return simple and Fix(None, simple.better, instead_of=closest(simple.better, answer), wrong=True)
 
     async def _more_natural(self, question: str, answer: str, text: str) -> Fix | None:
         """For an answer that is already correct."""
@@ -1137,12 +1141,14 @@ class Coach:
         """With quoted, quotation marks at the ends are part of the text."""
         # Plain text, not JSON: asking for JSON made the model copy mistakes unchanged.
         # Thinking is off because it was no more accurate, and took 6 seconds instead of 0.3.
-        response = await self._client.chat.completions(
+        response = await _try_twice(
+            self._client.chat.completions,
             model=self._settings.think_model,
             messages=[{"role": "system", "content": instructions}, {"role": "user", "content": asked}],
             reasoning_effort=None,
             temperature=0,
             max_tokens=max_tokens,
+            request_options=self._time_limit,
         )
         choice = response.choices[0]
         text = re.sub(r"^(Corrected|Answer|Sentence|Question):", "", (choice.message.content or "").strip()).strip(" " if quoted else ' "')
@@ -1164,15 +1170,21 @@ class Coach:
             raise
 
     async def _ask_prism(self, state: dict, questions: dict[str, tuple[str, str, str]]) -> dict[str, float]:
-        response = await self._client.decisions.create(
+        response = await _try_twice(
+            self._client.decisions.create,
             model=self._settings.judge_model,
             state=state,
             questions={
                 name: {"type": "noul", "instructions": asked, "criteria": {"true": yes, "false": no}}
                 for name, (asked, yes, no) in questions.items()
             },
+            request_options=self._time_limit,
         )
         return {name: response.answers[name].noul for name in questions}
+
+    @property
+    def _time_limit(self) -> dict:
+        return {"timeout_in_seconds": self._settings.longest_request}
 
     def _recent_history(self) -> list[dict]:
         return self._history[-20:]
@@ -1197,6 +1209,17 @@ async def without_brush_off(words: AsyncIterator[str]) -> AsyncIterator[str]:
     async for piece in words:
         if piece:
             yield piece
+
+
+async def _try_twice(ask: Callable[..., Awaitable], **asked):
+    """Sarvam's library asks again when Sarvam is busy, but not when the connection drops, and then a correction was lost."""
+    try:
+        return await ask(**asked)
+    except httpx.TimeoutException:  # They have waited long enough.
+        raise
+    except httpx.TransportError as error:
+        log.warning("The connection to Sarvam dropped (%s). Asking again.", type(error).__name__)
+        return await ask(**asked)
 
 
 async def _if_it_works(work: Awaitable[Fix | None]) -> Fix | None:

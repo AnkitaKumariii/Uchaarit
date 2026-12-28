@@ -17,6 +17,7 @@ from functools import partial
 from sarvamai import RealtimeAudioInput, RealtimeConfigUpdate, RealtimeEnd, RealtimeError, RealtimeTranscriptFinal
 
 from . import pronunciation
+from .about_english import notes
 from .advice import ADVICE
 from .azure import assess
 from .bring_back import Phrase
@@ -25,8 +26,8 @@ from .config import SPEEDS, Settings
 from .deep_interview import DeepInterview, topics
 from .fixes import Fix
 from .delivery import Word, measure
-from .chat_report import Mistake
-from .fixes import plain
+from .chat_report import Mistake, wrong_in
+from .fixes import contains, plain
 from .interview import GOODBYE, ROLES, Interview
 from .keyterms import keyterms
 from .level import LEVELS as ENGLISH
@@ -49,6 +50,7 @@ from .samples import (
     ALSO_NOT,
     ALSO_SUBJECTS,
     ANSWERS_TO_LEVELS,
+    ASKED,
     BROKEN,
     BRUSHED_OFF,
     CLEAR,
@@ -87,6 +89,7 @@ from .samples import (
     TRIES,
     TURNS,
     TYPED,
+    WAS_IT_RIGHT,
     WHOLE_ANSWERS,
     as_pdf,
 )
@@ -94,7 +97,7 @@ from .scene import LISTENERS, SCENES, Line, exchanges, remembered, scene_for, tr
 from .scene_session import WHAT_WENT_WELL
 from .second_hearing import hear_again
 from .second_try import judge
-from .session import describe
+from .session import Answer, describe
 from .sound import to_16k
 from .swaps import places
 from .topic_list import EASY, HARD, MEDIUM
@@ -172,6 +175,21 @@ async def main(only: str) -> None:
 
         replies = await asyncio.gather(*(reply(answer) for answer in ABOUT_THE_COACH))
         return "\n      ".join(f"{answer}\n            {said}" for answer, said in zip(ABOUT_THE_COACH, replies))
+
+    async def asked_if_right() -> str:
+        results = []
+        for number, (question, said, wrong) in enumerate(WAS_IT_RIGHT):
+            one = Coach(client, settings, "everyday", opening=question)
+            found = await one.improve(question, said)
+            answer = Answer(1, question, said, fix=found.fix, mistakes=found.mistakes, doubt=found.doubt)
+            for role, text in (("assistant", question), ("user", said), ("assistant", "I see. Who was with you?")):
+                one.remember(role, text)
+            asked = ASKED[number % len(ASKED)]
+            reply = "".join([piece async for piece in one.reply(asked, notes([answer], asked))])
+            told = any(contains(reply, fix.aloud or fix.better) for fix in wrong_in(answer))
+            results.append((told if wrong else not wrong_in(answer), f"{said} {asked}", reply))
+            await asyncio.sleep(12)  # The live website shares Sarvam's limit.
+        return score(results)
 
     async def judging() -> str:
         chances = await asyncio.gather(*(coach.chance_finished(asked, answer) for asked, answer, _ in TURNS))
@@ -717,6 +735,7 @@ async def main(only: str) -> None:
         "How soon the voice starts (Bulbul)": starting_sooner,
         "Talking (105B Conversations)": talking,
         "Talking about the coach": replying,
+        "Asked if it was right (105B, Prism)": asked_if_right,
         "Is it finished? (Prism)": judging,
         "Does it make sense? (Prism)": understanding,
         "Going along with something random": going_along,

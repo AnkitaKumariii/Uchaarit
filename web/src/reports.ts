@@ -46,6 +46,7 @@ export type Report = {
   natural?: { said: string; better: string }[] // More natural ways to say what was already correct.
   stronger: { question: string; said: string; better: string } | null
   advice: { question: string; advice: string }[]
+  unchecked?: number // Answers that we could not check, or not put right.
   recalled: string
   unclear?: { word: string; wanted: string; heard: string; clear_later: boolean }[] | null // null if it was not checked.
   challenge: {

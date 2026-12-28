@@ -24,6 +24,7 @@ from sarvamai import (
 )
 from sarvamai.core.api_error import ApiError
 
+from .about_english import notes
 from .advice import Advice
 from .azure import Ear
 from .bring_back import Phrase
@@ -590,7 +591,7 @@ class Session:
                 breath = self._take_a_breath(answer)
                 await self._say(second_take(), before_first_sound=answer_is_over, not_before=breath)
                 return
-            async with ahead(self._coach.reply(answer.text)) as reply:
+            async with ahead(self._coach.reply(answer.text, notes(self._answers, answer.text))) as reply:
                 await self._say(
                     next_words(reply),
                     before_first_sound=answer_is_over,
@@ -1090,7 +1091,7 @@ class Session:
         right = await self._coach.got_right(self._phrase, answer.text)
         await asyncio.wait([fixing])
         # Never praise and correct the same words.
-        answer.recalled = right and not (answer.fix and answer.fix.said)
+        answer.recalled = right and not (answer.fix and (answer.fix.said or answer.fix.wrong))
 
     async def _show_recall(self, answer: Answer, recalling: asyncio.Task) -> None:
         await asyncio.wait([recalling])

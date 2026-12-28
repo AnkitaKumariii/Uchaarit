@@ -75,6 +75,7 @@ class Fix:
     instead_of: str = ""  # Their own sentence, when better is another, more natural way to say all of it.
     guess: bool = False  # Their words were too broken to correct, so better is what they probably meant.
     big: bool = False  # The coach says a big one aloud. A small one is only shown under the chat.
+    wrong: bool = False  # Their sentence, in instead_of, had a mistake, and better is all of it written again.
 
     @property
     def sentence(self) -> str:
@@ -90,7 +91,7 @@ class Fix:
     def spoken(self, way: int = 0) -> str:
         """The way is any number, so that the coach does not begin each one with the same words."""
         if self.said is None:
-            ways = NATURAL if self.instead_of else FULLER
+            ways = CORRECTED if self.wrong else NATURAL if self.instead_of else FULLER
             return f"{ways[way % len(ways)]}: {ended(self.better)}"
         if not self.aloud:
             return f"You said: {self.said}. The right words are: {self.better}."

@@ -28,6 +28,9 @@ class Patience:
     # Give up waiting for the last piece of transcript after this long.
     wait_for_transcript: float = 3.0
 
+    # The same for Prism's answer. Then it counts as "can't tell".
+    wait_for_chance: float = 2.0
+
 
 # How fast the coach speaks, which learners choose. The second number is for a sentence they are about to say themselves.
 # Bulbul takes 0.5 to 2. At 1.1, this voice says about 206 words a minute.
@@ -125,8 +128,9 @@ class Settings:
     short_answer: int = 3
 
     # How long the coach's reply waits for the correction, in seconds. It is usually ready first: in our tests it took 0.5 to 0.8,
-    # and up to 1.6 for a sentence that had to be written again.
-    wait_for_fix: float = 1.5
+    # and up to 1.9 for a very broken sentence, which needs the correction most.
+    wait_for_fix: float = 2.5
+    longest_request: int = 15  # Seconds, for one request to 105B or Prism. The library's own limit is 60.
     wait_for_first_fix: float = 3.0  # In the first win, the fix is the reply.
 
     # For a mock interview's questions: how long each source gets, in seconds. The learner is talking meanwhile.

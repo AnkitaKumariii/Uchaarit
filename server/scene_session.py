@@ -9,7 +9,7 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from .care import needs_care
-from .chat_report import Part, Report, Situation, or_nothing, write
+from .chat_report import Part, Report, Situation, or_nothing, write, wrong_in
 from .coach import Coach
 from .delivery import Word, measure
 from .scene import COACH, Line, Scene, transcript
@@ -95,7 +95,7 @@ class SceneSession(Session):
         """What went best, and the one thing to improve."""
         best = await self._coach.line(WHAT_WENT_WELL.format(setting=self._scene.setting), transcript(history), COACH.name)
         answers = self._answers if last in self._answers else [*self._answers, last]
-        fixes = [fix for answer in answers for fix in answer.mistakes]
+        fixes = [fix for answer in answers for fix in wrong_in(answer)]
         if not fixes:
             return best or "You kept going, and that is what counts."
         fix = max(fixes, key=lambda fix: fix.chance)
