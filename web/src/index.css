@@ -860,7 +860,8 @@ h3 {
   margin-left: auto;
 }
 
-.account[popover]:not(:popover-open) {
+/* The class is how the stand-in for older browsers marks an open popover. */
+.account[popover]:not(:is(:popover-open, .\:popover-open)) {
   display: none;
 }
 
@@ -949,7 +950,7 @@ h3 {
     display: none;
   }
 
-  .side:popover-open {
+  .side:is(:popover-open, .\:popover-open) {
     display: flex;
     inset: 0 auto 0 0;
     width: min(18rem, 85vw);
@@ -960,6 +961,11 @@ h3 {
 
   .side::backdrop {
     background: rgb(0 0 0 / 0.4);
+  }
+
+  /* The stand-in has no backdrop. */
+  .side.\:popover-open {
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.4);
   }
 
   .side .fold {
