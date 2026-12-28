@@ -1424,14 +1424,10 @@ header .end {
 }
 
 /* In a chat it starts at a fixed height, so that nothing in it moves while the words below it grow. */
-.stage:has(+ .dock) {
+.stage:has(~ .dock) {
   flex: none;
   justify-content: start;
   padding-block: max(0.5rem, (100dvh - 46rem) / 2) 0;
-}
-
-.stage:has(> .slot) {
-  gap: 1rem;
 }
 
 /* What they can press while they talk. */
@@ -1456,7 +1452,7 @@ header .end {
 }
 
 /* However much there is to read above, they see their own words while they talk. */
-.stage:has(+ .dock) .you:has(.live span:not(:empty)) {
+.stage:has(~ .dock) .you:has(.live span:not(:empty)) {
   position: sticky;
   bottom: 5.1rem;
   z-index: 1;
@@ -1507,15 +1503,14 @@ header .end {
     display: none;
   }
 
-  .stage:has(+ .dock) {
-    gap: 1rem;
+  .stage:has(~ .dock) {
+    gap: 0.4rem;
     padding-top: 0;
   }
 
   .talk .controls > button {
     padding-inline: 0.8rem;
   }
-
 }
 
 .coach {
@@ -2394,14 +2389,48 @@ summary {
 }
 
 
-/* Your last answer: a white card above the coach's next words. */
+/* Your last answer: a white card beside the coach's next words, or above the buttons where there is no room beside them. */
 
 .slot {
-  width: 100%;
-  min-height: 7.5rem;
+  width: min(100% - 2.5rem, 49.5rem);
+  margin: 1rem auto 0;
   display: grid;
-  align-content: end;
+  align-content: start;
   gap: 0.6rem;
+}
+
+.slot:has(> .calm:only-child) {
+  min-height: 2.75rem; /* So that the buttons don't move when "Checking" makes way for the result. */
+}
+
+@media (min-width: 64rem) {
+  .talk:has(> .slot) {
+    display: grid;
+    grid-template: auto auto 1fr auto / minmax(0, 1fr) 24rem;
+  }
+
+  .talk > :is(header, .details) {
+    grid-column: 1 / -1;
+  }
+
+  .talk > .slot {
+    grid-area: 2 / 2 / 4 / 3;
+    width: auto;
+    margin: max(1.5rem, (100dvh - 44rem) / 2) 2.5rem 2rem 0;
+  }
+
+  .slot + .dock {
+    align-self: start;
+  }
+
+  .slot > .calm {
+    min-height: 8rem;
+    align-content: center;
+    padding: 1.25rem;
+    border: 1px dashed var(--rule);
+    border-radius: 1.25rem;
+    text-align: center;
+  }
 }
 
 .last {
@@ -2452,7 +2481,7 @@ summary {
   gap: 0.35rem;
 }
 
-@media (min-width: 50rem) {
+@media (min-width: 50rem) and (max-width: 63.99rem) {
   .last {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -2500,6 +2529,14 @@ summary {
     gap: 0.4rem;
   }
 
+  .slot {
+    margin-block: auto 0.6rem;
+  }
+
+  .slot + .dock {
+    margin-top: 0;
+  }
+
   /* Once they have said it again, the two takes matter more than the rule. */
   .last:has(.takes) .fix + .small,
   .takes .small,
@@ -2508,6 +2545,7 @@ summary {
     display: none;
   }
 }
+
 .recalled {
   font-weight: 500;
 }

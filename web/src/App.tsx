@@ -261,34 +261,6 @@ export default function App() {
 
       <section className="stage">
         {view.about && <p className="about">{view.about}</p>}
-        {latest && (
-          // Above the coach's next words, where they are looking. It keeps its height, so that those words don't move.
-          <div className="slot">
-            <LastAnswer
-              key={latest.number}
-              answer={latest}
-              checking={view.turn === 'thinking'}
-              fixing={view.nudge === latest.number}
-              again={view.again !== null}
-              canAct={idle || view.turn === 'speaking'}
-              canPlay={idle}
-              playBoth={view.comparing}
-              language={language}
-              onExplain={inLanguage((code) => talk.explainIn(latest.number, code))}
-              onAgain={talk.again}
-              onPlaying={onPlaying}
-              onHeardBoth={talk.heardBoth}
-            />
-            {latest.sounds && view.nudge === null && (
-              <SaidWrong
-                key={`sounds ${latest.number}`}
-                sounds={latest.sounds}
-                canPlay={idle && playing === null && !view.comparing}
-                onPlaying={setDeaf}
-              />
-            )}
-          </div>
-        )}
         <div className="coach">
           {view.name && !view.again && <p className="speaker">{view.name}</p>}
           {view.said && <p className="said">{view.said}</p>}
@@ -333,6 +305,38 @@ export default function App() {
           </p>
         )}
       </section>
+
+      <div className="slot">
+        {latest ? (
+          <>
+            <LastAnswer
+              key={latest.number}
+              answer={latest}
+              checking={view.turn === 'thinking'}
+              fixing={view.nudge === latest.number}
+              again={view.again !== null}
+              canAct={idle || view.turn === 'speaking'}
+              canPlay={idle}
+              playBoth={view.comparing}
+              language={language}
+              onExplain={inLanguage((code) => talk.explainIn(latest.number, code))}
+              onAgain={talk.again}
+              onPlaying={onPlaying}
+              onHeardBoth={talk.heardBoth}
+            />
+            {latest.sounds && view.nudge === null && (
+              <SaidWrong
+                key={`sounds ${latest.number}`}
+                sounds={latest.sounds}
+                canPlay={idle && playing === null && !view.comparing}
+                onPlaying={setDeaf}
+              />
+            )}
+          </>
+        ) : (
+          <p className="calm">Your corrections will show here.</p>
+        )}
+      </div>
 
       <div className="dock">
         {view.comparing && idle ? (
