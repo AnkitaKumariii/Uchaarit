@@ -61,7 +61,8 @@ async def test_the_notes_reach_the_chat_model():
     async with conversation(["Yesterday I have went to college.", "Did I say that correctly?"]) as (browser, sarvam):
         await browser.until(type="state", state="listening")
         await browser.speak()
-        ready = await browser.until(type="state", state="listening", after=await browser.until(type="fix"))
+        ready = await browser.until(type="state", state="listening", after=await browser.until(type="answer"))
+        await browser.until(type="fix")  # It can come after the coach has spoken.
         assert "It had a mistake" not in sarvam.chats[-1]["messages"][0]["content"]
         await browser.speak()
         await browser.until(after=ready, type="answer", number=2)
