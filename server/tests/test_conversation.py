@@ -286,7 +286,7 @@ async def test_a_short_answer_gets_a_fuller_one():
         await browser.speak()
         fix = browser.log[await browser.until(type="fix")]["fix"]
         assert fix == {"said": None, "better": "I mostly slept today.", "why": "", "aloud": "I mostly slept today.", "instead_of": "", "guess": False}
-        await browser.until(type="audio_end", after=await browser.until(type="fix"))
+        await browser.until(type="audio_end", after=await browser.until(type="answer"))
         assert "I mostly slept" not in sarvam.speech[-1]  # It is no mistake, so it is only shown.
 
 
