@@ -379,6 +379,7 @@ conversation, so that they can repeat it.
   liking". The question is only there to help you understand the answer.
 - Of a longer answer, take only the one part that needs better words the most.
 - Easy, standard English that people anywhere would understand, with no slang.
+- British and American English are both standard. Never change one into the other, as in "maths" and "math".
 - If a fluent speaker would say it just as they did, repeat their answer exactly.
 
 Reply with the sentence alone.
@@ -1052,20 +1053,38 @@ class Coach:
 
     async def _in_other_words(self, question: str, answer: str, text: str) -> Fix | None:
         """What they meant, in one good sentence. For a mistake that did not become one when only the mistake was put right.
-        If the first try is not good enough, the second may change more, and the third is the simplest."""
-        if len(text.split()) <= LONGEST_SPOKEN and await self._chance_good(answer, text) >= self._settings.sure_of_sentence:
-            return Fix(None, ended(text), instead_of=closest(text, answer))
-        text = without_question(await self._think(_SAY_IT_RIGHT_PROMPT, _asked(question, answer), max_tokens=60), answer)
-        if plain(text) != plain(answer) and len(text.split()) <= LONGEST_SPOKEN:
-            state = {"question": question, "answer": without_fillers(answer), "guess": text}
-            chances, whole = await asyncio.gather(self._judge(state, meant=_COULD_MEAN), self.chance_whole(text))
-            note("FIX", f'in other words: "{text}", chance they meant it: {chances["meant"]:.2f}, chance it is good: {whole:.2f}')
-            if chances["meant"] >= self._settings.sure_of_other_words and whole >= self._settings.sure_of_sentence:
-                return Fix(None, ended(text), instead_of=closest(text, answer))
+        The text is the first try. The second may change more, and the third is the simplest."""
+        first, second = await asyncio.gather(
+            self._what_they_meant(question, answer, text), self._said_right(question, answer), return_exceptions=True
+        )
+        for better in (first, second):
+            if better and not isinstance(better, BaseException):
+                return Fix(None, ended(better), instead_of=closest(better, answer))
         simple = await self.guess(question, answer)
         if not simple or simple.chance < self._settings.sure_of_other_words:
             return None
         return Fix(None, simple.better, instead_of=closest(simple.better, answer))
+
+    async def _said_right(self, question: str, answer: str) -> str:
+        text = without_question(await self._think(_SAY_IT_RIGHT_PROMPT, _asked(question, answer), max_tokens=60), answer)
+        return await self._what_they_meant(question, answer, text)
+
+    async def _what_they_meant(self, question: str, answer: str, text: str) -> str:
+        """The text, if it is a good sentence for what they meant. Their words may all be different in it."""
+        if plain(text) == plain(answer) or len(text.split()) > LONGEST_SPOKEN:
+            return ""
+        state = {"question": question, "answer": without_fillers(answer), "guess": text}
+        chances, (theirs, whole) = await asyncio.gather(
+            self._judge(state, meant=_COULD_MEAN), self.chances_of_sentence(answer, text)
+        )
+        note(
+            "FIX",
+            f'in other words: "{text}", chance they meant it: {chances["meant"]:.2f}, that it is what they said: {theirs:.2f}, '
+            f"that it is good: {whole:.2f}",
+        )
+        s = self._settings
+        same = theirs >= s.sure_it_is_theirs or chances["meant"] >= s.sure_of_other_words
+        return text if same and whole >= s.sure_of_sentence else ""
 
     async def _more_natural(self, question: str, answer: str, text: str) -> Fix | None:
         """For an answer that is already correct."""

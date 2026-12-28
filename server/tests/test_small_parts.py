@@ -461,9 +461,6 @@ def test_only_a_big_fix_is_said_aloud(answer, corrected, big):
 @pytest.mark.parametrize("second, better", [("It is a good day to start something.", "It is a good day to start something."), ("", None)])
 def test_a_sentence_that_is_not_good_is_written_again(second, better):
     class Again(CoachWith):
-        async def _chance_good(self, answer, sentence):
-            return 0.3
-
         async def _chances_good(self, answer, corrected, sentence):
             return 0.3, 0.3, 0.3
 
@@ -472,6 +469,9 @@ def test_a_sentence_that_is_not_good_is_written_again(second, better):
 
         async def _think(self, instructions, asked, max_tokens, quoted=False):
             return second or "Means it is good to start anything."
+
+        async def chances_of_sentence(self, answer, sentence):
+            return 0.95, 0.95 if sentence == second else 0.3
 
         async def guess(self, question, answer):
             return None
@@ -512,14 +512,11 @@ def test_a_sentence_with_a_doubtful_change_must_still_be_theirs():
 @pytest.mark.parametrize("meant, better", [(0.95, "Hang that calendar, or I will hang it myself."), (0.8, None)])
 def test_words_that_can_not_be_meant_are_put_right(meant, better):
     class Mixed(CoachWith):
-        async def _chance_good(self, answer, sentence):
-            return 0.0
-
         async def _think(self, instructions, asked, max_tokens, quoted=False):
             return "What did you say? Hang that calendar, or I will hang it myself."
 
         async def _judge(self, state, **questions):
-            chances = {"mistake": 0.95, "mixed_up": 0.79, "whole": 0.95, "meant": meant}
+            chances = {"mistake": 0.95, "mixed_up": 0.79, "whole": 0.95, "meant": meant, "theirs": 0.1}
             return {name: chances.get(name, 0.95) for name in questions}
 
         async def guess(self, question, answer):
