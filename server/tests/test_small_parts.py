@@ -9,7 +9,21 @@ from server.care import needs_care
 from server.coach import _CORRECT_AGAIN_PROMPT, _EASIER, _EXAMPLE, _LOST, _SIMPLER, _STUCK, Coach, is_lost, without_brush_off
 from server.config import Settings
 from server.delivery import Word, clip, measure
-from server.fixes import Change, Fix, changes, ended, shares_a_word, short_sentences, since_to_for, spelled_out, standard, swap, tidy, used
+from server.fixes import (
+    Change,
+    Fix,
+    changes,
+    ended,
+    shares_a_word,
+    short_sentences,
+    since_to_for,
+    spelled_out,
+    standard,
+    swap,
+    tidy,
+    used,
+    without_question,
+)
 from server.second_try import Kind, Verdict
 from server.session import after_second_take, describe_event, interrupts
 from server.voice import _without_wav_header, sentences
@@ -313,8 +327,11 @@ class CoachWith(Coach):
     async def _chance_good(self, answer, sentence):
         return 0.95
 
+    async def _chances_good(self, answer, corrected, sentence):
+        return 0.95, 0.95, 0.95
+
     async def _judge(self, state, **questions):
-        return dict.fromkeys(questions, self._chance)
+        return dict.fromkeys(questions, self._chance) | ({"mixed_up": 0.05} if "mixed_up" in questions else {})
 
 
 def test_a_known_phrase_is_corrected_without_the_model():
@@ -359,7 +376,7 @@ class Judge(Coach):
         if "mistake" in questions:
             if self._mistake is None:
                 raise RuntimeError("busy")
-            return {"mistake": self._mistake}
+            return {"mistake": self._mistake, "mixed_up": 0.05}
         return {"right": self._right(state)}
 
 
@@ -408,10 +425,10 @@ def test_only_sentences_that_are_short_enough_to_say():
     assert short_sentences(text) == ["It's good to start anything.", "My father has a shop, and he does not go out!", "He is kind."]
 
 
-@pytest.mark.parametrize("weak, aloud", [("", "It means it is good to start anything."), ("whole", ""), ("theirs", "")])
+@pytest.mark.parametrize("weak, aloud", [("", "It means it is good to start anything."), ("whole", "")])
 def test_a_sentence_is_only_used_if_all_of_it_is_good(weak, aloud):
     class Strict(CoachWith):
-        _as_sentences, _chance_good = Coach._as_sentences, Coach._chance_good
+        _as_sentences, _chances_good = Coach._as_sentences, Coach._chances_good
 
         async def _think(self, instructions, asked, max_tokens, quoted=False):
             return "It means it is good to start anything. It will be favorable."
@@ -444,17 +461,72 @@ def test_a_sentence_that_is_not_good_is_written_again(second, better):
         async def _chance_good(self, answer, sentence):
             return 0.3
 
+        async def _chances_good(self, answer, corrected, sentence):
+            return 0.3, 0.3, 0.3
+
         async def natural_way(self, question, answer):
             return "It means it is good to start."
 
-        async def guess(self, question, answer):
-            return Fix(None, second, guess=True) if second else None
+        async def _think(self, instructions, asked, max_tokens, quoted=False):
+            return second or "Means it is good to start anything."
 
     fix = asyncio.run(Again(lambda answer: answer.replace("Means it", "It means it"), 0.95).improve("", "Means it is good to start anything.")).fix
     if better:
         assert (fix.said, fix.better, fix.instead_of, fix.guess) == (None, better, "Means it is good to start anything.", False)
     else:
         assert (fix.said, fix.better, fix.aloud) == ("Means", "It means", "")
+
+
+class Literal(CoachWith):
+    """As Prism does, it finds that a sentence with the right word is not what they said. The corrections are right by the given chance."""
+
+    _as_sentences, _chance_good, _chances_good = Coach._as_sentences, Coach._chance_good, Coach._chances_good
+
+    async def _think(self, instructions, asked, max_tokens, quoted=False):
+        return asked.split("\nAnswer: ")[1]
+
+    async def _judge(self, state, **questions):
+        chances = {"mistake": 0.95, "mixed_up": 0.92, "whole": 0.95, "right": self._chance, "meant": 0.5, "natural": 0.5}
+        return {name: chances.get(name, 0.1 if "rotating" in state.get("answer", "") else 0.95) for name in questions}
+
+
+def test_the_right_word_gets_a_whole_sentence():
+    coach = Literal(lambda answer: answer.replace("rotating", "walking"), chance=0.95)
+    fix = asyncio.run(coach.improve("", "The principal is rotating in the corridor.")).fix
+    assert (fix.better, fix.sentence) == ("is walking in", "The principal is walking in the corridor.")
+
+
+def test_a_sentence_with_a_doubtful_change_must_still_be_theirs():
+    coach = Literal(lambda answer: answer.replace("rotating", "walking").replace("corridors", "corridor"), chance=0.95)
+    coach._chances_right = lambda corrected, found, known: asyncio.sleep(0, [0.95, 0.3])
+    (fix,) = asyncio.run(coach.mistakes("", "The principal is rotating in the long and old corridors"))
+    assert (fix.better, fix.aloud) == ("is walking in", "")
+
+
+@pytest.mark.parametrize("meant, better", [(0.95, "All three of you, get out of the class."), (0.8, None)])
+def test_words_that_can_not_be_meant_are_put_right(meant, better):
+    class Mixed(CoachWith):
+        async def _chance_good(self, answer, sentence):
+            return 0.0
+
+        async def _think(self, instructions, asked, max_tokens, quoted=False):
+            return "What did they say? All three of you, get out of the class."
+
+        async def _judge(self, state, **questions):
+            chances = {"mistake": 0.95, "mixed_up": 0.79, "whole": 0.95, "meant": meant}
+            return {name: chances.get(name, 0.95) for name in questions}
+
+        async def guess(self, question, answer):
+            return None
+
+    found = asyncio.run(Mixed(lambda answer: answer, 0.95).improve("", "Both of you three, get out of the class."))
+    assert (found.fix and found.fix.better, found.doubt) == (better, "unsure")
+
+
+def test_the_coachs_question_is_not_a_part_of_the_sentence():
+    assert without_question("Why do you need leave?\nMy wife is sick.", "wife is sick") == "My wife is sick."
+    assert without_question("Is it good? I like it.", "is it good? I like") == "Is it good? I like it."
+    assert without_question("Why is the fan off?", "why the fan is off") == "Why is the fan off?"
 
 
 def test_a_guess_has_one_of_their_words():

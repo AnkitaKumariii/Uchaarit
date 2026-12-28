@@ -71,6 +71,12 @@ class Settings:
     # less. Sentences that changed the facts scored 0.24 or less for the second.
     sure_of_sentence: float = 0.75
     sure_it_is_theirs: float = 0.6
+    # When their words were right, another way to say them must be closer to those.
+    sure_it_is_the_same: float = 0.7
+    # A word that they can't have meant, and the chance that the sentence we offer instead is what they meant. In our tests, a
+    # sentence with other facts scored 0.80.
+    sure_of_mixed_up: float = 0.6
+    sure_of_other_words: float = 0.85
 
     # At least this chance that a second try says what it was meant to say, in any words. In our tests,
     # 23 that did scored 0.68 or more, and 15 that did not 0.15 or less.

@@ -4,10 +4,10 @@ import asyncio
 import sys
 
 from . import coach as coach_file
-from .coach import Coach, _asked
+from .coach import Coach
 from .config import Settings
 from .main import load_client
-from .samples import MISTAKES, NO_MISTAKES
+from .samples import NO_MISTAKES
 
 LINES = [
     ("Tell me about your family.", "I have two daughters and both are girls."),
@@ -63,47 +63,35 @@ FINE = [
     ("What did you learn?", "The fastest way to learn is to be slow."),
     ("Why do you need leave?", "My daughter is getting married next week."),
 ]
-MIXED_UP = (
-    "Someone who is learning English said this answer aloud. Did they use a word that cannot be the one they meant?",
-    "a word is the wrong one, so that answer contradicts itself, is impossible, or says something silly that they did not mean",
-    "answer makes sense as it is, even if it is unusual, an idiom, a joke, an opinion or only part of a sentence",
-)
-SAY_RIGHT = """
-Someone who is learning English said something in the wrong words. You are their teacher. Work out what they meant, and write
-the one sentence that a fluent speaker would say instead.
-
-- Complete, correct, simple spoken English, at most 14 words. It must make sense to someone who hears nothing else.
-- Change the words that can't be meant, such as two that contradict each other. Keep the other words where they are right.
-- Keep who did what, and add no facts.
-
-Reply with the sentence alone.
-""".strip()
+MORE = [
+    ("What do you do on Sunday?", "I am washing my face and wearing my teeth."),
+    ("How is your boss?", "My boss is very boring at me when I come late."),
+    ("What did the doctor say?", "The doctor told me to eat the medicine three times and don't take tension."),
+    ("How did you travel?", "I sat on the bus and the bus was full of crowd so I was hanging out."),
+    ("What did you do at the wedding?", "We enjoyed a lot and ate the guests food."),
+    ("Tell me about your house.", "My house is behind the front of the station."),
+    ("What does your sister do?", "She is giving tuitions and her students are very naughty childs."),
+    ("What is your hobby?", "My hobby is to cooking and I cook my family every Sunday."),
+    ("Why did you leave your job?", "The salary was very short and the boss was eating my brain."),
+    ("What did you say to your friend?", "I said him to open the light and close the fan."),
+]
 
 
 async def main():
     client, settings = load_client(), Settings()
     coach_file.note = lambda kind, text: print(f"      {text}")
-    lines = LINES[: int(sys.argv[1])] if len(sys.argv) > 1 else LINES
-    for question, answer in lines:
-        coach = Coach(client, settings, "everyday", opening=question)
-        try:
-            found = await coach.improve(question, answer)
-            fix = found.fix
-            print(f"SAID  {answer}\n  GOT {fix.sentence if fix else None} | {fix} | {found.doubt or '-'}")
-            mixed = (await coach._judge({"question": question, "answer": answer}, mixed=MIXED_UP))["mixed"]
-            text = await coach._think(SAY_RIGHT, _asked(question, answer), max_tokens=60)
-            theirs, whole = await coach.chances_of_sentence(answer, text)
-            print(f"  NEW mixed up {mixed:.2f}, says: {text} | theirs {theirs:.2f}, whole {whole:.2f}", flush=True)
-        except Exception as error:
-            print(f"SAID  {answer}\n  ERROR {type(error).__name__} {str(error)[:100]}", flush=True)
-        await asyncio.sleep(7)
-    coach = Coach(client, settings, "everyday", opening="How are you?")
-    for name, pairs in (("FINE", FINE), ("NO_MISTAKES", NO_MISTAKES), ("MISTAKES", MISTAKES[::3])):
+    lines = [*LINES, *MORE][: int(sys.argv[1])] if len(sys.argv) > 1 else [*LINES, *MORE]
+    for wrong, pairs in ((True, lines), (False, [*FINE, *NO_MISTAKES] if len(sys.argv) < 2 else [])):
         for question, answer in pairs:
-            state = {"question": question, "answer": answer}
-            chances = await coach._judge(state, mixed=MIXED_UP, mistake=coach_file._HAS_MISTAKE)
-            print(f"{name} mixed up {chances['mixed']:.2f}, mistake {chances['mistake']:.2f}: {answer}", flush=True)
-            await asyncio.sleep(1)
+            coach = Coach(client, settings, "everyday", opening=question)
+            try:
+                found = await coach.improve(question, answer)
+                fix = found.fix
+                shown = f"{fix.sentence} ({fix.said} -> {fix.better}, sentence: {bool(fix.aloud)}, big: {fix.big}, guess: {fix.guess})" if fix else None
+                print(f"{'SAID' if wrong else 'FINE'}  {answer}\n  GOT {shown} | {found.doubt or '-'}", flush=True)
+            except Exception as error:
+                print(f"SAID  {answer}\n  ERROR {type(error).__name__} {str(error)[:100]}", flush=True)
+            await asyncio.sleep(7)
 
 
 asyncio.run(main())
