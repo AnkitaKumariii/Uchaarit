@@ -4,6 +4,7 @@ import { allowanceOf } from './allowance'
 import { Helping } from './Briefing'
 import { Challenge } from './Challenge'
 import type { Topic } from './topics'
+import { CoachFace } from './CoachFace'
 import { countFreeChallenge, countFreeChat } from './freeChats'
 import { LastAnswer, type TakeName } from './LastAnswer'
 import { myLanguage, nameOf, rememberLanguage } from './languages'
@@ -236,7 +237,10 @@ export default function App() {
           <div className="coach">
             <p>Writing your report</p>
           </div>
-          <VoiceGrid level={talk.level} speaker="coach" />
+          <div className="voices">
+            <VoiceGrid level={talk.level} speaker="coach" />
+            <CoachFace view={view} level={talk.level} />
+          </div>
         </section>
       </main>
     )
@@ -277,7 +281,10 @@ export default function App() {
             />
           )}
         </div>
-        <VoiceGrid level={talk.level} speaker={listening ? 'you' : 'coach'} />
+        <div className="voices">
+          <VoiceGrid level={talk.level} speaker={listening ? 'you' : 'coach'} />
+          <CoachFace view={view} level={talk.level} />
+        </div>
         <div className="you">
           <p className="live">
             <span>{view.you}</span>

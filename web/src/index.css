@@ -1603,6 +1603,36 @@ header .end {
   width: 100%;
 }
 
+/* The coach's face, with the voices going out from it. */
+.voices {
+  display: grid;
+  place-items: center;
+  width: 100%;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+
+  .mascot {
+    width: clamp(10rem, 29dvh, 15rem);
+    cursor: default;
+  }
+
+  .voice {
+    mask-image: linear-gradient(90deg, #000 36%, transparent 43% 57%, #000 64%);
+  }
+}
+
+@media (max-width: 40rem) {
+  .voices .mascot {
+    width: clamp(5.25rem, 40dvh - 11rem, 8.5rem); /* On short phones no taller than the waves, so that the correction stays in view. */
+  }
+
+  .voices .voice {
+    mask-image: linear-gradient(90deg, #000 26%, transparent 34% 66%, #000 74%);
+  }
+}
+
 .you {
   min-height: 3em;
   max-width: 40rem;

@@ -35,7 +35,6 @@ export type Mood =
   | 'thinking'
   | 'pointing' // To the side.
   | 'pointingDown'
-  | 'pointingUp'
   | 'pleased'
   | 'encouraging'
   | 'straining'
@@ -69,7 +68,6 @@ const POSES: Record<Mood, Pose> = {
   thinking: { ...CALM, size: 0.98, lid: 0.12, smile: 0.25, tilt: -0.1 },
   pointing: { ...CALM, size: 1.08, smile: 1.15, mouth: 0.35, cheeks: 0.6 },
   pointingDown: { ...CALM, size: 1.08, smile: 1.15, mouth: 0.35, cheeks: 0.6 },
-  pointingUp: { ...CALM, size: 1.08, smile: 1.15, mouth: 0.35, cheeks: 0.6 },
   pleased: { ...CALM, open: 0.42, arc: 0.9, smile: 1.2, cheeks: 0.9, hands: 0.1, nod: 0.07 },
   encouraging: { ...CALM, size: 1.05, smile: 1.35, mouth: 0.4, cheeks: 0.9, tilt: 0.1, wink: 1 },
   straining: { ...CALM, size: 1.12, smile: 0.1, mouth: 0.22, tilt: 0.2 },
@@ -82,7 +80,6 @@ const HANDS: Partial<Record<Mood, { left?: Hand; right?: Hand }>> = {
   thinking: { right: [0.5, -0.8, 1.02, 0.6] },
   pointing: { right: [1.3, -0.62, 0.55, -1.5] },
   pointingDown: { right: [1.12, -1.2, 0.5, -2.85] },
-  pointingUp: { right: [1.22, -0.35, 0.5, 0.05] },
   encouraging: { left: [-1.2, -0.72, 0.5, 0.15] },
   straining: { right: [1.3, -0.12, 0.42, 0.3] },
 }
@@ -434,3 +431,5 @@ export function createCharacter() {
     },
   }
 }
+
+export type Character = ReturnType<typeof createCharacter>
