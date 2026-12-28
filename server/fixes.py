@@ -221,6 +221,8 @@ _NOT_STANDARD = [
         (r"\brevert(?: back)? to (you|me|us|him|her|them)\b", r"get back to \1"),
         (r"\breverted(?: back)? to (you|me|us|him|her|them)\b", r"got back to \1"),
         (r"\byour good name\b", "your name"),
+        (r"\bboth (?:of )?(you|us|them) (three|four|five|six|seven|eight|nine|ten|[3-9]|10)\b", r"all \2 of \1"),
+        (r"\bstraight circle\b", "circle"),
         (r"\b(I|we) gave (?=(?:(?:my|our|the|an|a|one|final|last|first|entrance|board|semester) )*(?:exam|test)s?\b)", r"\1 took "),
     )
 ]

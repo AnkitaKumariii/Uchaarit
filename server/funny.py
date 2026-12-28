@@ -80,8 +80,10 @@ MORE = [
 async def main():
     client, settings = load_client(), Settings()
     coach_file.note = lambda kind, text: print(f"      {text}")
-    lines = [*LINES, *MORE][: int(sys.argv[1])] if len(sys.argv) > 1 else [*LINES, *MORE]
-    for wrong, pairs in ((True, lines), (False, [*FINE, *NO_MISTAKES] if len(sys.argv) < 2 else [])):
+    weak = ("Both of", "Stand in", "Pick up", "Will you", "The principal", "Why is the fan", "I talk, he", "I need one", "My headache", "I want to shave", "My wife", "I am very hardly", "I am catched", "These apricots", "My boss", "I said him", "I sat on")
+    mine = [("What kind of day is it?", "Means it is good to start anything, it will be favorable. That's why.")]
+    lines = [pair for pair in [*mine, *LINES, *MORE] if pair in mine or pair[1].startswith(weak)] * 2
+    for wrong, pairs in ((True, lines), (False, FINE)):
         for question, answer in pairs:
             coach = Coach(client, settings, "everyday", opening=question)
             try:

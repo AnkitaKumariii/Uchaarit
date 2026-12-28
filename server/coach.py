@@ -1052,17 +1052,20 @@ class Coach:
 
     async def _in_other_words(self, question: str, answer: str, text: str) -> Fix | None:
         """What they meant, in one good sentence. For a mistake that did not become one when only the mistake was put right.
-        If the first try is not good enough, the second may change more."""
+        If the first try is not good enough, the second may change more, and the third is the simplest."""
         if len(text.split()) <= LONGEST_SPOKEN and await self._chance_good(answer, text) >= self._settings.sure_of_sentence:
             return Fix(None, ended(text), instead_of=closest(text, answer))
         text = without_question(await self._think(_SAY_IT_RIGHT_PROMPT, _asked(question, answer), max_tokens=60), answer)
-        if plain(text) == plain(answer) or len(text.split()) > LONGEST_SPOKEN:
+        if plain(text) != plain(answer) and len(text.split()) <= LONGEST_SPOKEN:
+            state = {"question": question, "answer": without_fillers(answer), "guess": text}
+            chances, whole = await asyncio.gather(self._judge(state, meant=_COULD_MEAN), self.chance_whole(text))
+            note("FIX", f'in other words: "{text}", chance they meant it: {chances["meant"]:.2f}, chance it is good: {whole:.2f}')
+            if chances["meant"] >= self._settings.sure_of_other_words and whole >= self._settings.sure_of_sentence:
+                return Fix(None, ended(text), instead_of=closest(text, answer))
+        simple = await self.guess(question, answer)
+        if not simple or simple.chance < self._settings.sure_of_other_words:
             return None
-        state = {"question": question, "answer": without_fillers(answer), "guess": text}
-        chances, whole = await asyncio.gather(self._judge(state, meant=_COULD_MEAN), self.chance_whole(text))
-        note("FIX", f'in other words: "{text}", chance they meant it: {chances["meant"]:.2f}, chance it is good: {whole:.2f}')
-        sure = chances["meant"] >= self._settings.sure_of_other_words and whole >= self._settings.sure_of_sentence
-        return Fix(None, ended(text), instead_of=closest(text, answer)) if sure else None
+        return Fix(None, simple.better, instead_of=closest(simple.better, answer))
 
     async def _more_natural(self, question: str, answer: str, text: str) -> Fix | None:
         """For an answer that is already correct."""

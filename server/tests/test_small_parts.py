@@ -289,6 +289,8 @@ def test_nothing_is_logged_unless_asked():
         ("I will revert back to you", "I will get back to you"),
         ("what is your good name", "what is your name"),
         ("I gave my final exam", "I took my final exam"),
+        ("Both of you three, get out", "all three of you, get out"),
+        ("Stand in a straight circle", "Stand in a circle"),
     ],
 )
 def test_known_phrases_become_standard_english(said, better):
@@ -304,6 +306,7 @@ def test_known_phrases_become_standard_english(said, better):
         "I went to my graduation day",
         "I did my graduation ceremony online",
         "The train is out of the station",
+        "Both of you know three languages",
         "The work itself is hard, but I enjoy maths",
     ],
 )
@@ -470,6 +473,9 @@ def test_a_sentence_that_is_not_good_is_written_again(second, better):
         async def _think(self, instructions, asked, max_tokens, quoted=False):
             return second or "Means it is good to start anything."
 
+        async def guess(self, question, answer):
+            return None
+
     fix = asyncio.run(Again(lambda answer: answer.replace("Means it", "It means it"), 0.95).improve("", "Means it is good to start anything.")).fix
     if better:
         assert (fix.said, fix.better, fix.instead_of, fix.guess) == (None, better, "Means it is good to start anything.", False)
@@ -503,14 +509,14 @@ def test_a_sentence_with_a_doubtful_change_must_still_be_theirs():
     assert (fix.better, fix.aloud) == ("is walking in", "")
 
 
-@pytest.mark.parametrize("meant, better", [(0.95, "All three of you, get out of the class."), (0.8, None)])
+@pytest.mark.parametrize("meant, better", [(0.95, "Hang that calendar, or I will hang it myself."), (0.8, None)])
 def test_words_that_can_not_be_meant_are_put_right(meant, better):
     class Mixed(CoachWith):
         async def _chance_good(self, answer, sentence):
             return 0.0
 
         async def _think(self, instructions, asked, max_tokens, quoted=False):
-            return "What did they say? All three of you, get out of the class."
+            return "What did you say? Hang that calendar, or I will hang it myself."
 
         async def _judge(self, state, **questions):
             chances = {"mistake": 0.95, "mixed_up": 0.79, "whole": 0.95, "meant": meant}
@@ -519,7 +525,7 @@ def test_words_that_can_not_be_meant_are_put_right(meant, better):
         async def guess(self, question, answer):
             return None
 
-    found = asyncio.run(Mixed(lambda answer: answer, 0.95).improve("", "Both of you three, get out of the class."))
+    found = asyncio.run(Mixed(lambda answer: answer, 0.95).improve("", "Hang that calendar or I will hang myself."))
     assert (found.fix and found.fix.better, found.doubt) == (better, "unsure")
 
 
