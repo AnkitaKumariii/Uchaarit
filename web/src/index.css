@@ -1245,7 +1245,9 @@ h3 {
   }
 
   .last {
-    animation: rise 0.25s ease-out;
+    animation:
+      arrive 0.35s ease-out,
+      notice 1s ease-in-out 0.35s 2;
   }
 
   /* From the white start page to the black conversation. */
@@ -1272,10 +1274,16 @@ h3 {
   }
 }
 
-@keyframes rise {
+@keyframes arrive {
   from {
     opacity: 0;
-    transform: translateY(1rem);
+    transform: translateY(-0.75rem) scale(0.97);
+  }
+}
+
+@keyframes notice {
+  50% {
+    box-shadow: 0 0 0 0.45rem rgb(32 215 97 / 0.55);
   }
 }
 
@@ -1415,11 +1423,11 @@ header .end {
   text-align: center;
 }
 
-/* In a chat it starts at a fixed height, so that nothing in it moves when the sheet below comes or grows. */
-.stage:has(+ .dock) {
+/* In a chat it starts at a fixed height, so that nothing in it moves while the words below it grow. */
+.stage:has(~ .dock) {
   flex: none;
   justify-content: start;
-  padding-block: max(1rem, (100dvh - 46rem) / 2) 0;
+  padding-block: max(0.5rem, (100dvh - 46rem) / 2) 0;
 }
 
 /* What they can press while they talk. */
@@ -1429,30 +1437,50 @@ header .end {
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  min-height: 3.1rem;
-  padding-inline: 1.25rem;
-  margin-block: 1.5rem 2rem;
+  position: sticky;
+  bottom: 0.5rem;
+  z-index: 1; /* Buttons that are dimmed would otherwise show through. */
+  width: fit-content;
+  min-height: 4.1rem;
+  padding: 0.5rem;
+  margin: 1rem auto;
+  border-radius: 999px;
+}
+
+.dock:has(:enabled:not([popover] *)) {
+  background: var(--surface);
+}
+
+/* However much there is to read above, they see their own words while they talk. */
+.stage:has(~ .dock) .you:has(.live span:not(:empty)) {
+  position: sticky;
+  bottom: 5.1rem;
+  z-index: 1;
+  max-width: 44rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.you > * {
+  max-width: 40rem;
+  margin-inline: auto;
 }
 
 .dock :disabled {
   display: none;
 }
 
-.last {
-  margin-top: auto;
-}
-
 @media (max-width: 40rem) {
   .dock {
-    order: 1;
-    position: sticky;
-    bottom: 0;
-    z-index: 1; /* Buttons that are dimmed would otherwise show through. */
     flex-wrap: nowrap;
     gap: 0.5rem;
+    bottom: 0;
+    width: auto;
     min-height: 5rem;
-    margin-block: auto 0;
-    padding-block: 0.75rem 1rem;
+    margin: auto 0 0;
+    padding: 0.75rem 1.25rem 1rem;
+    border-radius: 0;
     background: var(--surface);
   }
 
@@ -1475,23 +1503,13 @@ header .end {
     display: none;
   }
 
-  .stage:has(+ .dock) {
-    gap: 1rem;
-    padding-top: 0.5rem;
+  .stage:has(~ .dock) {
+    gap: 0.4rem;
+    padding-top: 0;
   }
 
   .talk .controls > button {
     padding-inline: 0.8rem;
-  }
-
-  .talk .last {
-    margin: auto 0.75rem 0;
-    border-radius: 1.25rem;
-  }
-
-  .talk .last + .details,
-  .talk .last ~ .dock {
-    margin-top: 0;
   }
 }
 
@@ -1590,6 +1608,17 @@ header .end {
   max-width: 40rem;
   font-size: 1.1rem;
   text-wrap: pretty;
+}
+
+/* What they are saying, like subtitles: the last few lines. Older ones are above, for those who scroll. */
+.live {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: 4.2em;
+  overflow-y: auto;
+  scrollbar-width: none;
+  font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+  line-height: 1.4;
 }
 
 .hint {
@@ -2321,12 +2350,6 @@ summary {
   padding: 0.5rem 1rem;
 }
 
-.last + .sounds {
-  margin-top: 0;
-  border-top: 1px solid var(--rule);
-  border-radius: 0;
-}
-
 .checking {
   grid-column: 1 / -1;
   font-size: 0.85rem;
@@ -2365,27 +2388,83 @@ summary {
   margin-top: 0.75rem;
 }
 
-@media (max-width: 40rem) {
-  .talk .last + .sounds {
-    margin-top: 0.75rem;
-    border-top: 0;
+
+/* Your last answer: a white card beside the coach's next words, or above the buttons where there is no room beside them. */
+
+.slot {
+  width: min(100% - 2.5rem, 49.5rem);
+  margin: 1rem auto 0;
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+}
+
+.slot:has(> .calm:only-child) {
+  min-height: 2.75rem; /* So that the buttons don't move when "Checking" makes way for the result. */
+}
+
+@media (min-width: 64rem) {
+  .talk:has(> .slot) {
+    display: grid;
+    grid-template: auto auto 1fr auto / minmax(0, 1fr) 24rem;
+  }
+
+  .talk > :is(header, .details) {
+    grid-column: 1 / -1;
+  }
+
+  .talk > .slot {
+    grid-area: 2 / 2 / 4 / 3;
+    width: auto;
+    margin: max(1.5rem, (100dvh - 44rem) / 2) 2.5rem 2rem 0;
+  }
+
+  .slot + .dock {
+    align-self: start;
+  }
+
+  .slot > .calm {
+    min-height: 8rem;
+    align-content: center;
+    padding: 1.25rem;
+    border: 1px dashed var(--rule);
     border-radius: 1.25rem;
+    text-align: center;
   }
 }
 
-/* Your last answer: a light sheet that comes up from the bottom. */
-
 .last {
-  border-radius: 1.75rem 1.75rem 0 0;
-  padding: 1.5rem clamp(1.25rem, 4vw, 3rem);
   display: grid;
-  gap: 1rem 3rem;
+  gap: 0.75rem 1.5rem;
+  border: 2px solid var(--green);
+  border-radius: 1.25rem;
+  padding: 1rem 1.4rem;
+  text-align: left;
 }
 
 .what {
   display: grid;
   gap: 0.35rem;
-  max-width: 44rem;
+}
+
+.calm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 1rem;
+  color: var(--soft);
+}
+
+.calm button,
+.last .next-steps button,
+.last .off button {
+  font-size: 0.9rem;
+  padding: 0.5rem 1rem;
+}
+
+.calm button:disabled {
+  visibility: hidden;
 }
 
 .takes div,
@@ -2402,28 +2481,69 @@ summary {
   gap: 0.35rem;
 }
 
-@media (min-width: 60rem) {
+@media (min-width: 50rem) and (max-width: 63.99rem) {
   .last {
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
 
-  .next-steps {
-    grid-column: 3;
+  .what {
+    grid-row: span 2;
   }
 
-  .takes {
-    padding-inline: 3rem;
-    border-inline: 1px solid var(--rule);
+  .next-steps {
+    grid-column: 2;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .takes ~ .next-steps {
+    flex-direction: row;
   }
 }
 
 .fix {
-  font-size: 1.25rem;
+  font-size: 1.4rem;
+  line-height: 1.35;
 }
 
 .fix s {
   margin-right: 0.4em;
+}
+
+@media (max-width: 40rem) {
+  .last {
+    padding: 0.8rem 1rem;
+  }
+
+  .fix {
+    font-size: 1.2rem;
+  }
+
+  .last .next-steps button {
+    font-size: 0.8rem;
+    padding-inline: 0.7rem;
+  }
+
+  .next-steps {
+    gap: 0.4rem;
+  }
+
+  .slot {
+    margin-block: auto 0.6rem;
+  }
+
+  .slot + .dock {
+    margin-top: 0;
+  }
+
+  /* Once they have said it again, the two takes matter more than the rule. */
+  .last:has(.takes) .fix + .small,
+  .takes .small,
+  .takes .wave,
+  .sounds .small {
+    display: none;
+  }
 }
 
 .recalled {

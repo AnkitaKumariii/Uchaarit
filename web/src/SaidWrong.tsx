@@ -49,6 +49,13 @@ export function SaidWrong({ sounds: { wrong, problem }, canPlay, onPlaying }: Pr
     }
   }
 
+  if (!wrong.length)
+    return (
+      <p className="calm" role="status">
+        {NOTHING[problem]}
+      </p>
+    )
+
   return (
     <section className="last sounds" aria-label="Your pronunciation">
       <div className="what">
@@ -64,7 +71,6 @@ export function SaidWrong({ sounds: { wrong, problem }, canPlay, onPlaying }: Pr
             <p className="small">{tip}</p>
           </div>
         ))}
-        {wrong.length === 0 && <p>{NOTHING[problem]}</p>}
         {failed && <p className="notice">{failed}</p>}
       </div>
     </section>
