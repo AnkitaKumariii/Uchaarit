@@ -569,7 +569,11 @@ class Coach:
             if mistakes and mistakes[0].aloud:
                 return mistakes[0]
             corrected = await self._correct(question, answer)
-            return await self._if_meant(question, answer, corrected) or next(iter(mistakes), None)
+            if guess := await self._if_meant(question, answer, corrected):
+                return guess
+            # Most of the answer without a good sentence would be poor English to learn. A small part of it is still right.
+            words = len(tidy(answer).split())
+            return next((fix for fix in mistakes if 2 * len(fix.said.split()) <= words), None)
 
         if not self._guessing or self._guessing[0] != answer:
             self._guessing = answer, asyncio.create_task(make_out())
@@ -587,15 +591,22 @@ class Coach:
         return await self._if_meant(question, answer, await self._correct(question, text))
 
     async def _if_meant(self, question: str, answer: str, text: str) -> Fix | None:
-        """The text as a guess, if it is a good sentence that they probably meant."""
-        if plain(text) == plain(answer) or not shares_a_word(text, answer):
-            return None
+        """The text as a guess, if it is a good sentence that they probably meant. If only the sentence is poor, it is written again."""
+        guess, good = await self._chances_of_guess(question, answer, text)
+        if guess and not good:
+            guess, good = await self._chances_of_guess(question, answer, await self._as_sentences(question, text))
+        return guess if good else None
+
+    async def _chances_of_guess(self, question: str, answer: str, text: str) -> tuple[Fix | None, bool]:
+        """The guess, if they probably meant it, and whether it is good English."""
+        if not text or plain(text) == plain(answer) or not shares_a_word(text, answer):
+            return None, False
         state = {"question": question, "answer": without_fillers(answer), "guess": text}
         chances, whole = await asyncio.gather(self._judge(state, meant=_COULD_MEAN), self.chance_whole(text))
         chance = chances["meant"]
         note("FIX", f'perhaps they meant: "{text}", chance: {chance:.2f}, chance it is a good sentence: {whole:.2f}')
-        sure = chance >= self._settings.sure_of_guess and whole >= self._settings.sure_of_sentence
-        return Fix(None, ended(text), chance=chance, guess=True) if sure else None
+        guess = Fix(None, ended(text), chance=chance, guess=True) if chance >= self._settings.sure_of_guess else None
+        return guess, whole >= self._settings.sure_of_sentence
 
     async def line(self, instructions: str, so_far: str, name: str) -> str:
         """What someone in a situation says next. Empty if the model failed, was cut off or wrote a speech."""

@@ -536,7 +536,23 @@ def test_words_that_seem_unclear_are_still_corrected():
     assert "I don't have a job?" in says
 
 
-def test_a_few_right_words_are_better_than_unclear():
+def test_a_poor_guess_is_written_again():
+    class Poor(Unclear):
+        async def _as_sentences(self, question, corrected):
+            return "I want help with my English. Please correct it."
+
+        async def _judge(self, state, **questions):
+            chances = await super()._judge(state, **questions)
+            return chances | ({"whole": 0.3} if "," in state.get("sentence", "") else {})
+
+    found = asyncio.run(Poor("I want help with my English, please correct it.").improve("", "english bad correct please"))
+    assert (found.fix.sentence, found.doubt) == ("I want help with my English. Please correct it.", "")
+
+
+@pytest.mark.parametrize(
+    "answer, better, doubt", [("so in my city I no have job", "I don't have a job", ""), ("I no have job", None, "unclear")]
+)
+def test_a_few_right_words_are_better_than_unclear(answer, better, doubt):
     class NoSentence(Unclear):
         async def _good_sentences(self, answer, corrected, sentences, found, judging):
             return {change: (change, "") for change in found}
@@ -545,9 +561,8 @@ def test_a_few_right_words_are_better_than_unclear():
             return await super()._judge(state, **questions) | ({"whole": 0.4} if "whole" in questions else {})
 
     coach = NoSentence("NONE")
-    found = asyncio.run(coach.improve("", "I no have job"))
-    assert (found.fix.better, found.fix.aloud, found.doubt) == ("I don't have a job", "", "")
-    assert asyncio.run(coach.help("I no have job")) == ""
+    found = asyncio.run(coach.improve("", answer))
+    assert (found.fix and found.fix.better, found.doubt) == (better, doubt)
 
 
 def test_a_correction_is_kept_when_another_way_to_say_it_fails():
