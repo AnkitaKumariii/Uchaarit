@@ -880,11 +880,16 @@ h3 {
     }
   }
 
+  /* In its place even without the strip above it, which only comes once the account has loaded. */
+  .app > main {
+    grid-area: 2 / 2;
+  }
+
   /* It is a popover only on small screens. Here it is always there. */
   .side {
     display: flex;
     position: static;
-    grid-row: 2;
+    grid-area: 2 / 1;
     width: 16.5rem;
     height: auto;
     margin: 0;
