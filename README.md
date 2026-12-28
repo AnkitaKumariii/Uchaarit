@@ -84,9 +84,9 @@ bash start.sh
 
 Open http://localhost:8000. The first start takes longer, because it installs what the app needs.
 
-`bash start.sh check` tries each Sarvam service once, using a few credits, and tells you what works.
-`bash start.sh check language` runs only the check of the 10 languages, and `bash start.sh check phrase` only the
-questions about last time's mistakes.
+`bash start.sh check` followed by a word tries the parts with that word in their name against the real Sarvam services:
+`bash start.sh check language` tries the 10 languages, and `bash start.sh check phrase` the questions about last time's
+mistakes. Without a word it runs every check, which takes more than 20 minutes and uses more credits.
 
 `bash start.sh test` speaks a list of realistic answers to the coach, with their pauses, fillers and mistakes, and checks
 what it does. Write your own cases in `notes/real_world_test_list.md`. `server/voice_tests.py` explains the format.
