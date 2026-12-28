@@ -162,6 +162,7 @@ Start with `server/session.py`, which runs one live conversation, and `web/src/A
 | `server/fixes.py` | Compares an answer with its corrected version |
 | `server/level.py` | What the learner's level changes. The speeds are in `server/config.py` |
 | `server/nudge.py` | Asks learners to put a mistake right themselves |
+| `server/about_english.py` | Tells the chat model what was wrong, when someone asks about their own English |
 | `server/advice.py` | What can be missing from an interview answer |
 | `server/first_win.py` | A new visitor's first question, second take and comparison |
 | `server/openings.py` | Picks how a chat starts. The questions are in `server/opening_list.py` |

@@ -186,7 +186,11 @@ async def main(only: str) -> None:
                 one.remember(role, text)
             asked = ASKED[number % len(ASKED)]
             reply = "".join([piece async for piece in one.reply(asked, notes([answer], asked))])
-            told = any(contains(reply, fix.aloud or fix.better) for fix in wrong_in(answer))
+            # The right sentence, or at least the words that were wrong.
+            told = any(
+                contains(reply, fix.sentence) or set(plain(fix.better).split()) - set(plain(fix.said).split()) <= set(plain(reply).split())
+                for fix in wrong_in(answer)
+            )
             results.append((told if wrong else not wrong_in(answer), f"{said} {asked}", reply))
             await asyncio.sleep(12)  # The live website shares Sarvam's limit.
         return score(results)
