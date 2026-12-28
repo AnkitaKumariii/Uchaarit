@@ -1,6 +1,7 @@
 """What the coach says and how it picks the one thing to fix."""
 
 import asyncio
+import json
 import logging
 import random
 import re
@@ -459,6 +460,7 @@ class Coach:
         self._first_reaction = random.randrange(len(_REACTIONS))
         self.opening = opening or OPENINGS[mode]
         self._guessing: tuple[str, asyncio.Task[Fix | None]] | None = None  # The last answer that needed a guess.
+        self._judged: dict[str, asyncio.Task[dict[str, float]]] = {}  # What Prism was asked in this chat.
 
     def choose_level(self, name: str) -> None:
         """An unknown name changes nothing."""
@@ -537,30 +539,50 @@ class Coach:
         asked_already = DO_YOU_MEAN in self.last_question  # Once is enough. After that, go along with it.
         if asked_already or await self.makes_sense(answer):
             return ""
-        if guess := await self.guess(self.last_question, answer):
-            return f"{DO_YOU_MEAN}{guess.better.rstrip(' .?!')}? {SAY_IT}"
+        try:
+            meant = await self._make_out(self.last_question, answer)
+        except Exception as error:  # We don't know that it was unclear, so chat on.
+            log.warning("Could not make out their words (%s).", type(error).__name__)
+            return ""
+        if meant:
+            return f"{DO_YOU_MEAN}{meant.sentence.rstrip(' .?!')}? {SAY_IT}"
         return await self._think(_NOT_CLEAR, f"{self._setting}\nQuestion: {self.last_question}", max_tokens=100)
 
     async def guess(self, question: str, answer: str) -> Fix | None:
-        """What broken words probably mean. The page and the coach's voice both need it, so it is only made once."""
-        if not self._guessing or self._guessing[0] != answer:
-            self._guessing = answer, asyncio.create_task(self._guess(question, answer))
-        return await asyncio.shield(self._guessing[1])  # One of the two may be stopped while the other goes on.
-
-    async def _guess(self, question: str, answer: str) -> Fix | None:
+        """What broken words probably mean. None if it is not sure, or if it failed."""
         try:
-            text = without_question(await self._think(_GUESS_PROMPT, _asked(question, answer), max_tokens=60), answer)
-            if text.upper().startswith("NONE"):
-                return None
-            text = await self._correct(question, text)  # They will say it, so it must not have a mistake of its own.
-            if plain(text) == plain(answer) or not shares_a_word(text, answer):
-                return None
-            state = {"question": question, "answer": without_fillers(answer), "guess": text}
-            chances, whole = await asyncio.gather(self._judge(state, meant=_COULD_MEAN), self.chance_whole(text))
-            chance = chances["meant"]
+            return await self._guess(question, answer)
         except Exception as error:
             log.warning("Could not guess what they meant (%s).", type(error).__name__)
             return None
+
+    async def _make_out(self, question: str, answer: str) -> Fix | None:
+        """For words that don't seem to fit together: what they probably mean, or else their mistake put right in a whole sentence.
+        The page and the coach's voice both need it, so it is only made once."""
+
+        async def make_out() -> Fix | None:
+            if guess := await self._guess(question, answer):
+                return guess
+            return next((fix for fix in await self.mistakes(question, answer) if fix.aloud), None)
+
+        if not self._guessing or self._guessing[0] != answer:
+            self._guessing = answer, asyncio.create_task(make_out())
+        try:
+            return await asyncio.shield(self._guessing[1])  # One of the two may be stopped while the other goes on.
+        except Exception:
+            self._guessing = None  # So that it can be tried again.
+            raise
+
+    async def _guess(self, question: str, answer: str) -> Fix | None:
+        text = without_question(await self._think(_GUESS_PROMPT, _asked(question, answer), max_tokens=60), answer)
+        if text.upper().startswith("NONE"):
+            return None
+        text = await self._correct(question, text)  # They will say it, so it must not have a mistake of its own.
+        if plain(text) == plain(answer) or not shares_a_word(text, answer):
+            return None
+        state = {"question": question, "answer": without_fillers(answer), "guess": text}
+        chances, whole = await asyncio.gather(self._judge(state, meant=_COULD_MEAN), self.chance_whole(text))
+        chance = chances["meant"]
         note("FIX", f'perhaps they meant: "{text}", chance: {chance:.2f}, chance it is a good sentence: {whole:.2f}')
         sure = chance >= self._settings.sure_of_guess and whole >= self._settings.sure_of_sentence
         return Fix(None, text, chance=chance, guess=True) if sure else None
@@ -744,12 +766,12 @@ class Coach:
         if spelled_out(question, answer):
             return Improved(doubt=UNCLEAR)
         if not await self.makes_sense(answer):
-            guess = await self.guess(question, answer)
-            return Improved(guess, doubt="" if guess else UNCLEAR)
+            meant = await self._make_out(question, answer)
+            return Improved(meant, [meant] if meant and meant.said else [], "" if meant else UNCLEAR)
         words, polite = len(tidy(answer).split()), _only_polite(answer)
         short = words <= self._settings.short_answer
         # Another way to say it is written at the same time, so that it is ready if it is needed.
-        another = nothing() if polite else self._fuller(question, answer) if short else self.natural_way(question, answer)
+        another = nothing() if polite else _if_it_works(self._fuller(question, answer)) if short else self.natural_way(question, answer)
         (mistakes, unsure), other = await asyncio.gather(self._find_mistakes(question, answer), another)
         wrong = words_changed(mistakes)
         big = unsure or wrong >= self._settings.big_fix_words and wrong >= self._settings.big_fix_part * words
@@ -760,9 +782,9 @@ class Coach:
                 fix = other
         elif unsure or fix and (not fix.aloud or big and 3 * len(fix.aloud.split()) < words):
             big = True  # It takes more than a few words to put it right.
-            fix = await self._in_other_words(question, answer, other) or fix
+            fix = await _if_it_works(self._in_other_words(question, answer, other)) or fix
         elif not fix:
-            fix = await self._more_natural(question, answer, other)
+            fix = await _if_it_works(self._more_natural(question, answer, other))
         if not fix and unsure:
             fix = await self.guess(question, answer)
         return Improved(fix and replace(fix, big=big), mistakes, UNSURE if unsure else "")
@@ -953,17 +975,17 @@ class Coach:
         return {change: best(change) for change in found}
 
     async def _chances_good(self, answer: str, corrected: str, sentence: str) -> tuple[float, float, float]:
-        """That it is what they said, that it says the same as the corrected answer, and that it is good English. Without a
-        corrected answer, the sentence is a part of it."""
+        """That it is what they said, that it says the same as the corrected answer, and that it is good English. The second is
+        only asked if the first is low. Without a corrected answer, the sentence is a part of it."""
         try:
-            (theirs, whole), same = await asyncio.gather(
-                self.chances_of_sentence(answer, sentence),
-                self._judge({"answer": corrected, "sentence": sentence}, theirs=_IS_THEIRS) if corrected else nothing(),
-            )
+            theirs, whole = await self.chances_of_sentence(answer, sentence)
+            like_corrected = 1.0
+            if corrected and theirs < self._settings.sure_it_is_theirs and whole >= self._settings.sure_of_sentence:
+                same = await self._judge({"answer": corrected, "sentence": sentence}, theirs=_IS_THEIRS)
+                like_corrected = same["theirs"]
         except Exception as error:
             log.warning("Could not check a sentence (%s).", type(error).__name__)
             return 0.0, 0.0, 0.0
-        like_corrected = same["theirs"] if same else 1.0
         note(
             "FIX",
             f'sentence: "{sentence}", chance it is what they said: {theirs:.2f}, that it is what was corrected: '
@@ -1108,7 +1130,19 @@ class Coach:
         return text
 
     async def _judge(self, state: dict, **questions: tuple[str, str, str]) -> dict[str, float]:
-        """Ask Prism some yes or no questions: (question, when it is yes, when it is no). 1 is a sure yes."""
+        """Ask Prism some yes or no questions: (question, when it is yes, when it is no). 1 is a sure yes.
+
+        Several parts of the app ask the same about one answer. It is asked only once, because Sarvam limits the requests a minute."""
+        asked = json.dumps([state, questions], sort_keys=True)
+        if asked not in self._judged:
+            self._judged[asked] = asyncio.create_task(self._ask_prism(state, questions))
+        try:
+            return dict(await asyncio.shield(self._judged[asked]))  # One of those who ask may be stopped while another goes on.
+        except Exception:
+            self._judged.pop(asked, None)  # So that it can be asked again.
+            raise
+
+    async def _ask_prism(self, state: dict, questions: dict[str, tuple[str, str, str]]) -> dict[str, float]:
         response = await self._client.decisions.create(
             model=self._settings.judge_model,
             state=state,
@@ -1142,6 +1176,15 @@ async def without_brush_off(words: AsyncIterator[str]) -> AsyncIterator[str]:
     async for piece in words:
         if piece:
             yield piece
+
+
+async def _if_it_works(work: Awaitable[Fix | None]) -> Fix | None:
+    """For another way to say it. If that fails, the corrections must not be lost with it."""
+    try:
+        return await work
+    except Exception as error:
+        log.warning("Could not say it in another way (%s).", type(error).__name__)
+        return None
 
 
 async def nothing() -> None:

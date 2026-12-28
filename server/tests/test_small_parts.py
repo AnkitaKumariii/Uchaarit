@@ -503,6 +503,75 @@ def test_a_sentence_with_a_doubtful_change_must_still_be_theirs():
     assert (fix.better, fix.aloud) == ("is teaching me", "")
 
 
+class Unclear(CoachWith):
+    """The words don't seem to fit together. The guess is an error, or what 105B says."""
+
+    def __init__(self, guess):
+        super().__init__(lambda answer: answer.replace("no have", "don't have a"), 0.95)
+        self._guessed = guess
+
+    async def makes_sense(self, answer):
+        return False
+
+    async def _think(self, instructions, asked, max_tokens, quoted=False):
+        if isinstance(self._guessed, Exception):
+            raise self._guessed
+        return self._guessed
+
+
+def test_a_refused_request_does_not_make_their_words_unclear():
+    coach = Unclear(RuntimeError("429"))
+    with pytest.raises(RuntimeError):  # The page then says that the answer could not be checked.
+        asyncio.run(coach.improve("", "I no have job"))
+    assert asyncio.run(coach.help("I no have job")) == ""  # The coach chats on.
+
+
+def test_words_that_seem_unclear_are_still_corrected():
+    async def both():
+        coach = Unclear("NONE")
+        return await asyncio.gather(coach.improve("", "I no have job"), coach.help("I no have job"))
+
+    found, says = asyncio.run(both())
+    assert (found.fix.sentence, found.doubt, len(found.mistakes)) == ("I don't have a job.", "", 1)
+    assert "I don't have a job?" in says
+
+
+def test_a_correction_is_kept_when_another_way_to_say_it_fails():
+    class Busy(CoachWith):
+        async def natural_way(self, question, answer):
+            return "I bought myself a phone."
+
+        async def _good_sentences(self, answer, corrected, sentences, found, judging):
+            return {change: (change, "") for change in found}
+
+        async def _in_other_words(self, question, answer, text):
+            raise RuntimeError("429")
+
+    found = asyncio.run(Busy(lambda answer: answer.replace("buyed", "bought"), 0.95).improve("", "Last month I buyed a phone"))
+    assert "bought" in found.fix.better
+
+
+def test_prism_is_asked_the_same_only_once():
+    asked = []
+
+    class Counting(Coach):
+        async def _ask_prism(self, state, questions):
+            asked.append(state)
+            if len(asked) == 1:
+                raise RuntimeError("429")
+            return dict.fromkeys(questions, 0.9)
+
+    async def ask():
+        coach = Counting(None, Settings(), "everyday")
+        with pytest.raises(RuntimeError):
+            await coach.chance_whole("I like tea.")
+        await asyncio.gather(coach.chance_whole("I like tea."), coach.chance_whole("I like tea."))
+        return await coach.chance_whole("I like tea.")
+
+    assert asyncio.run(ask()) == 0.9
+    assert len(asked) == 2  # The refused one, and one more.
+
+
 def test_the_coachs_question_is_not_a_part_of_the_sentence():
     assert without_question("Why do you need leave?\nMy wife is sick.", "wife is sick") == "My wife is sick."
     assert without_question("Is it good? I like it.", "is it good? I like") == "Is it good? I like it."
