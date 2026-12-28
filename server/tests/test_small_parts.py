@@ -536,6 +536,20 @@ def test_words_that_seem_unclear_are_still_corrected():
     assert "I don't have a job?" in says
 
 
+def test_a_few_right_words_are_better_than_unclear():
+    class NoSentence(Unclear):
+        async def _good_sentences(self, answer, corrected, sentences, found, judging):
+            return {change: (change, "") for change in found}
+
+        async def _judge(self, state, **questions):
+            return await super()._judge(state, **questions) | ({"whole": 0.4} if "whole" in questions else {})
+
+    coach = NoSentence("NONE")
+    found = asyncio.run(coach.improve("", "I no have job"))
+    assert (found.fix.better, found.fix.aloud, found.doubt) == ("I don't have a job", "", "")
+    assert asyncio.run(coach.help("I no have job")) == ""
+
+
 def test_a_correction_is_kept_when_another_way_to_say_it_fails():
     class Busy(CoachWith):
         async def natural_way(self, question, answer):

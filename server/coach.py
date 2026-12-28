@@ -544,6 +544,8 @@ class Coach:
         except Exception as error:  # We don't know that it was unclear, so chat on.
             log.warning("Could not make out their words (%s).", type(error).__name__)
             return ""
+        if meant and not meant.guess and not meant.aloud:  # The page shows it. A few words can't be asked about.
+            return ""
         if meant:
             return f"{DO_YOU_MEAN}{meant.sentence.rstrip(' .?!')}? {SAY_IT}"
         return await self._think(_NOT_CLEAR, f"{self._setting}\nQuestion: {self.last_question}", max_tokens=100)
@@ -557,13 +559,17 @@ class Coach:
             return None
 
     async def _make_out(self, question: str, answer: str) -> Fix | None:
-        """For words that don't seem to fit together: what they probably mean, or else their mistake put right in a whole sentence.
-        The page and the coach's voice both need it, so it is only made once."""
+        """For words that don't seem to fit together: what they probably mean, or else their mistake put right, in a whole sentence
+        if there is one. The page and the coach's voice both need it, so it is only made once."""
 
         async def make_out() -> Fix | None:
             if guess := await self._guess(question, answer):
                 return guess
-            return next((fix for fix in await self.mistakes(question, answer) if fix.aloud), None)
+            mistakes = await self.mistakes(question, answer)  # Those with a whole sentence are first.
+            if mistakes and mistakes[0].aloud:
+                return mistakes[0]
+            corrected = await self._correct(question, answer)
+            return await self._if_meant(question, answer, corrected) or next(iter(mistakes), None)
 
         if not self._guessing or self._guessing[0] != answer:
             self._guessing = answer, asyncio.create_task(make_out())
@@ -577,7 +583,11 @@ class Coach:
         text = without_question(await self._think(_GUESS_PROMPT, _asked(question, answer), max_tokens=60), answer)
         if text.upper().startswith("NONE"):
             return None
-        text = await self._correct(question, text)  # They will say it, so it must not have a mistake of its own.
+        # They will say it, so it must not have a mistake of its own.
+        return await self._if_meant(question, answer, await self._correct(question, text))
+
+    async def _if_meant(self, question: str, answer: str, text: str) -> Fix | None:
+        """The text as a guess, if it is a good sentence that they probably meant."""
         if plain(text) == plain(answer) or not shares_a_word(text, answer):
             return None
         state = {"question": question, "answer": without_fillers(answer), "guess": text}
@@ -585,7 +595,7 @@ class Coach:
         chance = chances["meant"]
         note("FIX", f'perhaps they meant: "{text}", chance: {chance:.2f}, chance it is a good sentence: {whole:.2f}')
         sure = chance >= self._settings.sure_of_guess and whole >= self._settings.sure_of_sentence
-        return Fix(None, text, chance=chance, guess=True) if sure else None
+        return Fix(None, ended(text), chance=chance, guess=True) if sure else None
 
     async def line(self, instructions: str, so_far: str, name: str) -> str:
         """What someone in a situation says next. Empty if the model failed, was cut off or wrote a speech."""
