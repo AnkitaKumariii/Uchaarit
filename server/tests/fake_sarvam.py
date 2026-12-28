@@ -256,8 +256,6 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         new_answer = body["state"].get("new_answer", "went")
         chance = 0.05 if unfinished or "went" not in new_answer or "blah" in body["state"].get("answer", "") else 0.95
         chances = dict.fromkeys(body["questions"], chance)
-        if "mixed_up" in chances:
-            chances["mixed_up"] = 0.05
         if "meant" in chances:
             chances |= {"meant": 0.95, "whole": 0.95}
         if "exact" in chances:

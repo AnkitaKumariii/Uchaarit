@@ -257,7 +257,7 @@ async def main(only: str) -> None:
             if plain(better) == plain(answer):
                 return False, "left alone"
             natural, same, whole = await coach.chances_natural(asked, answer, better)
-            shown = natural >= settings.sure_of_natural and same >= settings.sure_it_is_the_same and whole >= settings.sure_of_sentence
+            shown = natural >= settings.sure_of_natural and same >= settings.sure_it_is_theirs and whole >= settings.sure_of_sentence
             return shown, f"{better} (more natural: {natural:.2f}, same meaning: {same:.2f}, good sentence: {whole:.2f})"
 
         found = await asyncio.gather(*map(rated, STIFF + NATURAL))

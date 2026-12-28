@@ -289,8 +289,6 @@ def test_nothing_is_logged_unless_asked():
         ("I will revert back to you", "I will get back to you"),
         ("what is your good name", "what is your name"),
         ("I gave my final exam", "I took my final exam"),
-        ("Both of you three, get out", "all three of you, get out"),
-        ("Stand in a straight circle", "Stand in a circle"),
     ],
 )
 def test_known_phrases_become_standard_english(said, better):
@@ -306,7 +304,6 @@ def test_known_phrases_become_standard_english(said, better):
         "I went to my graduation day",
         "I did my graduation ceremony online",
         "The train is out of the station",
-        "Both of you know three languages",
         "The work itself is hard, but I enjoy maths",
     ],
 )
@@ -334,7 +331,7 @@ class CoachWith(Coach):
         return 0.95, 0.95, 0.95
 
     async def _judge(self, state, **questions):
-        return dict.fromkeys(questions, self._chance) | ({"mixed_up": 0.05} if "mixed_up" in questions else {})
+        return dict.fromkeys(questions, self._chance)
 
 
 def test_a_known_phrase_is_corrected_without_the_model():
@@ -379,7 +376,7 @@ class Judge(Coach):
         if "mistake" in questions:
             if self._mistake is None:
                 raise RuntimeError("busy")
-            return {"mistake": self._mistake, "mixed_up": 0.05}
+            return {"mistake": self._mistake}
         return {"right": self._right(state)}
 
 
@@ -461,20 +458,17 @@ def test_only_a_big_fix_is_said_aloud(answer, corrected, big):
 @pytest.mark.parametrize("second, better", [("It is a good day to start something.", "It is a good day to start something."), ("", None)])
 def test_a_sentence_that_is_not_good_is_written_again(second, better):
     class Again(CoachWith):
+        async def _chance_good(self, answer, sentence):
+            return 0.3
+
         async def _chances_good(self, answer, corrected, sentence):
             return 0.3, 0.3, 0.3
 
         async def natural_way(self, question, answer):
             return "It means it is good to start."
 
-        async def _think(self, instructions, asked, max_tokens, quoted=False):
-            return second or "Means it is good to start anything."
-
-        async def chances_of_sentence(self, answer, sentence):
-            return 0.95, 0.95 if sentence == second else 0.3
-
         async def guess(self, question, answer):
-            return None
+            return Fix(None, second, guess=True) if second else None
 
     fix = asyncio.run(Again(lambda answer: answer.replace("Means it", "It means it"), 0.95).improve("", "Means it is good to start anything.")).fix
     if better:
@@ -492,38 +486,21 @@ class Literal(CoachWith):
         return asked.split("\nAnswer: ")[1]
 
     async def _judge(self, state, **questions):
-        chances = {"mistake": 0.95, "mixed_up": 0.92, "whole": 0.95, "right": self._chance, "meant": 0.5, "natural": 0.5}
-        return {name: chances.get(name, 0.1 if "rotating" in state.get("answer", "") else 0.95) for name in questions}
+        chances = {"mistake": 0.95, "whole": 0.95, "right": self._chance, "meant": 0.5, "natural": 0.5}
+        return {name: chances.get(name, 0.1 if "learning" in state.get("answer", "") else 0.95) for name in questions}
 
 
 def test_the_right_word_gets_a_whole_sentence():
-    coach = Literal(lambda answer: answer.replace("rotating", "walking"), chance=0.95)
-    fix = asyncio.run(coach.improve("", "The principal is rotating in the corridor.")).fix
-    assert (fix.better, fix.sentence) == ("is walking in", "The principal is walking in the corridor.")
+    coach = Literal(lambda answer: answer.replace("learning", "teaching"), chance=0.95)
+    fix = asyncio.run(coach.improve("", "My brother is learning me to drive.")).fix
+    assert (fix.better, fix.sentence) == ("is teaching me", "My brother is teaching me to drive.")
 
 
 def test_a_sentence_with_a_doubtful_change_must_still_be_theirs():
-    coach = Literal(lambda answer: answer.replace("rotating", "walking").replace("corridors", "corridor"), chance=0.95)
+    coach = Literal(lambda answer: answer.replace("learning", "teaching").replace("streets", "street"), chance=0.95)
     coach._chances_right = lambda corrected, found, known: asyncio.sleep(0, [0.95, 0.3])
-    (fix,) = asyncio.run(coach.mistakes("", "The principal is rotating in the long and old corridors"))
-    assert (fix.better, fix.aloud) == ("is walking in", "")
-
-
-@pytest.mark.parametrize("meant, better", [(0.95, "Hang that calendar, or I will hang it myself."), (0.8, None)])
-def test_words_that_can_not_be_meant_are_put_right(meant, better):
-    class Mixed(CoachWith):
-        async def _think(self, instructions, asked, max_tokens, quoted=False):
-            return "What did you say? Hang that calendar, or I will hang it myself."
-
-        async def _judge(self, state, **questions):
-            chances = {"mistake": 0.95, "mixed_up": 0.79, "whole": 0.95, "meant": meant, "theirs": 0.1}
-            return {name: chances.get(name, 0.95) for name in questions}
-
-        async def guess(self, question, answer):
-            return None
-
-    found = asyncio.run(Mixed(lambda answer: answer, 0.95).improve("", "Hang that calendar or I will hang myself."))
-    assert (found.fix and found.fix.better, found.doubt) == (better, "unsure")
+    (fix,) = asyncio.run(coach.mistakes("", "My brother is learning me to drive in the old and quiet streets"))
+    assert (fix.better, fix.aloud) == ("is teaching me", "")
 
 
 def test_the_coachs_question_is_not_a_part_of_the_sentence():
