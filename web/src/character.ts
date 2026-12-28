@@ -311,8 +311,8 @@ export function createCharacter() {
 
   const shapeMouth = () => {
     const { position, color } = mouth.geometry.attributes
-    const open = Math.min(1, pose.mouth + said * 0.85)
-    const wide = 0.15 + 0.035 * pose.mouth - 0.03 * said
+    const open = Math.min(1.15, pose.mouth + said * 1.2)
+    const wide = 0.15 + 0.035 * pose.mouth - 0.01 * said
     for (let i = 0; i < position.count; i++) {
       const u = ((i % (MOUTH.across + 1)) / MOUTH.across) * 2 - 1
       const v = Math.floor(i / (MOUTH.across + 1)) / MOUTH.down
