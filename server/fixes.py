@@ -78,8 +78,8 @@ class Fix:
 
     @property
     def sentence(self) -> str:
-        """What to say instead, with its full stop. A few words alone make little sense, so it is their sentence if there is one."""
-        return self.aloud or ended(self.better)
+        """What to say instead: their sentence if there is one. A few words alone get no capital letter, because they are not one."""
+        return self.aloud or (f"{self.better.rstrip('.?!')}." if self.said else ended(self.better))
 
     @property
     def sentence_before(self) -> str:
@@ -147,6 +147,19 @@ def swap(text: str, words: str, others: str) -> str:
     capital letter makes no difference."""
     pattern = r"\W+".join(re.escape(word) for word in words.split())
     return re.sub(rf"(?<!\w){pattern}(?!\w)", lambda _: others, text, count=1, flags=re.IGNORECASE)
+
+
+def has(sentence: str, words: str) -> bool:
+    """Commas and capital letters make no difference."""
+    return swap(sentence, words, "") != sentence
+
+
+def without_question(text: str, answer: str) -> str:
+    """105B sometimes writes the coach's question before the learner's sentence."""
+    sentences = re.split(r"(?<=[.?!])\s+", text.strip())
+    while len(sentences) > 1 and sentences[0].endswith("?") and "?" not in answer:
+        sentences.pop(0)
+    return " ".join(sentences)
 
 
 def ended(text: str) -> str:

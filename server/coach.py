@@ -4,7 +4,7 @@ import asyncio
 import logging
 import random
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
 from sarvamai import AsyncSarvamAI
@@ -24,6 +24,7 @@ from .fixes import (
     closest,
     contains,
     ended,
+    has,
     plain,
     said_better,
     shares_a_word,
@@ -35,6 +36,7 @@ from .fixes import (
     swap,
     tidy,
     without_fillers,
+    without_question,
     words_changed,
 )
 from .interview import LAST_WORDS, REACTION, WAIT, Interview, Move
@@ -547,7 +549,7 @@ class Coach:
 
     async def _guess(self, question: str, answer: str) -> Fix | None:
         try:
-            text = await self._think(_GUESS_PROMPT, _asked(question, answer), max_tokens=60)
+            text = without_question(await self._think(_GUESS_PROMPT, _asked(question, answer), max_tokens=60), answer)
             if text.upper().startswith("NONE"):
                 return None
             text = await self._correct(question, text)  # They will say it, so it must not have a mistake of its own.
@@ -918,12 +920,29 @@ class Coach:
             log.warning("Could not write whole sentences (%s).", type(error).__name__)
             return ""
 
-    async def _good_sentences(self, answer: str, found: list[Change], sentences: list[str]) -> dict[Change, tuple[Change, str]]:
+    async def _good_sentences(
+        self, answer: str, corrected: str, sentences: str, found: list[Change], judging: Awaitable[list[float]]
+    ) -> dict[Change, tuple[Change, str]]:
         """For each change, the longest sentence that has it, and the change as it is in there. No sentence if none is surely
         good English and what they said."""
-        having = {part: [s for s in sentences if swap(s, part.better, "") != s] for change in found for part in shorter(change)}
+        ours = short_sentences(corrected)
+        having = {
+            part: [s for s in [*ours, *short_sentences(sentences)] if has(s, part.better)] for change in found for part in shorter(change)
+        }
         to_check = list({s for some in having.values() for s in some})
-        chances = dict(zip(to_check, await asyncio.gather(*(self._chance_good(answer, s) for s in to_check))))
+        scores, right = await asyncio.gather(
+            asyncio.gather(*(self._chances_good(answer, "" if s in ours else corrected, s) for s in to_check)), judging
+        )
+        unsure = [change for chance, change in zip(right, found) if chance < self._settings.sure_of_fix]
+
+        def chance_good(sentence: str, theirs: float, like_corrected: float, whole: float) -> float:
+            # Beside "my brother is learning me to drive", Prism can say that "is teaching me" is not what they said. So once each
+            # change in a sentence is surely right, it only has to say the same as the corrected answer.
+            if not any(has(sentence, part.better) for change in unsure for part in shorter(change)):
+                theirs = max(theirs, like_corrected)
+            return whole if theirs >= self._settings.sure_it_is_theirs else 0.0
+
+        chances = {sentence: chance_good(sentence, *score) for sentence, score in zip(to_check, scores)}
 
         def best(change: Change) -> tuple[Change, str]:
             for part in shorter(change):
@@ -932,6 +951,25 @@ class Coach:
             return change, ""
 
         return {change: best(change) for change in found}
+
+    async def _chances_good(self, answer: str, corrected: str, sentence: str) -> tuple[float, float, float]:
+        """That it is what they said, that it says the same as the corrected answer, and that it is good English. Without a
+        corrected answer, the sentence is a part of it."""
+        try:
+            (theirs, whole), same = await asyncio.gather(
+                self.chances_of_sentence(answer, sentence),
+                self._judge({"answer": corrected, "sentence": sentence}, theirs=_IS_THEIRS) if corrected else nothing(),
+            )
+        except Exception as error:
+            log.warning("Could not check a sentence (%s).", type(error).__name__)
+            return 0.0, 0.0, 0.0
+        like_corrected = same["theirs"] if same else 1.0
+        note(
+            "FIX",
+            f'sentence: "{sentence}", chance it is what they said: {theirs:.2f}, that it is what was corrected: '
+            f"{like_corrected:.2f}, chance it is good: {whole:.2f}",
+        )
+        return theirs, like_corrected, whole
 
     async def _chance_good(self, answer: str, sentence: str) -> float:
         """That it is good English from start to end. 0 if it is not what they said."""
@@ -956,10 +994,9 @@ class Coach:
         if not found:
             return []
 
-        chances, aloud = await asyncio.gather(
-            self._chances_right(tidy(corrected), found, known),
-            self._good_sentences(answer, [*found, *known], short_sentences(corrected) + short_sentences(sentences)),
-        )
+        judging = asyncio.ensure_future(self._chances_right(tidy(corrected), found, known))
+        aloud = await self._good_sentences(answer, corrected, sentences, [*found, *known], judging)
+        chances = await judging
         for chance, change in zip(chances, found):
             note("FIX", f'"{change.said}" to "{change.better}", chance it is right: {chance:.2f}')
         sure = [
@@ -1013,7 +1050,8 @@ class Coach:
     async def natural_way(self, question: str, answer: str) -> str:
         """Their own words if it fails, because the corrections can do without it."""
         try:
-            return standard(await self._think(_NATURAL_PROMPT, _asked(question, answer), max_tokens=80))
+            text = await self._think(_NATURAL_PROMPT, _asked(question, answer), max_tokens=80)
+            return standard(without_question(text, answer))
         except Exception as error:
             log.warning("Could not find a more natural way (%s).", type(error).__name__)
             return answer
