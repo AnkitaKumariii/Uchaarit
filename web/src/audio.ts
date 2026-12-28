@@ -2,6 +2,7 @@ import { voiceHeight } from './loudness'
 
 export const MIC_RATE = 16_000
 const VOICE_RATE = 24_000
+const SAME_FRAME = 5 // Milliseconds.
 
 /** How high the voice stands right now, from 0 to 1. It is 0 when nobody speaks. */
 export type Level = () => number
@@ -10,10 +11,16 @@ function levelOf(analyser: AnalyserNode): Level {
   analyser.fftSize = 1024 // Short, so that the end of a word shows at once.
   const samples = new Float32Array(analyser.fftSize)
   const height = voiceHeight()
+  let now = 0
+  let measuredAt = -Infinity
   return () => {
+    const time = performance.now()
+    if (time - measuredAt < SAME_FRAME) return now // The waves and the mascot both ask for it.
+    measuredAt = time
     analyser.getFloatTimeDomainData(samples)
     const power = samples.reduce((sum, s) => sum + s * s, 0) / samples.length
-    return height(Math.sqrt(power), performance.now())
+    now = height(Math.sqrt(power), time)
+    return now
   }
 }
 

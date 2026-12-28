@@ -21,7 +21,23 @@ import {
 } from 'three'
 
 /** What the mascot can feel. The page asks for one, and the face and body move there softly. */
-export type Mood = 'calm' | 'curious' | 'happy' | 'worried' | 'sleepy' | 'laughing'
+export type Mood =
+  | 'calm'
+  | 'curious'
+  | 'happy'
+  | 'worried'
+  | 'sleepy'
+  | 'laughing'
+  // For a chat.
+  | 'greeting'
+  | 'speaking'
+  | 'listening'
+  | 'thinking'
+  | 'pointing' // To the side.
+  | 'pointingDown'
+  | 'pleased'
+  | 'encouraging'
+  | 'straining'
 
 type Pose = {
   open: number // Height of the eyes: 1 is open, 0 is shut.
@@ -34,9 +50,11 @@ type Pose = {
   cheeks: number
   hands: number // How high they are.
   tilt: number // Of the head, sideways.
+  wink: number // Shuts one eye.
+  nod: number // How deep the head nods, again and again.
 }
 
-const CALM: Pose = { open: 1, size: 1, arc: 0, lid: 0, slant: 0, smile: 1, mouth: 0, cheeks: 0.35, hands: 0, tilt: 0 }
+const CALM: Pose = { open: 1, size: 1, arc: 0, lid: 0, slant: 0, smile: 1, mouth: 0, cheeks: 0.35, hands: 0, tilt: 0, wink: 0, nod: 0 }
 const POSES: Record<Mood, Pose> = {
   calm: CALM,
   curious: { ...CALM, size: 1.14, smile: 0.7, mouth: 0.16, hands: 0.25, tilt: 0.13 },
@@ -44,6 +62,26 @@ const POSES: Record<Mood, Pose> = {
   worried: { ...CALM, size: 1.06, lid: 0.25, slant: 0.4, smile: -0.8, cheeks: 0.1, hands: 0.4, tilt: -0.08 },
   sleepy: { ...CALM, open: 0.2, arc: -0.8, smile: 0.5, cheeks: 0.5, hands: -0.25, tilt: 0.16 },
   laughing: { ...CALM, open: 0.34, arc: 1.25, smile: 1.35, mouth: 1, cheeks: 1, hands: 1.2 },
+  greeting: { ...CALM, size: 1.08, smile: 1.3, mouth: 0.6, cheeks: 0.8, tilt: 0.1 },
+  speaking: { ...CALM, smile: 1.1, cheeks: 0.5, hands: 0.15 },
+  listening: { ...CALM, size: 1.1, smile: 0.9, tilt: 0.09, nod: 0.05 },
+  thinking: { ...CALM, size: 0.98, lid: 0.12, smile: 0.25, tilt: -0.1 },
+  pointing: { ...CALM, size: 1.08, smile: 1.15, mouth: 0.35, cheeks: 0.6 },
+  pointingDown: { ...CALM, size: 1.08, smile: 1.15, mouth: 0.35, cheeks: 0.6 },
+  pleased: { ...CALM, open: 0.42, arc: 0.9, smile: 1.2, cheeks: 0.9, hands: 0.1, nod: 0.07 },
+  encouraging: { ...CALM, size: 1.05, smile: 1.35, mouth: 0.4, cheeks: 0.9, tilt: 0.1, wink: 1 },
+  straining: { ...CALM, size: 1.12, smile: 0.1, mouth: 0.22, tilt: 0.2 },
+}
+
+/** Where a hand goes when it has something to do: across, up, forward, and how far it is turned. */
+type Hand = [number, number, number, number]
+const HANDS: Partial<Record<Mood, { left?: Hand; right?: Hand }>> = {
+  greeting: { right: [1.34, -0.5, 0.4, -0.35] },
+  thinking: { right: [0.5, -0.8, 1.02, 0.6] },
+  pointing: { right: [1.3, -0.62, 0.55, -1.5] },
+  pointingDown: { right: [1.12, -1.2, 0.5, -2.85] },
+  encouraging: { left: [-1.2, -0.72, 0.5, 0.15] },
+  straining: { right: [1.3, -0.12, 0.42, 0.3] },
 }
 
 const GREEN = '#10c94e'
@@ -236,7 +274,7 @@ export function createCharacter() {
     const hand = new Mesh(dropShape(0.42), green)
     hand.scale.set(0.17, 0.27, 0.15)
     all.add(hand)
-    return { side, hand }
+    return { side, hand, at: [side * 0.77, -1.17, 0.2, side * 1.05] }
   })
 
   const shadow = new Mesh(new PlaneGeometry(1, 1), shade)
@@ -246,6 +284,8 @@ export function createCharacter() {
 
   let mood: Mood = 'calm'
   const pose = { ...CALM }
+  let voice = 0 // How loud it is talking right now, from 0 to 1.
+  let said = 0
   const aim = { x: 0, y: 0 } // Where to look, from -1 to 1.
   const gaze = { x: 0, y: 0 }
   const turn = { x: 0, y: 0 } // The head follows the eyes more slowly.
@@ -254,7 +294,7 @@ export function createCharacter() {
   let blinkAt = 2200
   let hopAt = -Infinity
 
-  const shapeEye = (eye: Mesh, side: number, open: number) => {
+  const shapeEye = (eye: Mesh, side: number, open: number, arc: number) => {
     const points = eye.geometry.attributes.position
     const top = 1 - pose.lid * 1.4
     for (let i = 0; i < points.count; i++) {
@@ -262,7 +302,7 @@ export function createCharacter() {
       const over = y - (top - pose.slant * x * side)
       const covered = y - (over + Math.sqrt(over * over + 0.012)) / 2 // The lid's edge is round.
       // A thin eye keeps its thickness, so a happy eye is a fat curve and not a hair.
-      const high = covered * Math.max(open, 0.13) + pose.arc * (1 - open) * (0.42 - x * x * 0.95)
+      const high = covered * Math.max(open, 0.13) + arc * (1 - open) * (0.42 - x * x * 0.95)
       points.setXYZ(i, x * EYE.x * pose.size * (1 + 0.12 * (1 - open)), high * EYE.y * pose.size, z * EYE.z)
     }
     points.needsUpdate = true
@@ -271,16 +311,17 @@ export function createCharacter() {
 
   const shapeMouth = () => {
     const { position, color } = mouth.geometry.attributes
-    const wide = 0.15 + 0.035 * pose.mouth
+    const open = Math.min(1.15, pose.mouth + said * 1.2)
+    const wide = 0.15 + 0.035 * pose.mouth - 0.01 * said
     for (let i = 0; i < position.count; i++) {
       const u = ((i % (MOUTH.across + 1)) / MOUTH.across) * 2 - 1
       const v = Math.floor(i / (MOUTH.across + 1)) / MOUTH.down
       const line = 0.019 * Math.sqrt(1 - u ** 6) // Half of its thickness, with round ends.
-      const bend = 0.075 * pose.smile * (u * u - 0.5) * (1 - 0.45 * pose.mouth)
+      const bend = 0.075 * pose.smile * (u * u - 0.5) * (1 - 0.45 * open)
       const x = u * wide + gaze.x * 0.07
-      const y = -0.32 + gaze.y * 0.05 + bend + line - v * (2 * line + 0.2 * pose.mouth * Math.sqrt(1 - u * u))
+      const y = -0.32 + gaze.y * 0.05 + bend + line - v * (2 * line + 0.2 * open * Math.sqrt(1 - u * u))
       position.setXYZ(i, x, y, faceAt(x, y) + 0.008)
-      const tongue = smooth(0.62, 0.7, v - 0.25 * u * u) * smooth(0.25, 0.6, pose.mouth)
+      const tongue = smooth(0.62, 0.7, v - 0.25 * u * u) * smooth(0.25, 0.6, open)
       color.setXYZ(i, 0.004 + 0.9 * tongue, 0.004 + 0.12 * tongue, 0.004 + 0.17 * tongue)
     }
     position.needsUpdate = color.needsUpdate = true
@@ -291,6 +332,7 @@ export function createCharacter() {
     const seconds = time / 1000
     const near = (pace: number) => 1 - Math.exp(-passed / pace)
 
+    said += (voice - said) * near(45)
     const goal = POSES[mood]
     for (const key of Object.keys(pose) as (keyof Pose)[]) pose[key] += (goal[key] - pose[key]) * near(90)
     for (const axis of ['x', 'y'] as const) {
@@ -310,7 +352,8 @@ export function createCharacter() {
     all.position.y = hop * 0.3
     head.position.y = 0.05 + float + laugh
     const before = head.rotation.z
-    head.rotation.set(-turn.y * 0.26 + (mood === 'sleepy' ? 0.14 : 0), turn.x * 0.42, pose.tilt + Math.sin(seconds * 0.9) * 0.025 - turn.x * 0.05)
+    const nod = pose.nod * (1 - Math.cos(seconds * 5)) * Math.max(0, Math.sin(seconds * 1.1)) + said * 0.05
+    head.rotation.set(-turn.y * 0.26 + nod + (mood === 'sleepy' ? 0.14 : 0), turn.x * 0.42, pose.tilt + Math.sin(seconds * 0.9) * 0.025 - turn.x * 0.05)
 
     const pull = (before - head.rotation.z) * 9 + Math.sin(seconds * 1.7 - 0.8) * 0.02
     const t = Math.min(passed, 40) / 1000
@@ -326,8 +369,9 @@ export function createCharacter() {
       const y = -0.13 + gaze.y * 0.1
       eye.position.set(x, y, faceAt(x, y) + 0.015)
       eye.rotation.set(-y * 0.7, x * 0.75, 0, 'YXZ')
-      shapeEye(eye, side, open)
-      const seen = smooth(0.45, 0.85, open) * (1 - pose.lid) * pose.size
+      const shut = side < 0 ? 1 - pose.wink * 0.75 : 1
+      shapeEye(eye, side, open * shut, pose.arc + (side < 0 ? pose.wink : 0))
+      const seen = smooth(0.45, 0.85, open * shut) * (1 - pose.lid) * pose.size
       glint.scale.setScalar(0.036 * seen + 1e-4)
       glint.position.copy(eye.position).add(new Vector3(-0.045, 0.085 * open, EYE.z * 0.86))
     }
@@ -338,15 +382,18 @@ export function createCharacter() {
     body.position.set(turn.x * 0.05, -1.32 + Math.sin(seconds * 1.7 - 0.5) * 0.035, 0.1)
     body.rotation.y = turn.x * 0.35
     body.scale.setScalar(1 + Math.sin(seconds * 1.7) * 0.012)
-    for (const { side, hand } of hands) {
+    for (const { side, hand, at } of hands) {
       const wave = pose.hands > 0.7 ? Math.sin(seconds * 11 + side) * 0.16 : 0
       const up = pose.hands
-      hand.position.set(
-        side * (0.77 + 0.2 * Math.max(0, up)),
-        -1.17 + up * 0.17 + Math.sin(seconds * 1.7 * slow - 1 + side * 0.4) * 0.05,
-        0.2,
-      )
-      hand.rotation.z = side * (1.05 - 2.1 * Math.max(0, up)) + wave
+      const beat = Math.sin(seconds * 1.7 * slow - 1 + side * 0.4) * 0.05
+      const busy = HANDS[mood]?.[side < 0 ? 'left' : 'right']
+      const sway = mood === 'greeting' ? Math.sin(seconds * 9) * 0.35 : 0
+      const goal = busy ?? [side * (0.77 + 0.2 * Math.max(0, up)), -1.17 + up * 0.17, 0.2, side * (1.05 - 2.1 * Math.max(0, up))]
+      for (const i of [0, 1, 2, 3]) at[i] += (goal[i] - at[i]) * near(110)
+      const poke = mood === 'pointing' ? Math.max(0, Math.sin(seconds * 6)) * 0.07 : 0
+      const press = mood === 'pointingDown' ? Math.max(0, Math.sin(seconds * 6)) * 0.07 : 0
+      hand.position.set(at[0] + poke, at[1] + beat - press - said * 0.05, at[2])
+      hand.rotation.z = at[3] + wave + (busy ? sway : 0)
     }
     const low = 1 - hop * 0.3
     shadow.scale.set(1.7 * low, 1 * low, 1)
@@ -361,6 +408,9 @@ export function createCharacter() {
     look: (x: number, y: number) => Object.assign(aim, { x, y }),
     feel: (next: Mood) => {
       mood = next
+    },
+    say: (loudness: number) => {
+      voice = loudness
     },
     hop: () => {
       hopAt = time
@@ -381,3 +431,5 @@ export function createCharacter() {
     },
   }
 }
+
+export type Character = ReturnType<typeof createCharacter>
