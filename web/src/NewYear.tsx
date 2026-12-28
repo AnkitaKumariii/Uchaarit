@@ -5,6 +5,7 @@ import { count, dateOf, type Offer, type Run } from './resolution'
 type Props = {
   offer: Offer
   run: Run | null // None if they have not joined.
+  ready: boolean // The server has answered. Until then, this is what the browser remembers.
   name: string // From their account. Empty for visitors.
   onJoin: () => void
   onSpeak?: () => void // Missing if they have no talks left today.
@@ -12,7 +13,7 @@ type Props = {
 }
 
 /** One 45-second talk a day, up to the certificate: a strip on top of the start page, and the rest when they ask for it. */
-export function NewYear({ offer, run, name, onJoin, onSpeak, onShoutout }: Props) {
+export function NewYear({ offer, run, ready, name, onJoin, onSpeak, onShoutout }: Props) {
   const more = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
   if (run ? run.state === 'over' && !offer.open : !offer.open) return null
@@ -21,7 +22,7 @@ export function NewYear({ offer, run, name, onJoin, onSpeak, onShoutout }: Props
     setOpen(true)
     more.current?.showModal()
   }
-  const speakNow = run?.state === 'on' && run.starts_in === 0 && !run.today && onSpeak
+  const speakNow = run?.state === 'on' && run.starts_in === 0 && !run.today && (onSpeak || !ready)
 
   return (
     <aside className="strip" aria-label="New Year challenge">
@@ -31,11 +32,11 @@ export function NewYear({ offer, run, name, onJoin, onSpeak, onShoutout }: Props
         </p>
         {run && !finished && <Days done={run.days} of={offer.length} />}
         <div className="actions">
-          {!run && <button onClick={onJoin}>Join</button>}
-          {run?.state === 'over' && <button onClick={onJoin}>Start again</button>}
-          {speakNow && <button onClick={speakNow}>Speak now</button>}
+          {!run && <button disabled={!ready} onClick={onJoin}>Join</button>}
+          {run?.state === 'over' && <button disabled={!ready} onClick={onJoin}>Start again</button>}
+          {speakNow && <button disabled={!ready} onClick={onSpeak}>Speak now</button>}
           {run?.state !== 'over' && (
-            <button className={finished ? undefined : 'quiet'} onClick={show}>
+            <button className={finished ? undefined : 'quiet'} disabled={finished && !ready} onClick={show}>
               {finished ? 'Get your certificate' : 'See the certificate'}
             </button>
           )}

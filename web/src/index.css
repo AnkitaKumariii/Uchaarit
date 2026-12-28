@@ -880,7 +880,7 @@ h3 {
     }
   }
 
-  /* In its place even without the strip above it, which only comes once the account has loaded. */
+  /* In its place even without the strip above it. */
   .app > main {
     grid-area: 2 / 2;
   }
@@ -1756,10 +1756,11 @@ header .end {
 }
 
 .strip > div {
+  --ink: #ffffff;
   --soft: #c4c6cc;
   --rule: #34353b;
 
-  color: #ffffff;
+  color: var(--ink);
   padding: 0.6rem 1.5rem;
   display: flex;
   flex-wrap: wrap;
@@ -1781,6 +1782,17 @@ header .end {
   display: flex;
   align-items: center;
   gap: 1.5rem;
+}
+
+.strip .actions button:disabled {
+  opacity: 1; /* Usually only for a moment, so it should not flash. */
+  animation: give-up 0s 4s forwards;
+}
+
+@keyframes give-up {
+  to {
+    opacity: 0.4;
+  }
 }
 
 .strip .actions button:not(.quiet) {

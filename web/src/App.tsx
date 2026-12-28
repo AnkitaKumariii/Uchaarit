@@ -194,11 +194,10 @@ export default function App() {
 
     return (
       <div className="app">
-        {registration && (
+        {people.strip && (
           <NewYear
-            key={account?.email}
-            offer={registration.new_year}
-            run={run ?? null}
+            {...people.strip}
+            ready={registration !== null}
             name={account?.name ?? ''}
             onJoin={() => {
               if (account) return void people.joinNewYear()

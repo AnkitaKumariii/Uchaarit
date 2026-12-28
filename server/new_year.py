@@ -7,6 +7,7 @@ To see who wants a shoutout, open the table new_year in the database: "shoutout"
 from dataclasses import dataclass
 from datetime import date
 
+# The page has the first four too, in web/src/remembered.ts, for before this server has answered.
 LENGTH = 21  # Days with a talk.
 MISSES = 3  # Days they can miss on the way.
 BEGINS = date(2027, 1, 1)
