@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { signedIn } from './age'
 import type { Offer, Run } from './resolution'
+import { keep, recall } from './remembered'
 import { onChange, progress, saved, type SavedProgress, sync, unsaved } from './memory'
 
 /** Signing in, and keeping what this browser remembers in step with the account. See server/registration.py. */
@@ -44,12 +45,16 @@ onChange(() => {
 
 export function useAccount() {
   const [{ registration, account }, setLook] = useState(OPEN)
+  const [strip, setStrip] = useState(recall) // The New Year challenge, before the first answer and if there is none.
   const [problem, setProblem] = useState('')
 
   const show = useCallback((look: Look) => {
     if (look.registration) sync(look.account && { progress: look.account.progress })
     signedIn(look.account !== null) // They said that they are 18 or older.
     setLook(look)
+    const now = look.registration && { offer: look.registration.new_year, run: look.account?.new_year ?? null }
+    keep(now)
+    if (now) setStrip(now) // Or else it stays until the next visit, so that the page does not jump.
     return push()
   }, [])
 
@@ -125,5 +130,5 @@ export function useAccount() {
     [attempt, refresh],
   )
 
-  return { registration, account, problem, watch, signIn, signInAndJoin, signOut, remove, joinNewYear, setShoutout }
+  return { registration, account, strip, problem, watch, signIn, signInAndJoin, signOut, remove, joinNewYear, setShoutout }
 }
