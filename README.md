@@ -55,6 +55,13 @@ Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and 
 - **Stuck? Say it in your language.** The coach gives you one simple English sentence, you say it aloud, and the talk goes on.
 - **Read the coach's words** or **the reason for a correction** in your language, with one tap.
 
+### Other features (beta)
+
+- **Say it, send it.** Say a message the way it comes to you, in English or in your own language, and get clear English to
+  copy. You can make it more formal, friendlier or shorter.
+- **Hear your fluent self.** Talk for about ten seconds, then hear the same thing in better English, in a copy of your own
+  voice. It asks first, uses the recording once and saves nothing.
+
 ### Reasons to come back
 
 - **The 45-second talk.** Get a random topic in your subject, prepare or start right away, and speak while the coach stays
@@ -118,6 +125,9 @@ Resume    PDF or photo ──► Document AI: projects, jobs and skills ──�
 | Bulbul v4 Flash (`bulbul:v4-flash`) | The coach's voice, and a different one for each person in a standup or a discussion |
 | Sarvam Translate (`sarvam-translate:v1`) | Turning what you say in your own language into English, and the coach's words into your language |
 | Sarvam Document AI | Finding the projects, jobs, skills and studies in a resume |
+| Sarvam Dictate | Turning a spoken message into clean text |
+| Gemma 4 on Sarvam's Token Factory (`gemma4`) | Putting that text into good English, in the tone you choose |
+| Instant Voice Cloning (beta) | Saying the better version in your own voice |
 
 | Optional, from others | What we use it for |
 |---|---|
@@ -133,6 +143,7 @@ mistake, so it cannot quote one you did not make.
   browser tab and are gone when you end the chat.
 - **Pronunciation.** Your recording and the words go to Azure only in pronunciation practice, and in chats where you switched
   the check on.
+- **Your own voice.** It is copied only in "Hear your fluent self", after you agree, for that one recording. We save nothing.
 - **Resume.** We don't save it, but Sarvam says it keeps such files for up to 45 days. Gemini gets only short notes on your
   projects, jobs and skills.
 - **Gemini.** It is used only for people who say they are 18 or older, and never gets your voice or your answers.
@@ -182,6 +193,7 @@ Start with `server/session.py`, which runs one live conversation, and `web/src/A
 | `server/swaps.py` | Which sounds were swapped, and when to stay silent |
 | `server/sound_alikes.py` | Words such as "live" and "leave", which can be written down for each other |
 | `server/azure.py` | Asks Azure which sounds it heard, and keeps to the daily limit |
+| `server/extras.py` | The other features (beta): spoken messages, and your own voice saying it fluently |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/chat_report.py` | The report after a chat, and what the next chat should practise |
@@ -207,6 +219,7 @@ Start with `server/session.py`, which runs one live conversation, and `web/src/A
 | `web/src/Progress.tsx` | The progress page. `web/src/reports.ts` does its sums |
 | `web/src/Challenge.tsx` | The 45-second challenge on screen |
 | `web/src/Pronunciation.tsx` | Pronunciation practice on screen |
+| `web/src/Extras.tsx` | The other features (beta) on screen |
 | `web/src/NewYear.tsx` | The New Year challenge on screen. `web/src/certificate.ts` draws the certificate |
 | `web/src/account.ts` | Signing in, and keeping the phrases and streak in step with an account |
 | `web/privacy.html` | What we keep, for visitors |

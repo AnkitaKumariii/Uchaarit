@@ -8,6 +8,7 @@ import { CoachFace } from './CoachFace'
 import { countFreeChallenge, countFreeChat } from './freeChats'
 import { LastAnswer, type TakeName } from './LastAnswer'
 import { myLanguage, nameOf, rememberLanguage } from './languages'
+import { Extras } from './Extras'
 import { NewYear } from './NewYear'
 import { OwnLanguage } from './OwnLanguage'
 import type { Place } from './places'
@@ -171,6 +172,7 @@ export default function App() {
         )
       if (page === 'progress' && account)
         return <Progress reports={saved.reports} problem={saved.problem} onOpen={setPage} onDelete={saved.removeAll} />
+      if (page === 'extras') return <Extras />
       const place = page === 'progress' || (page === 'sign-in' && account) ? 'home' : page
       return (
         <Start

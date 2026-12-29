@@ -45,6 +45,7 @@ class Settings:
     judge_model: str = "sarvam-prism"
     voice_model: str = "bulbul:v4-flash"
     translate_model: str = "sarvam-translate:v1"
+    rewrite_model: str = "gemma4"  # An open model that Sarvam runs. It answers without thinking first, so it is quick.
     question_model: str = "gemini-3.5-flash-lite"  # Only with a Gemini key. See questions.py.
 
     voice: str = "aparna_en_edtech"  # Sarvam's first pick for an English tutor.
@@ -164,6 +165,18 @@ class Settings:
     longest_own: int = 120  # Letters in one of their own sentences.
     most_own: int = 10  # Sentences at a time.
     own_kept: int = 300  # Lists of their own sentences, for everyone together. The oldest are forgotten first.
+
+    # The other features (beta). See extras.py. The numbers a day are for everyone together.
+    extras_at_once: int = 3
+    longest_message: float = 29.0  # Seconds. Dictate takes 30.
+    longest_own_voice: float = 14.5  # Copying a voice takes 15. The page stops a little sooner than both.
+    shortest_own_voice: float = 5.0
+    messages_a_day: int = 100
+    tones_a_day: int = 400
+    own_voices_a_day: int = 60
+    wait_for_dictate: int = 20
+    wait_for_rewrite: int = 15
+    wait_for_own_voice: int = 40
 
     # Checking the pronunciation in a chat, for those who switch it on. See listen_closely.py.
     azure_seconds_in_chats: int = 45 * 60  # Of those above.

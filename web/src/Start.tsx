@@ -18,7 +18,7 @@ import type { Mode, Options, Situation } from './useConversation'
 import { Welcome } from './Welcome'
 
 type Props = {
-  page: Exclude<Place, 'sounds' | 'progress'>
+  page: Exclude<Place, 'sounds' | 'extras' | 'progress'>
   message: string
   people: ReturnType<typeof useAccount>
   allowance: Allowance

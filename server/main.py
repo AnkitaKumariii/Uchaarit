@@ -14,7 +14,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
-from . import chatlog, pronunciation, registration, resume, topics
+from . import chatlog, extras, pronunciation, registration, resume, topics
 from .azure import Azure, Ear
 from .bring_back import WELCOMES, Phrase, read_phrase
 from .challenge_session import ChallengeSession
@@ -55,6 +55,7 @@ def create_app(
     app.include_router(topics.routes(client, settings, gemini_key))
     app.include_router(pronunciation.routes(client, settings, ear))
     app.include_router(resume.routes(client, settings))
+    app.include_router(extras.routes(client, settings))
 
     @app.websocket("/talk/{mode}")
     async def talk(browser: WebSocket, mode: str) -> None:
