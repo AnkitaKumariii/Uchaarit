@@ -9,6 +9,7 @@ import base64
 import json
 import math
 import re
+import time
 from array import array
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -65,6 +66,9 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.rewrites = []  # Each request for better English.
     app.state.copied = []  # Each request to copy a voice.
     app.state.fail_copy = False
+    app.state.calls = []  # Each request for the address of a call with a voice agent.
+    app.state.fail_calls = False
+    app.state.call_starts = []  # What the page sends first in a call.
 
     @app.websocket("/speech-to-text-realtime/ws")
     async def listen(socket: WebSocket) -> None:
@@ -169,6 +173,34 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
         message = {"role": "assistant", "content": body["messages"][-1]["content"].split("\n", 1)[1].replace("have went", "went")}
         choices = [{"index": 0, "finish_reason": "stop", "message": message}]
         return {"id": "fake", "object": "chat.completion", "created": 0, "model": body["model"], "choices": choices}
+
+    @app.get("/orgs/{org}/workspaces/{workspace}/apps/{agent}/url")
+    async def call_an_agent(org: str, workspace: str, agent: str, request: Request):
+        app.state.calls.append((org, workspace, agent, request.headers["x-api-key"], str(request.query_params)))
+        if app.state.fail_calls:
+            return JSONResponse({"detail": "App has no committed version, key test"}, status_code=404)
+        return {"url": f"ws://{request.url.netloc}/call?token=once", "reference_id": "call-1", "more": "not for the page"}
+
+    @app.websocket("/call")
+    async def call(socket: WebSocket) -> None:
+        """It picks up, greets them, hears one second and answers."""
+        await socket.accept()
+        app.state.call_starts.append(await socket.receive_json())
+
+        async def send(kind: str, **rest) -> None:
+            await socket.send_json({"type": kind, "origin": "server", "timestamp": time.time(), **rest})
+
+        try:
+            await send("server.action.interaction_connected", interaction_id="i-1")
+            await send("server.event.transcription", role="bot", content="Hello! What do you need English for?")
+            for _ in range(30):
+                await socket.receive_json()
+            await send("server.event.transcription", role="user", content="I have an interview on Friday.")
+            await send("server.event.transcription", role="bot", content="Then start with a mock interview.")
+            while True:
+                await socket.receive_json()
+        except WebSocketDisconnect:
+            pass
 
     @app.post("/voices/clone")
     async def copy_voice(request: Request):

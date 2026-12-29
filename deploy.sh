@@ -79,6 +79,23 @@ if [ "${AZURE:-on}" != off ]; then
   fi
 fi
 
+# Optional: a Sarvam Voice Agent guides visitors. GUIDE=off leaves it out. The steps to make it are in README.md.
+if [ "${GUIDE:-on}" != off ]; then
+  if ! { saved uchaarit-agent-key && saved uchaarit-agent-org && saved uchaarit-agent-workspace && saved uchaarit-agent-app; }; then
+    echo "Next are four values for the voice guide. To leave it out, just press Enter."
+  fi
+  if { saved uchaarit-agent-org || ask uchaarit-agent-org "your Voice Agents organisation ID" '^[A-Za-z0-9._-]+$'; } &&
+     { saved uchaarit-agent-workspace || ask uchaarit-agent-workspace "its workspace ID" '^[A-Za-z0-9._-]+$'; } &&
+     { saved uchaarit-agent-app || ask uchaarit-agent-app "the agent's ID" '^[A-Za-z0-9._-]+$'; } &&
+     { saved uchaarit-agent-key || ask uchaarit-agent-key "your Voice Agents API key" '^[^[:space:]]+$'; }; then
+    secrets+=(uchaarit-agent-org uchaarit-agent-workspace uchaarit-agent-app uchaarit-agent-key)
+    env_secrets+=",VOICE_AGENT_ORG_ID=uchaarit-agent-org:latest,VOICE_AGENT_WORKSPACE_ID=uchaarit-agent-workspace:latest"
+    env_secrets+=",VOICE_AGENT_APP_ID=uchaarit-agent-app:latest,VOICE_AGENT_API_KEY=uchaarit-agent-key:latest"
+  else
+    echo "The voice guide stays off."
+  fi
+fi
+
 # This keeps today's talking time, so that a restart does not reset the daily limit.
 gcloud storage buckets describe "gs://$bucket" >/dev/null 2>&1 ||
   gcloud storage buckets create "gs://$bucket" --location "$region" --uniform-bucket-level-access --public-access-prevention
