@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Parts } from './ChallengeReport'
 import { Correction } from './Correction'
+import { Mascot } from './Mascot'
 import { streak, week } from './memory'
 import {
   BADGES,
@@ -62,11 +63,15 @@ export function Progress({ reports, problem, onOpen, onDelete }: Props) {
       )}
 
       {reports.length === 0 ? (
-        <h1>Your first report comes after your next chat.</h1>
+        <>
+          <Mascot />
+          <h1>Your first report comes after your next chat.</h1>
+        </>
       ) : (
         <div className="split">
           <div className="panel">
             <div className="moment">
+              <Mascot />
               <Headline key={track} reports={compared.filter(spoke)} />
               {(lately || phrases.length > 0) && (
                 <div className="kept">

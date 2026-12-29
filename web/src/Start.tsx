@@ -6,6 +6,7 @@ import { freeChallengesUsed, freeChatsUsed, notNow, saidNotNow } from './freeCha
 import { Forget, Home } from './Home'
 import { isNew, streak } from './memory'
 import { Face } from './People'
+import { Mascot } from './Mascot'
 import type { Place } from './places'
 import { PractiseSounds } from './Pronunciation'
 import { Register } from './Register'
@@ -68,6 +69,7 @@ export function Start({ page, message, people, allowance, joining, onNotNow, onO
     if (page === 'modes')
       return (
         <>
+          <Mascot />
           <h1 className="topic">What would you like to practise?</h1>
           <nav className="cards" aria-label="Choose a conversation">
             <Card name="Everyday chat" short="An easy talk about anything" tag="Solo" onClick={() => onOpen('everyday')} />
@@ -87,6 +89,7 @@ export function Start({ page, message, people, allowance, joining, onNotNow, onO
     if (page === 'everyday')
       return (
         <section className="briefing">
+          <Mascot />
           <h2>Everyday chat</h2>
           <p>An easy talk about your day, your plans or anything you like. The coach asks, and you answer in your own time.</p>
           <p className="small">Your browser may ask for the microphone.</p>

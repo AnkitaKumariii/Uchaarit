@@ -4,6 +4,7 @@ import {
   CanvasTexture,
   CapsuleGeometry,
   Color,
+  CylinderGeometry,
   DirectionalLight,
   Group,
   Mesh,
@@ -16,6 +17,7 @@ import {
   Scene,
   SphereGeometry,
   SRGBColorSpace,
+  TorusGeometry,
   Vector3,
   WebGLRenderer,
 } from 'three'
@@ -205,8 +207,37 @@ function studio(renderer: WebGLRenderer) {
 const EYE = { x: 0.165, y: 0.205, z: 0.1 }
 const MOUTH = { across: 28, down: 6 }
 
-/** Uchaarit's mascot, drawn on its own canvas. `step` moves it on by some milliseconds and draws it. */
-export function createCharacter() {
+/** Where one of them sits: to the right, to the front, and how far they are turned to the right. */
+export type Seat = { colour?: string; glasses?: boolean; x?: number; z?: number; turn?: number }
+/** Everyone in one picture, who may sit at a table of this size. */
+export type Cast = { seats: readonly Seat[]; table?: { wide: number; deep: number; z: number }; stools?: boolean }
+
+const ALONE: Cast = { seats: [{}] }
+
+/** What all of them share, so that four cost little more than one. */
+function makeParts() {
+  const eye = new SphereGeometry(1, 36, 26).rotateY(Math.PI / 2)
+  return {
+    head: headShape(),
+    face: faceShape(),
+    ball: new SphereGeometry(0.25, 40, 28),
+    eye,
+    glint: new SphereGeometry(1, 16, 12),
+    cheek: new PlaneGeometry(0.34, 0.22),
+    belly: dropShape(0.26),
+    hand: dropShape(0.42),
+    white: new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.3 }),
+    black: new MeshPhysicalMaterial({ color: BLACK, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04 }),
+    shine: new MeshBasicMaterial({ color: '#ffffff', toneMapped: false }),
+    ink: new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: 2 }),
+    slate: new MeshPhysicalMaterial({ color: '#3b434d', roughness: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.25 }),
+  }
+}
+type Parts = ReturnType<typeof makeParts>
+
+/** Uchaarit's mascot, or several of them around a table, drawn on one canvas. `step` moves them on by some milliseconds
+ *  and draws them. */
+export function createStage({ seats, table, stools }: Cast = ALONE) {
   const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
   renderer.toneMapping = NeutralToneMapping
   const scene = new Scene()
@@ -214,51 +245,123 @@ export function createCharacter() {
   const sun = new DirectionalLight('#ffffff', 2)
   sun.position.set(-3, 5, 5)
   scene.add(sun)
-  const camera = new PerspectiveCamera(24, 1, 1, 30)
-  camera.position.set(0, 0.1, 10.4)
-  camera.lookAt(0, -0.12, 0)
+  const camera = new PerspectiveCamera(24, 1, 1, 40)
+  if (table) {
+    camera.fov = 13 // From further away, so that those at the ends are not stretched.
+    camera.position.set(0, 1.6, 18.5)
+    camera.lookAt(0, -0.2, 0)
+  } else {
+    camera.position.set(0, 0.1, 10.4)
+    camera.lookAt(0, -0.12, 0)
+  }
 
-  const green = new MeshPhysicalMaterial({ color: GREEN, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.1 })
-  const white = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.3 })
-  const black = new MeshPhysicalMaterial({ color: BLACK, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04 })
-  const shine = new MeshBasicMaterial({ color: '#ffffff', toneMapped: false })
-  const ink = new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: 2 })
+  const parts = makeParts()
+  const characters = seats.map((seat, i) => {
+    const character = createCharacter(parts, seat, i * 1300, !table)
+    character.root.position.set(seat.x ?? 0, 0, seat.z ?? 0)
+    character.root.rotation.y = seat.turn ?? 0
+    scene.add(character.root)
+    if (stools) {
+      const stool = new Mesh(new CylinderGeometry(0.52, 0.4, 0.42, 40), parts.slate)
+      stool.position.set(seat.x ?? 0, -1.93, seat.z ?? 0)
+      scene.add(stool)
+    }
+    return character
+  })
+  if (table) {
+    const top = new Mesh(new CylinderGeometry(1, 0.97, 0.16, 72), parts.slate)
+    top.scale.set(table.wide, 1, table.deep)
+    top.position.set(0, stools ? -1.42 : -1.62, table.z)
+    scene.add(top)
+    if (stools) {
+      const leg = new Mesh(new CylinderGeometry(0.13, 0.3, 0.66, 32), parts.slate)
+      leg.position.set(0, -1.82, table.z)
+      scene.add(leg)
+    }
+  }
+
+  return {
+    element: renderer.domElement,
+    characters: characters as readonly Character[],
+    step: (passed: number) => {
+      for (const character of characters) character.step(passed)
+      renderer.render(scene, camera)
+    },
+    resize: (width: number, height: number) => {
+      camera.aspect = width / Math.max(1, height)
+      camera.updateProjectionMatrix()
+      renderer.setPixelRatio(2) // Also on plain screens, where its edges would look rough.
+      renderer.setSize(width, height)
+    },
+    remove: () => {
+      scene.traverse((part) => {
+        if (!(part instanceof Mesh)) return
+        part.geometry.dispose()
+        part.material.map?.dispose()
+        part.material.dispose()
+      })
+      scene.environment?.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss() // Browsers allow only a few at a time, and this page opens after every chat.
+      renderer.domElement.remove()
+    },
+  }
+}
+
+export type Stage = ReturnType<typeof createStage>
+
+/** One of them. `from`: its clock starts here, so that several do not move or blink together. */
+function createCharacter(parts: Parts, { colour = GREEN, glasses }: Seat, from: number, floats: boolean) {
+  const { white, black, shine, ink } = parts
+  const green = new MeshPhysicalMaterial({ color: colour, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.1 })
   const pink = spot('#ff8fa3')
   const shade = spot('#0b3d20')
 
+  const root = new Group()
   const all = new Group()
   const head = new Group()
-  scene.add(all)
+  root.add(all)
   all.add(head)
-  head.add(new Mesh(headShape(), green), new Mesh(faceShape(), white))
+  head.add(new Mesh(parts.head, green), new Mesh(parts.face, white))
 
-  const ball = new Mesh(new SphereGeometry(0.25, 40, 28), green)
+  const ball = new Mesh(parts.ball, green)
   head.add(ball)
 
-  const eyeShape = new SphereGeometry(1, 36, 26).rotateY(Math.PI / 2)
-  const round = eyeShape.attributes.position.clone()
+  const round = parts.eye.attributes.position.clone()
   const eyes = [-1, 1].map((side) => {
-    const eye = new Mesh(eyeShape.clone(), black)
-    const glint = new Mesh(new SphereGeometry(1, 16, 12), shine)
+    const eye = new Mesh(parts.eye.clone(), black)
+    const glint = new Mesh(parts.glint, shine)
     head.add(eye, glint)
     return { side, eye, glint }
   })
-  eyeShape.dispose()
 
   const mouth = new Mesh(sheet(MOUTH.across, MOUTH.down), ink)
   mouth.geometry.setAttribute('color', new BufferAttribute(new Float32Array(mouth.geometry.attributes.position.count * 3), 3))
   head.add(mouth)
 
   const cheeks = [-1, 1].map((side) => {
-    const cheek = new Mesh(new PlaneGeometry(0.34, 0.22), pink)
+    const cheek = new Mesh(parts.cheek, pink)
     cheek.position.set(side * 0.68, -0.32, faceAt(0.68, -0.32) + 0.035)
     cheek.rotation.set(0.35, side * 0.7, 0, 'YXZ')
     head.add(cheek)
     return cheek
   })
 
+  if (glasses) {
+    for (const side of [-1, 1]) {
+      const glass = new Mesh(new TorusGeometry(0.29, 0.03, 12, 48), black)
+      glass.position.set(side * 0.43, -0.13, faceAt(0.43, -0.13) + 0.1)
+      glass.rotation.set(0.09, side * 0.32, 0, 'YXZ')
+      head.add(glass)
+    }
+    const bridge = new Mesh(new CapsuleGeometry(0.026, 0.2, 6, 12), black)
+    bridge.position.set(0, -0.1, faceAt(0, -0.1) + 0.09)
+    bridge.rotation.z = Math.PI / 2
+    head.add(bridge)
+  }
+
   const body = new Group()
-  const belly = new Mesh(dropShape(0.26), green)
+  const belly = new Mesh(parts.belly, green)
   belly.scale.set(0.47, 0.42, 0.4)
   body.add(belly)
   // Three bars of sound: this one listens to voices.
@@ -271,7 +374,7 @@ export function createCharacter() {
   all.add(body)
 
   const hands = [-1, 1].map((side) => {
-    const hand = new Mesh(dropShape(0.42), green)
+    const hand = new Mesh(parts.hand, green)
     hand.scale.set(0.17, 0.27, 0.15)
     all.add(hand)
     return { side, hand, at: [side * 0.77, -1.17, 0.2, side * 1.05] }
@@ -280,7 +383,7 @@ export function createCharacter() {
   const shadow = new Mesh(new PlaneGeometry(1, 1), shade)
   shadow.position.set(0, -1.93, 0)
   shadow.rotation.x = -1.25
-  scene.add(shadow)
+  if (floats) root.add(shadow)
 
   let mood: Mood = 'calm'
   const pose = { ...CALM }
@@ -290,8 +393,8 @@ export function createCharacter() {
   const gaze = { x: 0, y: 0 }
   const turn = { x: 0, y: 0 } // The head follows the eyes more slowly.
   const knot = { x: 0, z: 0, vx: 0, vz: 0 } // The ball on top swings after the head.
-  let time = 0
-  let blinkAt = 2200
+  let time = from
+  let blinkAt = from + 2200
   let hopAt = -Infinity
 
   const shapeEye = (eye: Mesh, side: number, open: number, arc: number) => {
@@ -392,18 +495,17 @@ export function createCharacter() {
       for (const i of [0, 1, 2, 3]) at[i] += (goal[i] - at[i]) * near(110)
       const poke = mood === 'pointing' ? Math.max(0, Math.sin(seconds * 6)) * 0.07 : 0
       const press = mood === 'pointingDown' ? Math.max(0, Math.sin(seconds * 6)) * 0.07 : 0
-      hand.position.set(at[0] + poke, at[1] + beat - press - said * 0.05, at[2])
+      const talks = mood === 'speaking' ? said * 0.3 * Math.max(0, Math.sin(seconds * 4.5 + side * 1.6)) : 0
+      hand.position.set(at[0] + poke, at[1] + beat + talks - press - said * 0.05, at[2])
       hand.rotation.z = at[3] + wave + (busy ? sway : 0)
     }
     const low = 1 - hop * 0.3
     shadow.scale.set(1.7 * low, 1 * low, 1)
     shade.opacity = 0.34 * low
-
-    renderer.render(scene, camera)
   }
 
   return {
-    element: renderer.domElement,
+    root,
     step,
     look: (x: number, y: number) => Object.assign(aim, { x, y }),
     feel: (next: Mood) => {
@@ -415,21 +517,8 @@ export function createCharacter() {
     hop: () => {
       hopAt = time
     },
-    resize: (size: number) => {
-      renderer.setPixelRatio(2) // Also on plain screens, where its edges would look rough.
-      renderer.setSize(size, size)
-    },
-    remove: () => {
-      scene.traverse((part) => part instanceof Mesh && part.geometry.dispose())
-      for (const material of [green, white, black, shine, ink, pink, shade]) material.dispose()
-      pink.map?.dispose()
-      shade.map?.dispose()
-      scene.environment?.dispose()
-      renderer.dispose()
-      renderer.forceContextLoss() // Browsers allow only a few at a time, and this page opens after every chat.
-      renderer.domElement.remove()
-    },
   }
 }
 
-export type Character = ReturnType<typeof createCharacter>
+/** What others may do with one of them. */
+export type Character = Omit<ReturnType<typeof createCharacter>, 'root' | 'step'>

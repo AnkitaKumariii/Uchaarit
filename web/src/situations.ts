@@ -45,6 +45,8 @@ export const SITUATIONS: Record<Situation, About> = {
   },
 }
 
+export const INTERVIEWER = ['Interviewer'] as const // For a mock interview.
+
 // The server has the same list, in server/scene.py.
 export const LISTENERS = [
   { listener: 'newcomer', name: 'Ishita, who knows nothing about your field' },

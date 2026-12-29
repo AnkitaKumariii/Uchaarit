@@ -330,6 +330,10 @@ nav {
   background: #dccbff;
 }
 
+[data-name='Interviewer'] {
+  background: #b5e6fb;
+}
+
 [data-name='You'] {
   background: var(--green-pale);
 }
@@ -1102,6 +1106,26 @@ h3 {
   text-align: center;
 }
 
+/* On the other pages it is smaller, beside what they came for. */
+:is(.pane, .panel, .choose) .mascot {
+  width: 7.5rem;
+  margin-left: -1.4rem; /* The picture is wider than the mascot. */
+}
+
+.panel:has(> .mascot) {
+  align-content: center;
+  gap: 1.5rem;
+}
+
+.pane .table {
+  margin-inline: auto;
+}
+
+/* The jobs below it stay in view. */
+.roles .table {
+  --high: clamp(6.5rem, 17dvh, 10rem);
+}
+
 /* On a phone the button comes right after the question, so that nobody has to scroll for it. */
 @media (max-width: 40rem) {
   .hero {
@@ -1197,57 +1221,6 @@ h3 {
   margin-right: 0.6rem;
   border-radius: 50%;
   background: currentColor;
-}
-
-.people {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0;
-  list-style: none;
-  font-size: 0.9rem;
-  color: var(--soft);
-}
-
-.people li {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.3rem 0.8rem 0.3rem 0.35rem;
-  border: 1px solid var(--rule);
-  border-radius: 99rem;
-}
-
-.people [aria-current='true'] {
-  color: var(--blue);
-  border-color: currentColor;
-}
-
-.people [aria-current='true']:last-child {
-  color: var(--green);
-}
-
-/* Between the status and the buttons if there is room, or else below them. */
-@media (min-width: 60rem) {
-  .talk header:has(.people) {
-    grid-template-columns: 1fr auto 1fr;
-  }
-
-  .people {
-    grid-area: 1 / 2;
-  }
-
-  .talk .controls {
-    grid-column: 3;
-    justify-self: end;
-  }
-}
-
-@media (max-width: 59.99rem) {
-  .people {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1410,14 +1383,6 @@ header .end {
 
   .wordmark img {
     width: 2rem;
-  }
-
-  .people .face {
-    display: none;
-  }
-
-  .people li {
-    padding-inline: 0.7rem;
   }
 }
 
@@ -1641,6 +1606,96 @@ header .end {
 
   .voices .voice {
     mask-image: linear-gradient(90deg, #000 26%, transparent 34% 66%, #000 74%);
+  }
+}
+
+/* Everyone in a conversation, at a table. --wide is how much wider than high the picture is. */
+.table {
+  --wide: 1.62;
+  display: grid;
+  justify-items: center;
+  width: min(100%, var(--wide) * var(--high));
+  --high: clamp(7rem, 48dvh - 13rem, 15rem);
+}
+
+.table[data-seats='3'] {
+  --wide: 2.1;
+}
+
+.table[data-seats='4'] {
+  --wide: 2.65;
+}
+
+.seats {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--wide);
+}
+
+.seats canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.names {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: 100%;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+  text-align: center;
+  color: var(--soft);
+}
+
+.names li {
+  display: grid;
+  justify-items: center;
+}
+
+.names [aria-current='true'] {
+  color: var(--ink);
+}
+
+.talk .names [aria-current='true'] {
+  color: var(--blue);
+}
+
+.talk .names [aria-current='true']:last-child {
+  color: var(--green);
+}
+
+/* Without the 3D picture, the first letters of their names sit there. */
+.table .face {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-top: -5rem;
+  margin-bottom: 1.5rem;
+  font-size: 1.4rem;
+}
+
+.table[data-alive='true'] .face {
+  display: none;
+}
+
+.voices:has(.table) .voice {
+  mask-image: linear-gradient(90deg, #000 8%, transparent 20% 80%, #000 92%);
+}
+
+@media (max-width: 40rem) {
+  .voices .table {
+    --high: clamp(5.5rem, 40dvh - 11rem, 9rem);
+  }
+
+  .voices:has(.table) .voice {
+    display: none; /* No room beside them. The learner sees their own mascot talk. */
+  }
+
+  .names {
+    font-size: 0.8rem;
   }
 }
 
@@ -2062,6 +2117,12 @@ header .end {
 
 .moment tbody th {
   white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .moment tbody th {
+    white-space: normal;
+  }
 }
 
 .moment .play {

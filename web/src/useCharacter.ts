@@ -1,16 +1,17 @@
 import { type RefObject, useEffect, useRef, useState } from 'react'
-import type { Character } from './character'
+import type { Cast, Character, Stage } from './character'
 
 const TOO_SLOW = 100 // Milliseconds for a frame. A device this slow keeps the picture.
 const TESTED = 30 // Frames until we know that.
+const SHARED = 30 // Milliseconds between two pictures of several of them, so that phones have time for the voices.
 const LONGEST = 60 // Milliseconds. After a stop it goes on from where it was, and does not jump.
 
 /** What someone makes the character do: before each picture of it, and nothing more once it has ended. */
 export type Play = { frame: (time: number) => void; end?: () => void }
 
-/** Draws the mascot in this box while it is in view. Until its 3D code is here the box shows its own still picture, and
+/** Draws the mascot in this box while it is in view, or everyone in `cast`. Until the 3D code is here the box shows its own still picture, and
  *  for good for people who asked for less motion or less data, and on devices that cannot draw it well. */
-export function useCharacter(play: (box: HTMLElement, character: Character) => Play): [RefObject<HTMLDivElement | null>, boolean] {
+export function useCharacter(play: (box: HTMLElement, ...characters: Character[]) => Play, cast?: Cast): [RefObject<HTMLDivElement | null>, boolean] {
   const place = useRef<HTMLDivElement>(null)
   const [alive, setAlive] = useState(false)
 
@@ -21,10 +22,10 @@ export function useCharacter(play: (box: HTMLElement, character: Character) => P
     let gone = false
     let leave = () => {}
     import('./character')
-      .then(({ createCharacter }) => {
+      .then(({ createStage }) => {
         if (gone) return
-        const character = createCharacter()
-        const stop = draw(box, character, play(box, character), () => {
+        const stage = createStage(cast)
+        const stop = draw(box, stage, play(box, ...stage.characters), () => {
           setAlive(false)
           leave()
         })
@@ -39,12 +40,12 @@ export function useCharacter(play: (box: HTMLElement, character: Character) => P
       gone = true
       leave()
     }
-  }, [play])
+  }, [play, cast])
 
   return [place, alive]
 }
 
-function draw(box: HTMLElement, character: Character, { frame, end }: Play, onTooSlow: () => void) {
+function draw(box: HTMLElement, stage: Stage, { frame, end }: Play, onTooSlow: () => void) {
   let request = 0
   let last = 0
   let drawn = 0
@@ -53,9 +54,10 @@ function draw(box: HTMLElement, character: Character, { frame, end }: Play, onTo
   const next = (time: number) => {
     request = requestAnimationFrame(next)
     const passed = last ? time - last : 16
+    if (last && stage.characters.length > 1 && passed < SHARED) return
     last = time
     frame(time)
-    character.step(Math.min(passed, LONGEST))
+    stage.step(Math.min(passed, LONGEST))
 
     drawn += 1
     if (drawn === 5) testedFrom = time // The first ones are slow everywhere.
@@ -74,18 +76,18 @@ function draw(box: HTMLElement, character: Character, { frame, end }: Play, onTo
   }
 
   const fit = () => {
-    character.resize(box.clientWidth)
-    character.step(0)
+    stage.resize(box.clientWidth, box.clientHeight)
+    stage.step(0)
   }
   fit()
-  box.append(character.element)
+  box.append(stage.element)
   const resized = new ResizeObserver(fit)
   resized.observe(box)
   const seen = new IntersectionObserver(([entry]) => (entry.isIntersecting ? start() : pause()))
   seen.observe(box)
   const returned = () => (last = 0)
   document.addEventListener('visibilitychange', returned)
-  character.element.addEventListener('webglcontextlost', onTooSlow)
+  stage.element.addEventListener('webglcontextlost', onTooSlow)
 
   return () => {
     pause()
@@ -93,7 +95,7 @@ function draw(box: HTMLElement, character: Character, { frame, end }: Play, onTo
     resized.disconnect()
     seen.disconnect()
     document.removeEventListener('visibilitychange', returned)
-    character.element.removeEventListener('webglcontextlost', onTooSlow)
-    character.remove()
+    stage.element.removeEventListener('webglcontextlost', onTooSlow)
+    stage.remove()
   }
 }

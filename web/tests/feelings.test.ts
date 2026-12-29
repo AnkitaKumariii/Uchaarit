@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { feelingIn, reactionTo } from '../src/feelings.ts'
+import { feelingIn, feelingsAt, reactionTo } from '../src/feelings.ts'
 import type { Answer, Fix, View } from '../src/useConversation.ts'
 
 const take = { text: '', delivery: null, audio: null }
@@ -41,4 +41,24 @@ test('it laughs only when they got it right, and cheers them on when they did no
   assert.equal(reactionTo(answer({ fix, selfFixed: true })), 'laughing')
   assert.equal(reactionTo(answer({ fix, selfFixed: false })), 'encouraging')
   assert.equal(reactionTo(answer({ recalled: true, fix })), 'laughing')
+})
+
+const TWO = ['Neha', 'Rohan']
+
+test('at a table one talks and the others look at them', () => {
+  const seated = feelingsAt(view({ turn: 'speaking', name: 'Rohan' }), TWO, false)
+  assert.deepEqual(seated.map(({ speaks }) => speaks), [false, true, false])
+  assert.deepEqual(seated.map(({ looksAt }) => looksAt), [1, null, 1])
+  assert.equal(feelingsAt(view({ turn: 'speaking', name: '' }), ['Interviewer'], false)[0].speaks, true)
+})
+
+test('nobody at the table says what the coach says', () => {
+  assert.ok(feelingsAt(view({ turn: 'speaking', name: '' }), TWO, false).every(({ speaks }) => !speaks))
+})
+
+test('the others look at the learner when it is their turn, and the learner talks once heard', () => {
+  const waiting = feelingsAt(view({ turn: 'listening' }), TWO, false)
+  assert.deepEqual(waiting.map(({ looksAt }) => looksAt), [2, 2, null])
+  assert.ok(waiting.every(({ speaks }) => !speaks))
+  assert.equal(feelingsAt(view({ turn: 'listening' }), TWO, true)[2].speaks, true)
 })

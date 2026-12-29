@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { ChallengeTakes, KeyPoints } from './ChallengeReport'
 import { Correction } from './Correction'
+import { Mascot } from './Mascot'
 import { next } from './memory'
 import { BADGES, dayOf, kindOf, MEASURES, type Mistake, type Report as Made, round, spoke, usual } from './reports'
 import { Shown } from './Shown'
@@ -39,6 +40,7 @@ export function Report({ report, earlier, fresh, message, audio, onPractise, chi
       <div className="split">
         <div className="panel">
           <div className="moment">
+            <Mascot />
             {(challenge || situation?.about) && <p>{challenge?.topic ?? situation?.about}</p>}
             <h1>
               {best ? (

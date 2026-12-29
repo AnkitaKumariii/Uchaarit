@@ -3,6 +3,8 @@ import { isAdult, keepAge, saidAdult } from './age'
 import { keptResume, type Resume } from './resume'
 import { ResumePicker } from './ResumePicker'
 import { type Role, ROLES } from './roles'
+import { INTERVIEWER } from './situations'
+import { Table } from './Table'
 
 type Props = { onPick: (role: Role, resume?: Resume) => void; onBack: () => void }
 
@@ -18,6 +20,7 @@ export function RolePicker({ onPick, onBack }: Props) {
 
   return (
     <section className="roles">
+      <Table names={INTERVIEWER} />
       <ResumePicker resume={resume} onChange={setResume} onReading={setReading} />
       {!known && (
         <div className="age">

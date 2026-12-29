@@ -10,7 +10,6 @@ import { LastAnswer, type TakeName } from './LastAnswer'
 import { myLanguage, nameOf, rememberLanguage } from './languages'
 import { NewYear } from './NewYear'
 import { OwnLanguage } from './OwnLanguage'
-import { People } from './People'
 import type { Place } from './places'
 import { Progress } from './Progress'
 import type { Report as Made } from './reports'
@@ -21,12 +20,13 @@ import { SaidWrong } from './SaidWrong'
 import { ownSet, type SoundSet, useSoundSets } from './sounds'
 import { SettingsMenu } from './Settings'
 import { follow, keep, settings } from './settings'
-import { othersIn } from './situations'
+import { INTERVIEWER, othersIn } from './situations'
 import { Side } from './Side'
 import { Start } from './Start'
 import { Translate } from './Translate'
 import { useReports } from './useReports'
 import { type Answer, type Result, type Turn, type View, coachWords, useConversation } from './useConversation'
+import { Table } from './Table'
 import { VoiceGrid } from './VoiceGrid'
 
 const STATUS: Record<Turn, string> = {
@@ -229,6 +229,7 @@ export default function App() {
   const { view } = talk
   const latest = view.answers.at(-1)
   const words = coachWords(view)
+  const seated = talk.mode === 'interview' ? INTERVIEWER : othersIn(talk.mode, talk.listener) // With the learner, at a table.
   if (view.turn === 'reporting')
     return (
       <main className="talk">
@@ -238,13 +239,12 @@ export default function App() {
           </div>
           <div className="voices">
             <VoiceGrid level={talk.level} speaker="coach" />
-            <CoachFace view={view} level={talk.level} />
+            {seated.length ? <Table names={seated} view={view} level={talk.level} /> : <CoachFace view={view} level={talk.level} />}
           </div>
         </section>
       </main>
     )
   const listening = view.turn === 'listening'
-  const others = othersIn(talk.mode, talk.listener)
   const idle = listening && !view.you
   const hearing = view.comparing && playing && latest ? (playing === 'Before' ? latest.first : latest.second) : null
 
@@ -259,7 +259,6 @@ export default function App() {
           <button onClick={talk.end}>End chat</button>
         </div>
         {checksSounds && <p className="checking">Checking pronunciation</p>}
-        {others.length > 0 && <People names={others} turn={listening ? 'You' : view.turn === 'speaking' ? view.name : ''} />}
       </header>
 
       <section className="stage">
@@ -282,7 +281,7 @@ export default function App() {
         </div>
         <div className="voices">
           <VoiceGrid level={talk.level} speaker={listening ? 'you' : 'coach'} />
-          <CoachFace view={view} level={talk.level} />
+          {seated.length ? <Table names={seated} view={view} level={talk.level} /> : <CoachFace view={view} level={talk.level} />}
         </div>
         <div className="you">
           <p className="live">

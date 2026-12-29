@@ -1,5 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { AREAS, type Choice, findTopic, lastChoice, type Level, LEVELS, PARTS, SECONDS, type Topic } from './topics'
+import { Company } from './CoachFace'
+import { Mascot } from './Mascot'
 import { Ring } from './Ring'
 import type { Report as Made } from './reports'
 import { Report } from './Report'
@@ -99,7 +101,10 @@ export function Challenge({ today, counts, onFirstTalk, onLeave, afterReport }: 
           {stage === 'thinking' ? (
             <Tips of={result?.report ?? null} />
           ) : (
-            <VoiceGrid level={talk.level} speaker={stage === 'speaking' ? 'you' : 'coach'} />
+            <div className="voices">
+              <VoiceGrid level={talk.level} speaker={stage === 'speaking' ? 'you' : 'coach'} />
+              <Company mood={stage === 'speaking' ? 'listening' : stage === 'writing' ? 'thinking' : 'greeting'} level={talk.level} />
+            </div>
           )}
           {stage === 'thinking' && (
             <button className="main" onClick={talk.speak}>
@@ -194,7 +199,10 @@ export function Challenge({ today, counts, onFirstTalk, onLeave, afterReport }: 
             <Chooser choice={choice} onChange={setChoice} finding={finding} problem={problem} onFind={() => find(choice)} />
           )}
         </div>
-        <div className="panel">{topic ? preparing ? <Notes topic={topic} /> : <Shape /> : <Steps />}</div>
+        <div className="panel">
+          {!topic && <Mascot />}
+          {topic ? preparing ? <Notes topic={topic} /> : <Shape /> : <Steps />}
+        </div>
       </div>
     </main>
   )
