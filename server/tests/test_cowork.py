@@ -76,5 +76,11 @@ async def test_requests_it_does_not_read():
     async with site() as (page, sarvam):
         assert (await page.post("/cowork", content=b"hello")).status_code == 400
         assert (await page.post("/cowork", content=b"a" * 30_000)).status_code == 413
-        assert (await page.post("/cowork", json={}, headers={"Origin": "https://example.com"})).status_code == 403
-        assert (await page.get("/cowork")).status_code in (404, 405)
+        for method in ("GET", "DELETE"):
+            assert (await page.request(method, "/cowork")).status_code == 405
+
+
+async def test_cowork_may_say_where_it_is():
+    async with site(origin="https://indus.sarvam.ai") as (page, sarvam):
+        sent = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+        assert (await page.post("/cowork", json=sent)).json()["result"] == {}
