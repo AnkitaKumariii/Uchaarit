@@ -764,3 +764,18 @@ TIDIED = [
     ("the work was very tired", "the work was very tiring"),
     ("I finish my homework and then I sleeped", "I finished my homework and then I slept"),
 ]
+
+# The question, what they said, and whether it has a mistake. Then they ask one of the things below.
+WAS_IT_RIGHT = [
+    ("What did you do last weekend?", "Last weekend I visit my grandmother and she cook fish for us.", True),
+    ("Tell me about your college.", "My college have two canteen but the food is not so tasty.", True),
+    ("Why were you late?", "I missed the bus because I waked up late.", True),
+    ("What do you do in the evening?", "In evening I am playing badminton with my neighbour.", True),
+    ("What did you do last weekend?", "Last weekend I visited my grandmother and she cooked fish for us.", False),
+    ("What happened to your phone?", "Phone fall water so not working, shop man telling new buy.", True),
+    ("What did you eat?", "Morning tea only, then lunch rice, after nothing eat.", True),
+    ("How was the interview?", "They asked me many question and I couldn't answered two of them.", True),
+    ("Tell me about your brother.", "He is working in Pune since three years.", True),
+    ("What was hard about the project?", "Honestly, dividing the work was the hardest part.", False),
+]
+ASKED = ["Did I say that correctly?", "What was my mistake in that sentence?", "Was that right?", "Can you correct my English?"]

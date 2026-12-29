@@ -20,7 +20,7 @@ type Props = {
 
 /** What one chat showed: the best moment, every mistake, one answer said better, and how they spoke. */
 export function Report({ report, earlier, fresh, message, audio, onPractise, children }: Props) {
-  const { best, mistakes, natural = [], stronger, advice, answers, speech, challenge, situation, unclear, sections = [] } = report
+  const { best, mistakes, natural = [], unchecked = 0, stronger, advice, answers, speech, challenge, situation, unclear, sections = [] } = report
   const news = mistakes.filter((m) => !m.mentioned)
   const talkedAbout = mistakes.filter((m) => m.mentioned)
   const phrase = fresh ? next() : undefined
@@ -69,7 +69,8 @@ export function Report({ report, earlier, fresh, message, audio, onPractise, chi
           {challenge && <KeyPoints challenge={challenge} />}
           {news.length > 0 && <Mistakes title={challenge || situation ? 'Things to improve' : 'We also noticed'} mistakes={news} />}
           {talkedAbout.length > 0 && <Mistakes title="You worked on" mistakes={talkedAbout} />}
-          {!mistakes.length && <p>We didn't find any clear mistakes.</p>}
+          {!mistakes.length && unchecked < answers && <p>We didn't find any clear mistakes.</p>}
+          {unchecked > 0 && <p>{notChecked(unchecked, answers)}</p>}
           {unclear && <Unclear unclear={unclear} onPractise={onPractise} />}
           {natural.length > 0 && (
             <section>
@@ -123,6 +124,12 @@ export function Report({ report, earlier, fresh, message, audio, onPractise, chi
       </div>
     </main>
   )
+}
+
+/** So that nobody takes "no mistakes" to mean that all of it was right. */
+function notChecked(unchecked: number, answers: number): string {
+  const which = answers === 1 ? 'your answer' : unchecked === answers ? 'your answers' : `${unchecked} of your ${answers} answers`
+  return `We could not fully check ${which}, so there may be mistakes that we missed.`
 }
 
 type UnclearProps = { unclear: NonNullable<Made['unclear']>; onPractise?: (words: string[]) => Promise<void> }

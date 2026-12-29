@@ -11,6 +11,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Annotated, Literal
 
@@ -126,7 +127,7 @@ class Mistake(BaseModel):
 
 
 class Natural(BaseModel):
-    """A correct sentence, and a more natural way to say it. Only advanced learners get these."""
+    """A correct sentence, and a more natural way to say it."""
 
     said: Text
     better: Text
@@ -215,6 +216,7 @@ class Report(BaseModel):
     stronger: Stronger | None = None
     advice: Annotated[list[Advice], Field(max_length=20)] = []
     unclear: Annotated[list[Unclear], Field(max_length=MOST_UNCLEAR)] | None = None  # None if it was not checked.
+    unchecked: Count = 0  # Answers that may have had a mistake, but we could not check them, or not put them right.
     recalled: Text = ""  # The phrase from an earlier chat that they got right.
     challenge: Challenge | None = None  # Only after the 45-second challenge.
     situation: Situation | None = None
@@ -239,6 +241,7 @@ async def write(coach: Coach, answers: list[Answer], mode: str, role: str = "", 
         best=best_of(answers, recalled),
         mistakes=mistakes_in(answers),
         natural=natural_in(answers),
+        unchecked=sum(bool(answer.doubt) and not answer.fix for answer in answers),
         unclear=unclear_in(answers),
         advice=[Advice(question=asked_in(a.question)[:2000], advice=a.advice[:500]) for a in answers if a.advice][:20],
         recalled=recalled,
@@ -286,11 +289,21 @@ def best_of(answers: list[Answer], recalled: str) -> Best | None:
     return None
 
 
+def wrong_in(answer: Answer) -> list[Fix]:
+    """Every mistake in it. If the English was so broken that the sentence was written again, that comes first, and pieces
+    without a sentence of their own are left out."""
+    fix = answer.fix
+    if not fix or not (fix.wrong or fix.guess):
+        return answer.mistakes
+    said = fix.instead_of or answer.text
+    return [replace(fix, said=said, aloud=fix.better), *(mistake for mistake in answer.mistakes if mistake.aloud)]
+
+
 def mistakes_in(answers: list[Answer]) -> list[Mistake]:
     """Each mistake once. The ones the coach did not mention come first, because they are news."""
     found: dict[tuple[str, str], Mistake] = {}
     for answer in answers:
-        for fix in answer.mistakes:
+        for fix in wrong_in(answer):
             told = _same(fix, answer.fix) and not answer.advice  # With advice, the coach leaves the grammar for later.
             right = _same(fix, answer.fix) and bool(answer.self_fixed or answer.used_fix)
             key = (plain(fix.said), plain(fix.better))
@@ -307,7 +320,7 @@ def mistakes_in(answers: list[Answer]) -> list[Mistake]:
 
 def natural_in(answers: list[Answer]) -> list[Natural]:
     """Each better way once."""
-    found = {plain(a.fix.better): a.fix for a in answers if a.fix and a.fix.instead_of}
+    found = {plain(a.fix.better): a.fix for a in answers if a.fix and a.fix.instead_of and not a.fix.wrong}
     return [Natural(said=fix.instead_of, better=fix.better) for fix in found.values()][:20]
 
 
@@ -327,7 +340,7 @@ def unclear_in(answers: list[Answer]) -> list[Unclear] | None:
 
 
 def _same(fix: Fix, other: Fix | None) -> bool:
-    return bool(other) and (fix.said, fix.better) == (other.said, other.better)
+    return bool(other) and fix.better == other.better and other.said in (fix.said, None)
 
 
 def explained(mistakes: list[Mistake], reply: str) -> list[Mistake]:
