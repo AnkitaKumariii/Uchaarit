@@ -1,7 +1,7 @@
 import { type ReactNode, useRef, useState } from 'react'
 import type { Account } from './account'
 import type { Place } from './places'
-import { SettingsMenu } from './Settings'
+import { SettingsMenu } from './SettingsMenu'
 import { SignedIn } from './SignedIn'
 import { SITUATIONS } from './situations'
 import { useSoundSets } from './sounds'
