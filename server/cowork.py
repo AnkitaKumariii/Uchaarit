@@ -1,7 +1,8 @@
 """Uchaarit inside Sarvam Cowork: today's speaking topic, and a message put into good English.
 
 Cowork can use tools from any server that speaks MCP (https://modelcontextprotocol.io) over HTTP. This is such a server, at
-/cowork, with two tools and no sign-in. It remembers nothing between requests. The steps to add it are in README.md.
+/cowork, with two tools and no sign-in. It remembers nothing between requests. Anyone may ask, so there
+is a limit for each day. The steps to add it are in README.md.
 """
 
 import logging
@@ -16,7 +17,6 @@ from .config import Settings
 from .extras import TONES, TRY_AGAIN, USED_UP, Message, rewrite
 from .limits import today_in_india
 from .questions import reason
-from .registration import same_site
 from .topics import of_the_day
 from .uses import Uses
 
@@ -112,11 +112,14 @@ def routes(client: AsyncSarvamAI, settings: Settings) -> APIRouter:
             return {"content": [{"type": "text", "text": text}], "isError": failed}
         raise Wrong(-32601, "This server does not know that method.")
 
+    @router.api_route("/cowork", methods=["GET", "DELETE"])
+    async def nothing_to_follow() -> Response:
+        """MCP clients try these too. This answer says that there are no live messages and no session to end. A 404 would say
+        that there is no server here."""
+        return Response(status_code=405, headers={"Allow": "POST"})
+
     @router.post("/cowork")
     async def cowork(request: Request) -> Response:
-        # Cowork asks from its own server, which has no origin. A browser on another website has one.
-        if request.headers.get("origin") and not same_site(request):
-            raise HTTPException(403)
         body = bytearray()
         async for piece in request.stream():
             body += piece
