@@ -417,7 +417,7 @@ nav {
   gap: 0.6rem;
 }
 
-.mic-check div {
+:is(.mic-check div, .loudness) {
   width: min(100%, 16rem);
   height: 0.5rem;
   border-radius: 99rem;
@@ -425,7 +425,7 @@ nav {
   background: var(--rule);
 }
 
-.mic-check div span {
+:is(.mic-check div, .loudness) span {
   display: block;
   height: 100%;
   background: var(--green);
@@ -2476,11 +2476,11 @@ summary {
   justify-items: start;
 }
 
-.own-words label {
+:is(.own-words label, .feature > label[for]) {
   font-weight: 500;
 }
 
-.own-words textarea {
+:is(.own-words, .feature) textarea {
   width: 100%;
   font: inherit;
   color: inherit;
@@ -2755,4 +2755,56 @@ tbody td:last-child {
 
 b {
   font-weight: 500;
+}
+
+/* The other features (beta) */
+
+.extra-features {
+  justify-content: start;
+}
+
+.feature {
+  display: grid;
+  justify-items: start;
+  gap: 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  padding: 1.4rem;
+}
+
+.feature details {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.agree {
+  display: flex;
+  align-items: start;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.agree input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.15rem;
+  accent-color: var(--ink);
+}
+
+.tones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.tones button {
+  padding: 0.55rem 1.1rem;
+}
+
+.tones [aria-pressed='true'] {
+  color: var(--black);
+  background: var(--green-pale);
+  border-color: var(--green);
 }

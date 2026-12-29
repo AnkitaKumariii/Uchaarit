@@ -1,7 +1,7 @@
 import { type ReactNode, useRef, useState } from 'react'
 import type { Account } from './account'
 import type { Place } from './places'
-import { SettingsMenu } from './Settings'
+import { SettingsMenu } from './SettingsMenu'
 import { SignedIn } from './SignedIn'
 import { SITUATIONS } from './situations'
 import { useSoundSets } from './sounds'
@@ -19,6 +19,7 @@ const ICONS = {
   project: 'M3 3.5h14v9.5H3zM10 13v2M6.5 17l3.5-2 3.5 2M6.5 10l2.5-2.5 2 1.5 2.5-2.5',
   challenge: 'M10 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM10 7v3.7l2.5 1.5M8 1.5h4',
   sounds: 'M3 8v4M6.5 5v10M10 2.5v15M13.5 5v10M17 8v4',
+  extras: 'M10 3v14M3 10h14M5.2 5.2l9.6 9.6M14.8 5.2l-9.6 9.6',
   progress: 'M3 3v14h14M6.5 13.5v-3M10 13.5V7M13.5 13.5V4.5',
   'sign-in': 'M10 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 17c0-3.2 2.6-5.2 6-5.2s6 2 6 5.2',
   panel: 'M3 4h14v12H3zM8 4v12',
@@ -91,6 +92,7 @@ export function Side({ here, left, account, canSignIn, canPractise, onOpen, onSi
             {item('challenge', '45-second talk')}
             {sounds && item('sounds', 'Pronunciation')}
           </Group>
+          {item('extras', 'Other features (beta)')}
           {account && <Group name="You">{item('progress', 'Progress')}</Group>}
         </nav>
         <div className="foot">

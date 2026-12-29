@@ -8,6 +8,7 @@ import { CoachFace } from './CoachFace'
 import { countFreeChallenge, countFreeChat } from './freeChats'
 import { LastAnswer, type TakeName } from './LastAnswer'
 import { myLanguage, nameOf, rememberLanguage } from './languages'
+import { Extras } from './Extras'
 import { NewYear } from './NewYear'
 import { OwnLanguage } from './OwnLanguage'
 import type { Place } from './places'
@@ -18,7 +19,7 @@ import { afterTalk } from './resolution'
 import { Sounds } from './Pronunciation'
 import { SaidWrong } from './SaidWrong'
 import { ownSet, type SoundSet, useSoundSets } from './sounds'
-import { SettingsMenu } from './Settings'
+import { SettingsMenu } from './SettingsMenu'
 import { follow, keep, settings } from './settings'
 import { INTERVIEWER, othersIn } from './situations'
 import { Side } from './Side'
@@ -171,6 +172,7 @@ export default function App() {
         )
       if (page === 'progress' && account)
         return <Progress reports={saved.reports} problem={saved.problem} onOpen={setPage} onDelete={saved.removeAll} />
+      if (page === 'extras') return <Extras />
       const place = page === 'progress' || (page === 'sign-in' && account) ? 'home' : page
       return (
         <Start

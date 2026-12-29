@@ -60,6 +60,11 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
     app.state.heard_again = ""  # What the older Saaras writes for the same sound.
     app.state.sounds = []  # What was sent to it.
     app.state.voices = []  # The voice of each thing said.
+    app.state.dictated = "Yesterday I have went to Pune."  # What Dictate makes of any sound.
+    app.state.recordings = []  # Each one sent to Dictate, and the form around it.
+    app.state.rewrites = []  # Each request for better English.
+    app.state.copied = []  # Each request to copy a voice.
+    app.state.fail_copy = False
 
     @app.websocket("/speech-to-text-realtime/ws")
     async def listen(socket: WebSocket) -> None:
@@ -149,6 +154,29 @@ def create_fake(script: list[str], reply: str = "That sounds fun. What did you d
                     await socket.send_json({"type": "event", "data": {"event_type": "final"}})
         except WebSocketDisconnect:
             pass
+
+    @app.post("/v2/dictate")
+    async def dictate(request: Request):
+        app.state.recordings.append(await request.body())
+        usage = {"audio_duration_s": 6.0, "words": 6, "llm_input_tokens": 1, "llm_output_tokens": 1}
+        answer = {"request_id": "fake", "model": "dictate", "transcript": app.state.dictated, "text": app.state.dictated}
+        return answer | {"language_code": "en-IN", "corrections": [], "degraded": None, "usage": usage}
+
+    @app.post("/v2/chat/completions")
+    async def rewrite(request: Request):
+        body = await request.json()
+        app.state.rewrites.append(body)
+        message = {"role": "assistant", "content": body["messages"][-1]["content"].split("\n", 1)[1].replace("have went", "went")}
+        choices = [{"index": 0, "finish_reason": "stop", "message": message}]
+        return {"id": "fake", "object": "chat.completion", "created": 0, "model": body["model"], "choices": choices}
+
+    @app.post("/voices/clone")
+    async def copy_voice(request: Request):
+        app.state.copied.append(await request.body())
+        if app.state.fail_copy:
+            return JSONResponse({"error": {"message": "busy", "code": "model_call_error", "request_id": "fake"}}, status_code=503)
+        audio = base64.b64encode(b"an MP3").decode()
+        return {"audio_b64": audio, "audio": audio, "request_id": "fake"}
 
     @app.post("/v1/chat/completions")
     async def chat(request: Request):

@@ -24,6 +24,7 @@ from .bring_back import Phrase
 from .coach import Coach
 from .config import SPEEDS, Settings
 from .deep_interview import DeepInterview, topics
+from .extras import ALOUD, TONES, dictate, rewrite, say_as
 from .fixes import Fix
 from .delivery import Word, measure
 from .chat_report import Mistake, wrong_in
@@ -32,7 +33,7 @@ from .interview import GOODBYE, ROLES, Interview
 from .keyterms import keyterms
 from .level import LEVELS as ENGLISH
 from .level import USUAL
-from .main import load_client
+from .main import ROOT, load_client
 from .opening_list import EVERYDAY
 from .openings import Deck, new_subjects
 from .own_language import LANGUAGES, Language, translate, translate_coach
@@ -112,6 +113,11 @@ NAMES = "My name is Shubham Kshirsagar. I know Tally, and I have filed GST and T
 SOONER = ("That sounds like a lot of hard work.", "What did you like most about it?", "Tell me one thing you learned.")
 OLD_ONES_ALLOWED = 4  # Of 10. Now and then is natural, but it used to be nearly every time.
 SENTENCE = "Um, yesterday I have went to, uh, my college. Then I was meeting my friends."
+
+MESSAGE = (
+    "Um, tell Priya ma'am I am not able to come for interview on Tuesday, no sorry, Wednesday. My mother is having fever. "
+    "Please to give me any slot in Friday after 3 PM."
+)
 
 
 async def main(only: str) -> None:
@@ -732,6 +738,23 @@ async def main(only: str) -> None:
             results.append((bool(words) and got == wanted, said or sentence.text, f"{got or 'all clear'}, should be {wanted or 'all clear'}. {scores}"))
         return score(results)
 
+    async def other_features() -> str:
+        """A computer voice stands in for the learner. The copied voice is saved in results/, to listen to."""
+        async def text():
+            yield MESSAGE
+
+        sound = to_16k(b"".join([chunk async for chunk in speak(client, settings, text())]))[: int(settings.longest_own_voice * settings.mic_rate) * 2]
+        said = await dictate(sound, client, settings)
+        lines = [f"said:     {MESSAGE}", f"dictated: {said}"]
+        lines += [f"{tone + ':':9} {await rewrite(said, how, client, settings)}" for tone, how in TONES.items()]
+        aloud = await rewrite(said, ALOUD, client, settings)
+        started = time.monotonic()
+        copy = base64.b64decode(await say_as(sound, aloud, client, settings))
+        path = ROOT / "results" / "own_voice.mp3"
+        path.write_bytes(copy)
+        lines += [f"aloud:    {aloud}", f"voice:    {len(copy)} bytes after {time.monotonic() - started:.1f}s, in {path.relative_to(ROOT)}"]
+        return "\n      ".join(lines)
+
     checks = {
         "Voice (Bulbul)": voice,
         "Listening (Saaras)": listening,
@@ -768,6 +791,7 @@ async def main(only: str) -> None:
         "The coach's words in your language (Sarvam Translate)": translating,
         "A mistake explained in your language (105B)": explaining_in_theirs,
         "Pronunciation: which sound was swapped? (Bulbul, Azure)": pronouncing,
+        "Other features: a message, and their own voice (Dictate, Gemma 4, Voice Cloning)": other_features,
         "Interview questions (Gemini or 105B)": interviewing,
         "A resume, and questions about it (Document AI, 105B, Gemini)": resume,
         "A deep interview about a resume, from start to end (105B)": deep,
