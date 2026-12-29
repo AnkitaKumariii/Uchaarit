@@ -79,7 +79,7 @@ if [ "${AZURE:-on}" != off ]; then
   fi
 fi
 
-# Optional: a Sarvam Voice Agent guides visitors. GUIDE=off leaves it out. The steps to make it are in README.md.
+# Optional: a Sarvam Voice Agent guides visitors. GUIDE=off leaves it out. The steps to make it are in docs/deploy.md.
 if [ "${GUIDE:-on}" != off ]; then
   if ! { saved uchaarit-agent-key && saved uchaarit-agent-org && saved uchaarit-agent-workspace && saved uchaarit-agent-app; }; then
     echo "Next are four values for the voice guide. To leave it out, just press Enter."

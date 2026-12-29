@@ -2,7 +2,7 @@
 
 Cowork can use tools from any server that speaks MCP (https://modelcontextprotocol.io) over HTTP. This is such a server, at
 /cowork, with two tools and no sign-in. It remembers nothing between requests. Anyone may ask, so there
-is a limit for each day. The steps to add it are in README.md.
+is a limit for each day. The steps to add it are in docs/deploy.md.
 """
 
 import logging

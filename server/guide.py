@@ -1,6 +1,6 @@
 """The guide in the other features (beta): a Sarvam Voice Agent that tells visitors which practice suits them.
 
-The agent itself is made in Sarvam's dashboard. What to paste there is in README.md. The page talks to Sarvam directly, over
+The agent itself is made in Sarvam's dashboard. What to paste there is in docs/deploy.md. The page talks to Sarvam directly, over
 an address that works for one call. The page asks us for it, so that the key stays here. The page asks at the same path as
 Sarvam's own server has, because Sarvam's library for websites expects that.
 """
