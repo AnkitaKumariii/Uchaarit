@@ -14,7 +14,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sarvamai import AsyncSarvamAI
 
-from . import chatlog, extras, pronunciation, registration, resume, topics
+from . import chatlog, cowork, extras, guide, pronunciation, registration, resume, topics
 from .azure import Azure, Ear
 from .bring_back import WELCOMES, Phrase, read_phrase
 from .challenge_session import ChallengeSession
@@ -23,6 +23,7 @@ from .coach import OPENINGS
 from .config import SPEEDS, Settings
 from .deep_interview import DeepInterview
 from .first_win import first_question
+from .guide import Agent
 from .interview import ROLES, Interview
 from .keyterms import keyterms
 from .level import LEVELS, USUAL
@@ -47,6 +48,7 @@ def create_app(
     people: Registration | None = None,
     gemini_key: str = "",
     azure: Azure | None = None,
+    agent: Agent | None = None,
 ) -> FastAPI:
     limits = limits or Limits()
     ear = Ear(azure, settings) if azure else None
@@ -56,6 +58,8 @@ def create_app(
     app.include_router(pronunciation.routes(client, settings, ear))
     app.include_router(resume.routes(client, settings))
     app.include_router(extras.routes(client, settings))
+    app.include_router(guide.routes(agent, settings))
+    app.include_router(cowork.routes(client, settings))
 
     @app.websocket("/talk/{mode}")
     async def talk(browser: WebSocket, mode: str) -> None:
@@ -236,7 +240,14 @@ def _app() -> FastAPI:
         return moved_app(address)
     client = load_client()  # It also reads the .env file.
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    return create_app(client, *from_environment(), registration.from_environment(), gemini_key, pronunciation.from_environment())
+    return create_app(
+        client,
+        *from_environment(),
+        registration.from_environment(),
+        gemini_key,
+        pronunciation.from_environment(),
+        guide.from_environment(),
+    )
 
 
 def __getattr__(name: str):

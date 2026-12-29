@@ -177,6 +177,10 @@ class Settings:
     wait_for_dictate: int = 20
     wait_for_rewrite: int = 15
     wait_for_own_voice: int = 40
+    guide_seconds: int = 120  # The page ends a call with the guide then. Set the same limit in Sarvam's dashboard. See guide.py.
+    guide_calls_a_day: int = 20  # Sarvam's voice agents cost Rs 3.50 a minute.
+    wait_for_guide: float = 10.0
+    cowork_messages_a_day: int = 100  # See cowork.py.
 
     # Checking the pronunciation in a chat, for those who switch it on. See listen_closely.py.
     azure_seconds_in_chats: int = 45 * 60  # Of those above.

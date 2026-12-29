@@ -22,6 +22,7 @@ from .config import Settings
 from .limits import today_in_india
 from .questions import reason
 from .registration import same_site
+from .uses import Uses
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ async def say_as(sound: bytes, text: str, client: AsyncSarvamAI, settings: Setti
 
 def routes(client: AsyncSarvamAI, settings: Settings, today: Callable[[], date] = today_in_india) -> APIRouter:
     router = APIRouter(prefix="/extras")
-    used: dict[tuple[date, str], int] = {}
+    uses = Uses(today)
     working = 0
 
     @asynccontextmanager
@@ -119,12 +120,8 @@ def routes(client: AsyncSarvamAI, settings: Settings, today: Callable[[], date] 
             raise HTTPException(503, BUSY)
 
         def count(what: str, most: int) -> None:
-            day = today()
-            for old in [key for key in used if key[0] != day]:
-                del used[old]
-            if used.get((day, what), 0) >= most:
+            if not uses.take(what, most):
                 raise HTTPException(503, USED_UP)
-            used[day, what] = used.get((day, what), 0) + 1
 
         working += 1
         try:

@@ -61,6 +61,8 @@ Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and 
   copy. You can make it more formal, friendlier or shorter.
 - **Hear your fluent self.** Talk for about ten seconds, then hear the same thing in better English, in a copy of your own
   voice. It asks first, uses the recording once and saves nothing.
+- **Ask our guide.** Call a voice agent for up to 2 minutes. Say what you need English for, and it suggests where to start.
+- **Use it in Sarvam Cowork.** Your agents there can get today's speaking topic, or put your message into good English.
 
 ### Reasons to come back
 
@@ -128,6 +130,8 @@ Resume    PDF or photo ──► Document AI: projects, jobs and skills ──�
 | Sarvam Dictate | Turning a spoken message into clean text |
 | Gemma 4 on Sarvam's Token Factory (`gemma4`) | Putting that text into good English, in the tone you choose |
 | Instant Voice Cloning (beta) | Saying the better version in your own voice |
+| Sarvam Voice Agents | The guide that visitors can call. The page uses `@sarvam/voice-agents-sdk` |
+| Sarvam Cowork | Its agents can use two tools from our server, over MCP |
 
 | Optional, from others | What we use it for |
 |---|---|
@@ -144,6 +148,7 @@ mistake, so it cannot quote one you did not make.
 - **Pronunciation.** Your recording and the words go to Azure only in pronunciation practice, and in chats where you switched
   the check on.
 - **Your own voice.** It is copied only in "Hear your fluent self", after you agree, for that one recording. We save nothing.
+- **Calls with our guide.** Your voice goes to Sarvam directly. Sarvam saves the call, and the owner of the site can see it.
 - **Resume.** We don't save it, but Sarvam says it keeps such files for up to 45 days. Gemini gets only short notes on your
   projects, jobs and skills.
 - **Gemini.** It is used only for people who say they are 18 or older, and never gets your voice or your answers.
@@ -194,6 +199,8 @@ Start with `server/session.py`, which runs one live conversation, and `web/src/A
 | `server/sound_alikes.py` | Words such as "live" and "leave", which can be written down for each other |
 | `server/azure.py` | Asks Azure which sounds it heard, and keeps to the daily limit |
 | `server/extras.py` | The other features (beta): spoken messages, and your own voice saying it fluently |
+| `server/guide.py` | Lets the page call our voice agent, without the key leaving the server |
+| `server/cowork.py` | The two tools for Sarvam Cowork |
 | `server/own_language.py` | The 10 languages, and the simple English sentence |
 | `server/bring_back.py` | A mistake from last time, in a new question |
 | `server/chat_report.py` | The report after a chat, and what the next chat should practise |
@@ -219,7 +226,7 @@ Start with `server/session.py`, which runs one live conversation, and `web/src/A
 | `web/src/Progress.tsx` | The progress page. `web/src/reports.ts` does its sums |
 | `web/src/Challenge.tsx` | The 45-second challenge on screen |
 | `web/src/Pronunciation.tsx` | Pronunciation practice on screen |
-| `web/src/Extras.tsx` | The other features (beta) on screen |
+| `web/src/Extras.tsx` | The other features (beta) on screen. `web/src/useGuide.ts` runs the call with the guide |
 | `web/src/NewYear.tsx` | The New Year challenge on screen. `web/src/certificate.ts` draws the certificate |
 | `web/src/account.ts` | Signing in, and keeping the phrases and streak in step with an account |
 | `web/privacy.html` | What we keep, for visitors |
@@ -319,6 +326,46 @@ This is optional. Without a key, the page does not offer it.
 The free plan has 5 hours of sound a month and checks one recording at a time. The app sends at most 60 minutes a
 day, of which chats get 45. When the month's 5 hours are gone, Azure refuses and only the pronunciation stops. You can change
 the limits in `server/config.py`. To turn it off on Google Cloud Run, run `AZURE=off bash deploy.sh your-project-id`.
+
+### Turn on the voice guide
+
+This is optional. Without it, the page does not offer the call.
+
+1. Open [Agents](https://indus.sarvam.ai/samvaad/build/my-agents) in Sarvam's dashboard and choose **Create from Scratch**.
+2. Under **Instructions**, paste this as the **Greeting**:
+
+   > Hello! I'm the Uchaarit guide. What do you need English for?
+
+   And this as the system prompt:
+
+   > You are the voice guide of Uchaarit, a website where people practise speaking English with an AI coach. Find out what the
+   > caller needs English for, and suggest one practice to start with.
+   >
+   > The practices are: an everyday conversation; a mock interview for a job, also on their own resume; a standup meeting; a
+   > group discussion; explaining a project; a 45-second talk on a topic; and pronunciation practice.
+   >
+   > Ask at most two short questions. Then name one practice, say in one sentence why it suits them, and tell them that they
+   > find it in the menu on the left. Say one or two short, simple sentences at a time. Always speak standard English.
+   > If they speak another language, answer in simple English. Do not correct their English, because the coach does that. Never ask for
+   > names, phone numbers or other personal details. If they ask about anything else, say that you can only help them
+   > choose a practice. If you do not know something about Uchaarit, say so. When they know where to start, wish them luck and say goodbye.
+
+3. Under **Settings**, choose English as the starting language and set **Max call length** to 2 minutes.
+4. Try it with **Test agent**, then commit a version. Without a committed version, calls do not connect.
+5. Open [Deploy with code](https://indus.sarvam.ai/samvaad/deploy/with-code) and choose the agent. Its embed code has the IDs of the
+   organisation, the workspace and the agent (app). Do not paste that code into the website, because the key would be public.
+6. Under **Settings**, then **API Key**, create a key.
+7. On Google Cloud Run, run `bash deploy.sh your-project-id` and paste the four values when it asks. On your computer, put them
+   in `.env`.
+
+Sarvam charges by the minute. The website allows 20 calls a day of up to 2 minutes, and you can change both in `server/config.py`.
+To turn it off on Google Cloud Run, run `GUIDE=off bash deploy.sh your-project-id`.
+
+### Add it to Sarvam Cowork
+
+In Cowork, add your own connector. Its address is the website's, followed by `/cowork`, and it needs no sign-in. Then attach it to an
+agent and ask, for example, "Give me today's speaking topic from Uchaarit". The two tools are `todays_speaking_topic` and
+`say_it_in_good_english`. Other apps that can use MCP servers can use the same address.
 
 ### Move to a new address
 

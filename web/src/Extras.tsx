@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Level } from './audio'
 import { inTone, sayFluently, type Spoken, type Tone, writeMessage } from './spoken'
+import { findGuide, type GuideAgent, useGuide } from './useGuide'
 import { useRecorder } from './useRecorder'
 
 // Seconds. The server takes a little more than the longest. See server/config.py.
@@ -12,17 +13,21 @@ const TONES: Record<Tone, string> = { plain: 'My own words', formal: 'Formal', f
 
 /** Smaller things to do with your voice, outside a chat. */
 export function Extras() {
+  const [guide, setGuide] = useState<GuideAgent | null>(null)
+  useEffect(() => void findGuide().then(setGuide), [])
   return (
     <main className="start">
       <div className="choose pane extra-features">
         <h1 className="topic">Other features (beta)</h1>
-        <p>Two new things to try. They are still being tested, so they may make mistakes.</p>
+        <p>New things to try. They are still being tested, so they may make mistakes.</p>
         <Message />
         <Fluent />
+        {guide && <Guide agent={guide} />}
+        <Cowork />
       </div>
       <footer className="small">
         <p>
-          Your recording goes to Sarvam. We don't keep it, or the text. <a href="/privacy.html#beta">What we keep</a>
+          Your voice goes to Sarvam. <a href="/privacy.html#beta">What we keep</a>
         </p>
       </footer>
     </main>
@@ -191,6 +196,79 @@ function Fluent() {
         </>
       )}
     </Feature>
+  )
+}
+
+function Guide({ agent }: { agent: GuideAgent }) {
+  const { stage, left, lines, problem, start, stop } = useGuide(agent)
+  return (
+    <section className="feature" aria-label="Ask our guide">
+      <h2>Ask our guide</h2>
+      <p>Not sure what to practise? Tell our guide what you need English for, and it suggests where to start. A call can take {agent.seconds / 60} minutes.</p>
+      {lines.length > 0 && (
+        <ul className="call" aria-live="polite">
+          {lines.map(({ from, text }, i) => (
+            <li key={i}>
+              <b>{from === 'you' ? 'You' : 'Guide'}</b> {text}
+            </li>
+          ))}
+        </ul>
+      )}
+      {stage === 'talking' ? (
+        <>
+          <p role="status">You are talking to our guide. {left} seconds left.</p>
+          <button className="main" onClick={stop}>
+            End the call
+          </button>
+        </>
+      ) : stage === 'opening' ? (
+        <>
+          <p role="status">Calling our guide</p>
+          <button className="quiet" onClick={stop}>
+            Cancel
+          </button>
+        </>
+      ) : (
+        <button className="main" onClick={() => void start()}>
+          {lines.length ? 'Call again' : 'Call our guide'}
+        </button>
+      )}
+      {problem && (
+        <p className="notice" role="alert">
+          {problem}
+        </p>
+      )}
+      <p className="small">Our guide is a computer. Sarvam saves these calls, and our team can read or hear them.</p>
+    </section>
+  )
+}
+
+function Cowork() {
+  const [copied, setCopied] = useState(false)
+  const box = useRef<HTMLInputElement>(null)
+  const address = `${location.origin}/cowork`
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(address)
+      setCopied(true)
+    } catch {
+      box.current?.select()
+    }
+  }
+  return (
+    <section className="feature" aria-label="Use it in Sarvam Cowork">
+      <h2>Use it in Sarvam Cowork</h2>
+      <p>
+        Do you work in Cowork, Sarvam's app for AI agents? Your agents there can get today's speaking topic from us, or put your message into good
+        English.
+      </p>
+      <label htmlFor="cowork">Add your own connector in Cowork, with this address and no sign-in</label>
+      <input id="cowork" ref={box} readOnly value={address} onFocus={(event) => event.target.select()} />
+      <button className="main" onClick={copy}>
+        {copied ? 'Copied' : 'Copy the address'}
+      </button>
+      <p className="small">Then ask an agent: “Give me today's speaking topic from Uchaarit.”</p>
+    </section>
   )
 }
 
