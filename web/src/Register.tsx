@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Registration } from './account'
+import { Mascot } from './Mascot'
 
 type Google = {
   accounts: {
@@ -59,6 +60,7 @@ export function Register({ registration, usedUp, joining, onSignIn, onBack }: Pr
 
   return (
     <section className="register" aria-labelledby="register">
+      <Mascot />
       <h2 id="register">
         {joining
           ? 'Sign in to join the New Year challenge'

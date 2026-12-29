@@ -1,4 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react'
+import type { Mood } from './character'
+import { Company } from './CoachFace'
+import { Mascot } from './Mascot'
 import { bare, ownSet, type SoundSet, useSoundSets, wordsOf } from './sounds'
 import { useSounds } from './useSounds'
 import { VoiceGrid } from './VoiceGrid'
@@ -71,6 +74,7 @@ export function Sounds({ sets, open, onOpen, onChat, onLeave }: SoundsProps) {
         </nav>
       </div>
       <div className="panel">
+        <Mascot />
         <ol className="steps">
           <li>Hear a sentence, then say it.</li>
           <li>If you mix up two sounds, you hear that word slowly and try again.</li>
@@ -152,6 +156,7 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
           </div>
         </div>
         <div className="panel">
+          <Mascot />
           <div className="notes">
             <h2>{set.name}</h2>
             <p>{set.tip || 'Say the words slowly first, then at your usual speed.'}</p>
@@ -200,7 +205,10 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
             ))}
           </p>
         </div>
-        <VoiceGrid level={practice.level} speaker={recording ? 'you' : 'coach'} />
+        <div className="voices">
+          <VoiceGrid level={practice.level} speaker={recording ? 'you' : 'coach'} />
+          <Company mood={moodFor(practice)} level={practice.level} />
+        </div>
         <div className="you" role="status">
           {problem ? (
             <p className="notice">{problem}</p>
@@ -263,6 +271,15 @@ function Practice({ set, onLeave }: { set: SoundSet; onLeave: () => void }) {
       </section>
     </main>
   )
+}
+
+/** It smiles about clear words, and never frowns about others. */
+function moodFor({ stage, playing, result }: ReturnType<typeof useSounds>): Mood {
+  if (stage === 'recording') return 'listening'
+  if (stage !== 'ready') return 'thinking'
+  if (playing === 'sentence' || playing === 'word') return 'speaking'
+  if (playing) return 'listening' // To their own voice.
+  return !result?.heard ? 'calm' : result.word === null ? 'happy' : 'encouraging'
 }
 
 function Page({ onLeave, children }: { onLeave: () => void; children: ReactNode }) {

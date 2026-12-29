@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { Mascot } from './Mascot'
 import { aDay, type Help, LISTENERS, SITUATIONS } from './situations'
+import { Table } from './Table'
 import type { Options, Situation } from './useConversation'
 
 type Props = { situation: Situation; onStart: (options: Options) => void; onBack: () => void }
@@ -11,6 +13,7 @@ export function Briefing({ situation, onStart, onBack }: Props) {
 
   return (
     <section className="briefing" aria-labelledby="situation">
+      {situation === 'project' ? <Mascot /> : <Table names={SITUATIONS[situation].people} />}
       <h2 id="situation">{name}</h2>
       <p>{who}</p>
       {situation === 'project' ? (
